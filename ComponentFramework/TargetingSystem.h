@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <Vector.h>
 #include <Matrix.h>
 #include "imgui.h"
@@ -13,7 +14,10 @@
 
 using namespace MATH;
 
-// The auto focus reticle ("Camera AF" look).
+// The auto focus reticle. The look (v9): four thin corner brackets that are NOT joined into a box, plus four short
+// crosshair end ticks around an empty centre (a cut-off crosshair). No plus, no triangles.
+// The four corners are loose pieces: they float on their own springs while searching, get pulled in with magnet
+// steps while focusing, and snap tight around the enemy when the lock lands.
 //
 // Three states:
 //   SEARCH   nothing in range. The reticle floats a little in front of the ship.
@@ -40,7 +44,11 @@ public:
 
     // ---- Tuning (world units unless it says otherwise) ----
     static constexpr float kLockRange       = 7.0f;   // an enemy must be closer than this (distance from the ship) to be locked
-    static constexpr float kAimAhead        = 4.5f;   // the idle box sits this far straight in front of the ship
+    static constexpr float kAimAhead        = 5.5f;   // the idle box sits this far straight in front of the ship
+    static constexpr float kIdleDamping     = 0.5f;   // 1.0 = no bounce at all. Lower = a springier idle box (it overshoots a little)
+    static constexpr float kIdleStiffness   = 60.0f;  // how fast the idle box catches up with the ship
+    static constexpr float kBobAmount       = 0.08f;  // tiny hover bob of the idle box, in world units
+    static constexpr float kBobSpeed        = 2.2f;   // radians per second
     static constexpr float kSearchBaseWidth = 2.0f;   // search cone: half height right next to the ship
     static constexpr float kSearchSpread    = 0.55f;  // search cone: extra half height for every unit further ahead
     static constexpr float kDropFactor      = 1.35f;  // the target is let go when it leaves the range and cone made this much bigger
@@ -48,15 +56,30 @@ public:
     static constexpr float kLockTime        = 0.7f;   // seconds from first focus to lock
     static constexpr float kHoldAfterSwitch = 2.2f;   // after a manual switch, auto drop and auto swap pause for this long
     static constexpr float kMatchRadius     = 1.2f;   // how far an enemy may move in one frame and still be the same enemy
-    static constexpr float kIdleSize        = 0.30f;  // half size of the box while searching
-    static constexpr float kLockPunch       = 0.10f;  // the box flares this much wider at the moment of lock, then snaps back
+
+    // ---- Look of the reticle ----
+    // Sizes are in "demo pixels", the units of the preview Muntasir approved. 1 demo pixel = screen width / kDemoWidth
+    // (about 1.3 pixels on a 1080p screen). Make kDemoWidth smaller to make the whole reticle bigger.
+    static constexpr float kDemoWidth       = 1480.0f;
+    static constexpr float kLooseness       = 0.11f;  // 0 = corners barely move, 1 = very loose. 0.11 is what Muntasir picked
+    static constexpr float kCornerIdleHalf  = 28.0f;  // demo pixels: half size of the loose box while searching
+    static constexpr float kFitRatio        = 0.65f;  // locked: half size = enemy radius * this + kFitAdd (never below kFitMin)
+    static constexpr float kFitAdd          = 0.08f;
+    static constexpr float kFitMin          = 0.35f;  // world units
+    static constexpr float kPunch           = 6.0f;   // demo pixels the corners flare out at the moment of lock, then snap back
+    static constexpr float kBracketLen      = 8.0f;   // demo pixels: length of each arm of a corner bracket
+    static constexpr float kTickGap         = 11.0f;  // demo pixels: gap between the centre and the crosshair ticks while searching
+    static constexpr float kTickGapLock     = 7.0f;   // ... and when locked
+    static constexpr float kTickLen         = 6.0f;   // demo pixels: length of a crosshair tick
+    static constexpr bool  kColorByState    = true;   // cyan searching, amber focusing, green locked. false = amber all the time
 
     TargetingSystem()
         : state(State::SEARCH), hasTarget(false), targetKind(Kind::BOT01),
           targetPos(0.0f, 0.0f, GameConst::kWorldZ), targetVel(0.0f, 0.0f, 0.0f), targetRadius(0.5f),
           acquireTimer(0.0f), holdTimer(0.0f), time(0.0f), flash(0.0f),
-          rx(0.0f), ry(0.0f), rvx(0.0f), rvy(0.0f), size(kIdleSize), placed(false),
-          shipPos(0.0f, 0.0f, GameConst::kWorldZ), matchedIndex(-1), manual(false) {}
+          rx(0.0f), ry(0.0f), rvx(0.0f), rvy(0.0f), ringR(1.0f), placed(false),
+          shipPos(0.0f, 0.0f, GameConst::kWorldZ), matchedIndex(-1), manual(false),
+          cornerInit(false), worldPerPx(0.0175f) {}
 
     // ---- Queries for the scene and for Bullet ----
     bool  IsLocked()      const { return hasTarget && state == State::LOCKED; }
@@ -65,12 +88,15 @@ public:
     Vec3  GetLockPos()    const { return targetPos; }
     Vec3  GetLockVel()    const { return targetVel; }
     bool  IsManualPick()  const { return hasTarget && manual; }   // the player chose this one with Tab
-    Vec3  GetReticlePos() const { return Vec3(rx, ry, GameConst::kWorldZ); }   // where the box is drawn (for tests and debugging)
+    Vec3  GetReticlePos() const { return Vec3(rx, ry, GameConst::kWorldZ); }   // where the centre dots are drawn (for tests and debugging)
+    float GetRingRadius() const { return ringR; }                              // half size of the loose box right now, world units
+    Vec3  GetCornerPos(int i) const { return Vec3(cpx[i & 3], cpy[i & 3], GameConst::kWorldZ); }   // corner i: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
 
     void Reset() {
         Drop();
         holdTimer = 0.0f;
         placed = false;
+        cornerInit = false;
         cands.clear();
     }
 
@@ -158,19 +184,19 @@ public:
                 state = State::LOCKED;
                 acquireTimer = kLockTime;
                 flash = 1.0f;
-                size += kLockPunch;      // the box flares out for a moment and snaps back in
             }
         }
         const float u = Progress();
 
-        // 5. The reticle follows its goal on a critically damped spring: it glides and never overshoots.
-        // Searching: the box just waits straight in front of the ship. No animation.
-        float gx = aimX;
-        float gy = aimY;
+        // 5. The centre of the reticle (where the dots are) follows its goal on a spring.
+        // Searching: it hangs on a springy follow straight in front of the ship, with a tiny hover bob.
+        float gx = aimX + 0.5f * kBobAmount * sinf(time * kBobSpeed * 0.7f + 1.0f);
+        float gy = aimY + kBobAmount * sinf(time * kBobSpeed);
         if (hasTarget) { gx = targetPos.x; gy = targetPos.y; }
 
-        const float K = (state == State::LOCKED) ? 1600.0f : (state == State::ACQUIRE) ? 260.0f : 90.0f;
-        const float D = 2.0f * sqrtf(K);                       // critical damping: no bounce
+        const float K = (state == State::LOCKED) ? 1600.0f : (state == State::ACQUIRE) ? 260.0f : kIdleStiffness;
+        const float zeta = (state == State::SEARCH) ? kIdleDamping : 1.0f;   // springy while searching, no bounce when focusing or locked
+        const float D = 2.0f * zeta * sqrtf(K);
         int steps = (int)ceilf(dt / 0.008f);                   // small steps keep a stiff spring stable
         if (steps < 1) steps = 1;
         const float h = dt / (float)steps;
@@ -181,18 +207,53 @@ public:
             ry  += rvy * h;
         }
 
-        // 6. The size of the box.
-        float goal = kIdleSize;
-        if (hasTarget) {
-            const float fit = std::max(0.45f, targetRadius * 0.75f + 0.10f);
-            if (state == State::ACQUIRE) {
-                float e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);   // ease out, no wobble
-                goal = kIdleSize + (fit - kIdleSize) * e;
-            } else {
-                goal = fit;
+        // 6. The four corners. Each one is its own loose piece on its own spring.
+        //    Searching: they hang around the aim point, each lagging a different amount, with a slow drift.
+        //    Focusing:  they are pulled in with magnet steps (35 percent, 70 percent, 100 percent of the way).
+        //    Locked:    they snap tight around the enemy, with a small punch outwards at the moment of lock.
+        {
+            const float wpp   = worldPerPx;                                   // world units per demo pixel
+            const float amp   = 0.8f * (2.0f + 14.0f * kLooseness) * wpp;           // how far a corner drifts while searching
+            const float kScl  = 1.2f - 0.5f * kLooseness;
+            const float zS    = 0.62f - 0.25f * kLooseness;                  // damping while searching: lower = bouncier
+            const float lockHalf = std::max(kFitMin, (hasTarget ? targetRadius : 0.6f) * kFitRatio + kFitAdd);
+            const float idleHalf = std::max(kCornerIdleHalf * wpp, lockHalf * 1.25f);   // always wider than the locked box
+            float eT = 0.0f;                                                  // magnet step: how far in the corners want to be
+            if (state == State::ACQUIRE) eT = (u < 0.3f) ? 0.35f : (u < 0.62f) ? 0.7f : 1.0f;
+            else if (state == State::LOCKED) eT = 1.0f;
+            const float punch = (state == State::LOCKED) ? kPunch * wpp * flash : 0.0f;
+            ringR = idleHalf + (lockHalf + punch - idleHalf) * eT;
+
+            static const float kSgX[4]  = { -1.0f, 1.0f, -1.0f, 1.0f };      // top-left, top-right, bottom-left, bottom-right (world, y up)
+            static const float kSgY[4]  = {  1.0f, 1.0f, -1.0f, -1.0f };
+            static const float kFreq[4] = {  0.55f, 0.75f, 0.65f, 0.85f };
+            static const float kBase[4] = { 40.0f, 52.0f, 46.0f, 60.0f };    // each corner has its own stiffness
+            float goalX[4], goalY[4];
+            for (int i = 0; i < 4; i++) {
+                const float br = 1.0f + 0.06f * sinf(time * 1.1f + i * 1.7f) * (1.0f - eT);
+                const float wx = sinf(time * kFreq[i] + i * 1.7f) * amp * (1.0f - eT);
+                const float wy = cosf(time * kFreq[i] * 1.2f + i * 2.3f) * amp * (1.0f - eT);
+                goalX[i] = gx + kSgX[i] * ringR * br + wx;
+                goalY[i] = gy + kSgY[i] * ringR * br + wy;
+            }
+            if (!cornerInit) {
+                for (int i = 0; i < 4; i++) { cpx[i] = goalX[i]; cpy[i] = goalY[i]; cvx[i] = 0.0f; cvy[i] = 0.0f; }
+                cornerInit = true;
+            }
+            for (int i = 0; i < 4; i++) {
+                float Kw, zw;
+                if (state == State::LOCKED)       { Kw = 1600.0f; zw = 1.0f; }
+                else if (state == State::ACQUIRE) { Kw = 300.0f;  zw = 0.55f; }
+                else                              { Kw = kBase[i] * kScl; zw = zS; }
+                const float Dw = 2.0f * zw * sqrtf(Kw);
+                for (int s2 = 0; s2 < steps; s2++) {
+                    cvx[i] += ((goalX[i] - cpx[i]) * Kw - cvx[i] * Dw) * h;
+                    cvy[i] += ((goalY[i] - cpy[i]) * Kw - cvy[i] * Dw) * h;
+                    cpx[i] += cvx[i] * h;
+                    cpy[i] += cvy[i] * h;
+                }
             }
         }
-        size += (goal - size) * std::min(1.0f, ((state == State::LOCKED) ? 34.0f : 20.0f) * dt);
         flash = std::max(0.0f, flash - dt * 4.5f);
     }
 
@@ -208,15 +269,21 @@ public:
         const Vec3 reticleWorld(rx, ry, GameConst::kWorldZ);
         const ImVec2 c = toScreen(reticleWorld);
         const float ppu = fabsf(toScreen(Vec3(rx + 1.0f, ry, GameConst::kWorldZ)).x - c.x);   // pixels per world unit here
-        const float s   = size * ppu;
+        const float u1  = vp->Size.x / kDemoWidth;                                              // one demo pixel, in screen pixels
         const float ui  = std::max(1.0f, vp->Size.y / 1080.0f);                                // line widths grow on big screens
+        if (ppu > 1.0f) worldPerPx = u1 / ppu;                                                  // lets Update size things in world units
+        // Text anchor: just outside the corners, with room for their breathing and floating.
+        const float s    = ringR * ppu * 1.06f + (kBracketLen * 0.5f + 4.0f + 14.0f * kLooseness + 2.0f) * u1;
 
-        int cr = 79, cg = 227, cb = 255;                                       // search: cyan
-        if (state == State::ACQUIRE) { cr = 255; cg = 200; cb = 87; }          // focusing: amber
-        if (state == State::LOCKED)  { cr = 124; cg = 255; cb = 155; }         // locked: green
+        int cr = 232, cg = 153, cb = 10;                                       // amber
+        if (kColorByState) {
+            cr = 79; cg = 227; cb = 255;                                       // search: cyan
+            if (state == State::ACQUIRE) { cr = 255; cg = 200; cb = 87; }      // focusing: amber
+            if (state == State::LOCKED)  { cr = 124; cg = 255; cb = 155; }     // locked: green
+        }
+        if (flash > 0.55f) { cr = 232; cg = 255; cb = 240; }                   // a short bright flash at the moment of lock
         auto col = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
 
-        const bool lk = (state == State::LOCKED);
         const float u = Progress();
 
         // The search area, only while searching: two faint dashed lines from the ship, ending in a dashed arc
@@ -246,44 +313,42 @@ public:
             }
         }
 
-        // Short corner brackets, longer and bolder when locked.
+        const bool lk = (state == State::LOCKED);
+
+        // The thin scan line, only while the camera is focusing (two sweeps up and down during the focus).
+        if (state == State::ACQUIRE) {
+            const ImVec2 tl = toScreen(Vec3(cpx[0], cpy[0], GameConst::kWorldZ)), tr = toScreen(Vec3(cpx[1], cpy[1], GameConst::kWorldZ));
+            const ImVec2 bl = toScreen(Vec3(cpx[2], cpy[2], GameConst::kWorldZ)), br2 = toScreen(Vec3(cpx[3], cpy[3], GameConst::kWorldZ));
+            const float left = 0.5f * (tl.x + bl.x) + 8.0f * u1, right = 0.5f * (tr.x + br2.x) - 8.0f * u1;
+            const float top  = 0.5f * (tl.y + tr.y), bottom = 0.5f * (bl.y + br2.y);
+            const float sy = top + fmodf(u * 2.0f, 1.0f) * (bottom - top);
+            dl->AddRectFilled(ImVec2(left, sy), ImVec2(right, sy + 1.4f * ui), col(0.5f));
+        }
+
+        // The four corner brackets. They are separate pieces, not a box.
         {
-            const float len = (std::max(3.0f, std::min(7.0f, s * 0.2f)) + (lk ? 4.0f : 0.0f) + flash * 4.0f);
+            const float arm = kBracketLen * u1 * (lk ? 1.3f : 1.0f);
             const float th  = (lk ? 2.5f : 1.5f) * ui;
-            for (int ix = -1; ix <= 1; ix += 2) {
-                for (int iy = -1; iy <= 1; iy += 2) {
-                    const float x = c.x + ix * s, y = c.y + iy * s;
-                    dl->AddLine(ImVec2(x, y - iy * len), ImVec2(x, y), col(1.0f), th);
-                    dl->AddLine(ImVec2(x - ix * len, y), ImVec2(x, y), col(1.0f), th);
-                }
+            for (int i = 0; i < 4; i++) {
+                const ImVec2 p = toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ));
+                const float sx = (i & 1) ? 1.0f : -1.0f;      // screen side: left or right
+                const float sy = (i < 2) ? -1.0f : 1.0f;      // screen side: top or bottom
+                dl->AddLine(ImVec2(p.x - sx * arm, p.y), p, col(1.0f), th);
+                dl->AddLine(ImVec2(p.x, p.y - sy * arm), p, col(1.0f), th);
             }
         }
 
-        // The thin scan line sweeping through the box: slow while searching, fast while focusing, parked when locked.
+        // The cut crosshair: just the four end ticks, with an empty centre. They tighten as the lock comes in.
         {
-            const float sp = (state == State::ACQUIRE) ? 2.6f : (lk ? 0.0f : 0.9f);
-            const float ph = lk ? 0.5f : fmodf(time * sp, 1.0f);
-            const float sy = c.y - s + ph * s * 2.0f;
-            const float a  = lk ? 0.35f : 0.9f;
-            dl->AddRectFilledMultiColor(ImVec2(c.x - s, sy), ImVec2(c.x, sy + ui), col(0.0f), col(a), col(a), col(0.0f));
-            dl->AddRectFilledMultiColor(ImVec2(c.x, sy), ImVec2(c.x + s, sy + ui), col(a), col(0.0f), col(0.0f), col(a));
-            if (!lk) dl->AddLine(ImVec2(c.x - s, sy - 3.0f * ui), ImVec2(c.x + s, sy - 3.0f * ui), col(0.12f), ui);
-        }
-
-        // Just a tiny centre dot.
-        dl->AddRectFilled(ImVec2(c.x - 1.0f, c.y - 1.0f), ImVec2(c.x + 1.0f, c.y + 1.0f), col(1.0f));
-
-        // A tight ripple at the moment of lock.
-        if (flash > 0.0f) {
-            const float g = (1.0f - flash) * 9.0f * ui;
-            const float len = 5.0f;
-            for (int ix = -1; ix <= 1; ix += 2) {
-                for (int iy = -1; iy <= 1; iy += 2) {
-                    const float x = c.x + ix * (s + g), y = c.y + iy * (s + g);
-                    dl->AddLine(ImVec2(x, y - iy * len), ImVec2(x, y), col(flash * 0.9f), 1.5f * ui);
-                    dl->AddLine(ImVec2(x - ix * len, y), ImVec2(x, y), col(flash * 0.9f), 1.5f * ui);
-                }
-            }
+            const float e   = lk ? 1.0f : (state == State::ACQUIRE) ? std::min(1.0f, u * 1.5f) : 0.0f;
+            const float gap = (kTickGap + (kTickGapLock - kTickGap) * e) * u1;
+            const float len = kTickLen * u1 * (lk ? 1.15f : 1.0f);
+            const float th  = (lk ? 2.0f : 1.5f) * ui;
+            const float a   = (state == State::SEARCH) ? 0.75f : 1.0f;
+            dl->AddLine(ImVec2(c.x - gap - len, c.y), ImVec2(c.x - gap, c.y), col(a), th);
+            dl->AddLine(ImVec2(c.x + gap, c.y), ImVec2(c.x + gap + len, c.y), col(a), th);
+            dl->AddLine(ImVec2(c.x, c.y - gap - len), ImVec2(c.x, c.y - gap), col(a), th);
+            dl->AddLine(ImVec2(c.x, c.y + gap), ImVec2(c.x, c.y + gap + len), col(a), th);
         }
 
         // Text.
@@ -347,13 +412,20 @@ private:
     float flash;
 
     float rx, ry, rvx, rvy;     // the reticle: position and velocity
-    float size;                 // half size of the box, world units
+    float ringR;                // half size of the loose box right now, world units
     bool  placed;
 
     Vec3  shipPos;
     std::vector<Candidate> cands;
     int   matchedIndex;         // index into cands of the enemy we are following, or -1
     bool  manual;               // the current target was picked with Tab
+
+    float cpx[4] = { 0.0f, 0.0f, 0.0f, 0.0f };    // the four corners (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right): position
+    float cpy[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    float cvx[4] = { 0.0f, 0.0f, 0.0f, 0.0f };    // and velocity
+    float cvy[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    bool  cornerInit;
+    mutable float worldPerPx;                     // world units per demo pixel, measured by Draw and used by Update
 
     static float Dist(float ax, float ay, float bx, float by) {
         float dx = ax - bx, dy = ay - by;
