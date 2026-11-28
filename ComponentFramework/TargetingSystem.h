@@ -39,22 +39,24 @@ public:
     };
 
     // ---- Tuning (world units unless it says otherwise) ----
-    static constexpr float kAimAhead        = 4.5f;   // the snap circle sits this far in front of the ship
-    static constexpr float kSnapRadius      = 3.0f;   // an enemy inside this circle gets focused
-    static constexpr float kDropFactor      = 1.35f;  // the target is let go beyond snap radius times this
+    static constexpr float kLockRange       = 7.0f;   // an enemy must be closer than this (distance from the ship) to be locked
+    static constexpr float kAimAhead        = 4.5f;   // the idle box sits this far straight in front of the ship
+    static constexpr float kSearchBaseWidth = 2.0f;   // search cone: half height right next to the ship
+    static constexpr float kSearchSpread    = 0.55f;  // search cone: extra half height for every unit further ahead
+    static constexpr float kDropFactor      = 1.35f;  // the target is let go when it leaves the range and cone made this much bigger
+    static constexpr float kSwapMargin      = 1.6f;   // another enemy must be this much closer to the aim line to take over
     static constexpr float kLockTime        = 0.7f;   // seconds from first focus to lock
     static constexpr float kHoldAfterSwitch = 2.2f;   // after a manual switch, auto drop and auto swap pause for this long
     static constexpr float kMatchRadius     = 1.2f;   // how far an enemy may move in one frame and still be the same enemy
     static constexpr float kIdleSize        = 0.30f;  // half size of the box while searching
     static constexpr float kLockPunch       = 0.10f;  // the box flares this much wider at the moment of lock, then snaps back
-    static constexpr float kJitter          = 0.04f;  // tiny float while searching, so it is never perfectly still
 
     TargetingSystem()
         : state(State::SEARCH), hasTarget(false), targetKind(Kind::BOT01),
           targetPos(0.0f, 0.0f, GameConst::kWorldZ), targetVel(0.0f, 0.0f, 0.0f), targetRadius(0.5f),
           acquireTimer(0.0f), holdTimer(0.0f), time(0.0f), flash(0.0f),
           rx(0.0f), ry(0.0f), rvx(0.0f), rvy(0.0f), size(kIdleSize), placed(false),
-          shipPos(0.0f, 0.0f, GameConst::kWorldZ), matchedIndex(-1) {}
+          shipPos(0.0f, 0.0f, GameConst::kWorldZ), matchedIndex(-1), manual(false) {}
 
     // ---- Queries for the scene and for Bullet ----
     bool  IsLocked()      const { return hasTarget && state == State::LOCKED; }
@@ -62,6 +64,7 @@ public:
     Kind  GetLockKind()   const { return targetKind; }
     Vec3  GetLockPos()    const { return targetPos; }
     Vec3  GetLockVel()    const { return targetVel; }
+    bool  IsManualPick()  const { return hasTarget && manual; }   // the player chose this one with Tab
     Vec3  GetReticlePos() const { return Vec3(rx, ry, GameConst::kWorldZ); }   // where the box is drawn (for tests and debugging)
 
     void Reset() {
@@ -71,12 +74,11 @@ public:
         cands.clear();
     }
 
-    // Tab. dir = +1 next target (left to right), -1 previous. Works on any enemy that is on screen,
-    // not only the ones inside the snap circle.
+    // Tab. dir = +1 next target (left to right), -1 previous. Works on any enemy that is on screen and in lock range.
     void CycleTarget(int dir) {
         std::vector<int> idx;
         for (int i = 0; i < (int)cands.size(); i++)
-            if (OnScreen(cands[i].pos)) idx.push_back(i);
+            if (OnScreen(cands[i].pos) && InReach(cands[i].pos, 1.0f)) idx.push_back(i);
         if (idx.empty()) return;
         std::sort(idx.begin(), idx.end(), [&](int a, int b) { return cands[a].pos.x < cands[b].pos.x; });
 
@@ -86,6 +88,7 @@ public:
         int next = (cur < 0) ? (dir > 0 ? 0 : n - 1) : (cur + dir + n) % n;
         Acquire(idx[next]);
         holdTimer = kHoldAfterSwitch;
+        manual = true;
     }
 
     void Update(float dt, const Vec3& playerPos, const std::vector<Candidate>& list) {
@@ -119,28 +122,33 @@ public:
         }
         if (hasTarget && !OnScreen(targetPos)) Drop();
 
-        // 2. The enemy closest to the aim point, that is on screen.
+        // 2. The best enemy inside the search area: a cone that opens up in front of the ship, cut off at the
+        //    lock range. The player has to fly close enough. Bots and the boss come first,
+        //    asteroids only count when there is no bot or boss in range.
         int   best = -1;
-        float bd   = FLT_MAX;
         for (int i = 0; i < (int)cands.size(); i++) {
-            if (!OnScreen(cands[i].pos)) continue;
-            float d = Dist(cands[i].pos.x, cands[i].pos.y, aimX, aimY);
-            if (d < bd) { bd = d; best = i; }
+            if (!OnScreen(cands[i].pos) || !InReach(cands[i].pos, 1.0f)) continue;
+            if (best < 0 || Better(cands[i], cands[best])) best = i;
         }
 
         if (holdTimer > 0.0f) holdTimer -= dt;
 
         // 3. Let go, grab, or swap.
-        if (hasTarget && holdTimer <= 0.0f &&
-            Dist(targetPos.x, targetPos.y, aimX, aimY) > kSnapRadius * kDropFactor) {
+        if (hasTarget && holdTimer <= 0.0f && !InReach(targetPos, kDropFactor)) {
             Drop();
         }
         if (!hasTarget) {
-            if (best >= 0 && bd < kSnapRadius) Acquire(best);
-        } else if (holdTimer <= 0.0f && best >= 0 && best != matchedIndex &&
-                   bd < kSnapRadius * 0.6f &&
-                   Dist(targetPos.x, targetPos.y, aimX, aimY) > bd * 1.6f) {
-            Acquire(best);   // another enemy is clearly closer to the aim point
+            if (best >= 0) Acquire(best);
+        } else if (holdTimer <= 0.0f && best >= 0 && best != matchedIndex) {
+            const Candidate cur = [&]() { Candidate c; c.pos = targetPos; c.vel = targetVel; c.radius = targetRadius; c.kind = targetKind; return c; }();
+            const bool curIsAsteroid  = (cur.kind == Kind::ASTEROID);
+            const bool bestIsAsteroid = (cands[best].kind == Kind::ASTEROID);
+            if (curIsAsteroid && !bestIsAsteroid) {
+                Acquire(best);                                              // a bot or the boss showed up: switch to it
+            } else if (curIsAsteroid == bestIsAsteroid &&
+                       Score(cur.pos) > Score(cands[best].pos) * kSwapMargin + 1.0f) {
+                Acquire(best);                                              // clearly closer to the aim line
+            }
         }
 
         // 4. Focusing finishes: lock.
@@ -156,8 +164,9 @@ public:
         const float u = Progress();
 
         // 5. The reticle follows its goal on a critically damped spring: it glides and never overshoots.
-        float gx = aimX + kJitter * sinf(time * 1.7f);
-        float gy = aimY + kJitter * cosf(time * 2.3f);
+        // Searching: the box just waits straight in front of the ship. No animation.
+        float gx = aimX;
+        float gy = aimY;
         if (hasTarget) { gx = targetPos.x; gy = targetPos.y; }
 
         const float K = (state == State::LOCKED) ? 1600.0f : (state == State::ACQUIRE) ? 260.0f : 90.0f;
@@ -210,38 +219,32 @@ public:
         const bool lk = (state == State::LOCKED);
         const float u = Progress();
 
-        // The snap circle, only while searching.
+        // The search area, only while searching: two faint dashed lines from the ship, ending in a dashed arc
+        // at the lock range, so it is easy to see how close you have to be.
         if (state == State::SEARCH) {
-            const ImVec2 a = toScreen(Vec3(shipPos.x + kAimAhead, shipPos.y, GameConst::kWorldZ));
-            const float rad = kSnapRadius * ppu;
-            const int N = 40;
-            for (int i = 0; i < N; i += 2) {
-                float a0 = (float)i * 6.2831853f / N, a1 = (float)(i + 1) * 6.2831853f / N;
-                dl->AddLine(ImVec2(a.x + cosf(a0) * rad, a.y + sinf(a0) * rad),
-                            ImVec2(a.x + cosf(a1) * rad, a.y + sinf(a1) * rad), col(0.14f), ui);
-            }
-        }
-
-        // A thin line from the ship to the reticle: dotted, solid when locked.
-        {
-            const ImVec2 sp = toScreen(Vec3(shipPos.x + 0.6f, shipPos.y, GameConst::kWorldZ));
-            const float dx = c.x - sp.x, dy = c.y - sp.y;
-            const float len = sqrtf(dx * dx + dy * dy);
-            if (lk) {
-                dl->AddLine(sp, c, col(0.5f), ui);
-            } else if (len > 1.0f) {
-                const int n = (int)(len / (9.0f * ui));
+            auto half = [&](float dx) { return kSearchBaseWidth + kSearchSpread * dx; };
+            float dxEnd = 0.6f;
+            while (dxEnd < kLockRange && Dist(dxEnd, half(dxEnd), 0.0f, 0.0f) < kLockRange) dxEnd += 0.05f;
+            const float angEnd = atan2f(half(dxEnd), dxEnd);
+            const float x0 = shipPos.x + 0.6f;
+            for (int sgn = -1; sgn <= 1; sgn += 2) {
+                const ImVec2 p0 = toScreen(Vec3(x0, shipPos.y + sgn * half(0.6f), GameConst::kWorldZ));
+                const ImVec2 p1 = toScreen(Vec3(shipPos.x + dxEnd, shipPos.y + sgn * half(dxEnd), GameConst::kWorldZ));
+                const float ex = p1.x - p0.x, ey = p1.y - p0.y;
+                const int n = std::max(1, (int)(sqrtf(ex * ex + ey * ey) / (16.0f * ui)));
                 for (int i = 0; i < n; i++) {
-                    float t0 = (float)i / (float)n, t1 = t0 + 0.33f / (float)n;
-                    dl->AddLine(ImVec2(sp.x + dx * t0, sp.y + dy * t0), ImVec2(sp.x + dx * t1, sp.y + dy * t1), col(0.22f), ui);
+                    float t0 = (float)i / (float)n, t1 = t0 + 0.4f / (float)n;
+                    dl->AddLine(ImVec2(p0.x + ex * t0, p0.y + ey * t0), ImVec2(p0.x + ex * t1, p0.y + ey * t1), col(0.10f), ui);
                 }
             }
+            const int arcN = 36;
+            for (int i = 0; i < arcN; i += 2) {
+                float a0 = -angEnd + 2.0f * angEnd * (float)i / arcN, a1 = -angEnd + 2.0f * angEnd * (float)(i + 1) / arcN;
+                dl->AddLine(toScreen(Vec3(shipPos.x + cosf(a0) * kLockRange, shipPos.y + sinf(a0) * kLockRange, GameConst::kWorldZ)),
+                            toScreen(Vec3(shipPos.x + cosf(a1) * kLockRange, shipPos.y + sinf(a1) * kLockRange, GameConst::kWorldZ)),
+                            col(0.16f), ui);
+            }
         }
-
-        // Soft glow: the frame once more, wider and very faint.
-        dl->AddRect(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), col(lk ? 0.16f : 0.08f), 0.0f, 0, 3.5f * ui);
-        // The thin frame.
-        dl->AddRect(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), col(lk ? 0.9f : 0.22f), 0.0f, 0, ui);
 
         // Short corner brackets, longer and bolder when locked.
         {
@@ -256,15 +259,6 @@ public:
             }
         }
 
-        // Ruler ticks along the inside of the frame.
-        for (int i = -2; i <= 2; i++) {
-            const float k = i * s * 0.5f, tl = (i == 0) ? 5.0f : 2.5f;
-            dl->AddLine(ImVec2(c.x + k, c.y - s), ImVec2(c.x + k, c.y - s + tl), col(0.8f), ui);
-            dl->AddLine(ImVec2(c.x + k, c.y + s), ImVec2(c.x + k, c.y + s - tl), col(0.8f), ui);
-            dl->AddLine(ImVec2(c.x - s, c.y + k), ImVec2(c.x - s + tl, c.y + k), col(0.8f), ui);
-            dl->AddLine(ImVec2(c.x + s, c.y + k), ImVec2(c.x + s - tl, c.y + k), col(0.8f), ui);
-        }
-
         // The thin scan line sweeping through the box: slow while searching, fast while focusing, parked when locked.
         {
             const float sp = (state == State::ACQUIRE) ? 2.6f : (lk ? 0.0f : 0.9f);
@@ -276,26 +270,20 @@ public:
             if (!lk) dl->AddLine(ImVec2(c.x - s, sy - 3.0f * ui), ImVec2(c.x + s, sy - 3.0f * ui), col(0.12f), ui);
         }
 
-        // Small centre cross and dot.
-        dl->AddLine(ImVec2(c.x - 5.0f, c.y), ImVec2(c.x - 2.0f, c.y), col(1.0f), ui);
-        dl->AddLine(ImVec2(c.x + 2.0f, c.y), ImVec2(c.x + 5.0f, c.y), col(1.0f), ui);
-        dl->AddLine(ImVec2(c.x, c.y - 5.0f), ImVec2(c.x, c.y - 2.0f), col(1.0f), ui);
-        dl->AddLine(ImVec2(c.x, c.y + 2.0f), ImVec2(c.x, c.y + 5.0f), col(1.0f), ui);
-        dl->AddRectFilled(ImVec2(c.x - 0.5f, c.y - 0.5f), ImVec2(c.x + 0.5f, c.y + 0.5f), col(1.0f));
-
-        // Chevrons pointing in from both sides.
-        {
-            const float g = s + 5.0f;
-            dl->AddLine(ImVec2(c.x - g - 4.0f, c.y - 3.0f), ImVec2(c.x - g, c.y), col(0.9f), ui);
-            dl->AddLine(ImVec2(c.x - g, c.y), ImVec2(c.x - g - 4.0f, c.y + 3.0f), col(0.9f), ui);
-            dl->AddLine(ImVec2(c.x + g + 4.0f, c.y - 3.0f), ImVec2(c.x + g, c.y), col(0.9f), ui);
-            dl->AddLine(ImVec2(c.x + g, c.y), ImVec2(c.x + g + 4.0f, c.y + 3.0f), col(0.9f), ui);
-        }
+        // Just a tiny centre dot.
+        dl->AddRectFilled(ImVec2(c.x - 1.0f, c.y - 1.0f), ImVec2(c.x + 1.0f, c.y + 1.0f), col(1.0f));
 
         // A tight ripple at the moment of lock.
         if (flash > 0.0f) {
             const float g = (1.0f - flash) * 9.0f * ui;
-            dl->AddRect(ImVec2(c.x - s - g, c.y - s - g), ImVec2(c.x + s + g, c.y + s + g), col(flash * 0.9f), 0.0f, 0, 1.5f * ui);
+            const float len = 5.0f;
+            for (int ix = -1; ix <= 1; ix += 2) {
+                for (int iy = -1; iy <= 1; iy += 2) {
+                    const float x = c.x + ix * (s + g), y = c.y + iy * (s + g);
+                    dl->AddLine(ImVec2(x, y - iy * len), ImVec2(x, y), col(flash * 0.9f), 1.5f * ui);
+                    dl->AddLine(ImVec2(x - ix * len, y), ImVec2(x, y), col(flash * 0.9f), 1.5f * ui);
+                }
+            }
         }
 
         // Text.
@@ -365,6 +353,7 @@ private:
     Vec3  shipPos;
     std::vector<Candidate> cands;
     int   matchedIndex;         // index into cands of the enemy we are following, or -1
+    bool  manual;               // the current target was picked with Tab
 
     static float Dist(float ax, float ay, float bx, float by) {
         float dx = ax - bx, dy = ay - by;
@@ -378,12 +367,33 @@ private:
                fabsf(p.y) < GameConst::kWorldBoundY;
     }
 
+    // Inside the search area? factor 1 is the area itself, bigger is a larger area (used to let go of a target).
+    // The area is the cone in front of the ship, cut off at the lock range (a distance from the ship).
+    bool InReach(const Vec3& p, float factor) const {
+        const float dx = p.x - shipPos.x;
+        const float half = (kSearchBaseWidth + kSearchSpread * dx) * factor;
+        return fabsf(p.y - shipPos.y) <= half && Dist(p.x, p.y, shipPos.x, shipPos.y) <= kLockRange * factor;
+    }
+
+    // Lower is better: close to the line straight ahead of the ship first, nearer before further.
+    float Score(const Vec3& p) const {
+        return fabsf(p.y - shipPos.y) + 0.3f * (p.x - shipPos.x);
+    }
+
+    // Bots and the boss beat asteroids. Between the same kind of enemy the lower score wins.
+    bool Better(const Candidate& a, const Candidate& b) const {
+        const bool aa = (a.kind == Kind::ASTEROID), ba = (b.kind == Kind::ASTEROID);
+        if (aa != ba) return !aa;
+        return Score(a.pos) < Score(b.pos);
+    }
+
     float Progress() const {
         return hasTarget ? std::min(1.0f, acquireTimer / kLockTime) : 0.0f;
     }
 
     void Drop() {
         hasTarget = false;
+        manual = false;
         state = State::SEARCH;
         acquireTimer = 0.0f;
         matchedIndex = -1;
@@ -397,6 +407,8 @@ private:
         targetVel    = c.vel;
         targetRadius = c.radius;
         matchedIndex = index;
+        manual       = false;
+        rvx *= 0.25f; rvy *= 0.25f;   // most of the sweep speed is gone when the box starts to focus, so it does not overshoot
         state        = State::ACQUIRE;
         acquireTimer = 0.0f;
     }

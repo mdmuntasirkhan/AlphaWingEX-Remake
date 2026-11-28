@@ -24,6 +24,7 @@
 #include "TargetingSystem.h"
 #include "SoundManager.h"
 #include <vector>
+#include <memory>
 
 #include "Controls.h"
 
@@ -31,6 +32,7 @@ using namespace MATH;
  
 union SDL_Event;
 class Shader;
+class FMOD_AudioManager;
 
 class SceneMuntasir : public Scene {
 private:
@@ -87,6 +89,8 @@ private:
 	void SpawnShards(const Vec3& pos, int count);
 	void ResetBossFight();   // puts the boss section back to the start (Try Again)
 	void SaveGame();
+	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
+	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
 
 
 	// HUD, pause menu, and game-over screen — extracted into HUDRenderer
@@ -94,6 +98,15 @@ private:
 
 	// The auto focus reticle. Locks onto enemies; lasers and missiles fired during a lock home in on it.
 	TargetingSystem* targeting;
+
+	// FMOD audio (dynamic music and sound effects), same setup as SceneMain
+	std::unique_ptr<FMOD_AudioManager> FMOD_manager = nullptr;
+	float hitPitchTimeRemain = 0.0f;
+
+	// Shard upgrades (keys 1, 2, 3). Each upgrade costs 5 shards times its count, so every count starts at 1.
+	int upgradeThrustPowerCount = 1;
+	int upgradeMaxHealthCount = 1;
+	int upgradeHealthRegenCount = 1;
 
 
 	// Auto save
