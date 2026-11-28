@@ -73,6 +73,10 @@ public:
 
     void Init(const Context& context);
 
+    // The ring around the ship needs the camera of THIS frame. Init only keeps a copy, so a window resize,
+    // full screen or a camera change would leave the ring using the old camera. Call this every frame before DrawSurroundingBars.
+    void SetCamera(const MATH::Matrix4& view, const MATH::Matrix4& projection) { ctx.viewMatrix = view; ctx.projectionMatrix = projection; }
+
     void DrawHUD();
     void DrawPauseMenu();
     void DrawGameOver();

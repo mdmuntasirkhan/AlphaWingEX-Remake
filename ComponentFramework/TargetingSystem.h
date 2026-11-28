@@ -40,6 +40,10 @@ public:
         Vec3  vel;       // world velocity, used for the lead of a missile
         float radius;    // about how big the enemy is, in world units
         Kind  kind;
+        int   hp    = 0;      // health now (0 with maxHp 0 means unknown)
+        int   maxHp = 0;      // full health. For the boss this is 0 and hpFrac is used instead
+        float hpFrac = 1.0f;  // health as 0 to 1, used for the boss
+        int   phase = 0;      // boss phase 1 to 3, 0 for everything else
     };
 
     // ---- Tuning (world units unless it says otherwise) ----
@@ -69,8 +73,10 @@ public:
     static constexpr float kPunch           = 6.0f;   // demo pixels the corners flare out at the moment of lock, then snap back
     static constexpr float kBracketLen      = 8.0f;   // demo pixels: length of each arm of a corner bracket
     static constexpr float kTickGap         = 11.0f;  // demo pixels: gap between the centre and the crosshair ticks while searching
-    static constexpr float kTickGapLock     = 7.0f;   // ... and when locked
+    static constexpr float kTickGapLock     = 9.0f;   // ... and when locked
     static constexpr float kTickLen         = 6.0f;   // demo pixels: length of a crosshair tick
+    static constexpr float kTrendLimit      = 0.3f;   // world units per second: slower than this the text says STEADY instead of CLOSING or RECEDING
+    static constexpr float kLineWidth       = 1.0f;   // screen pixels (at 1080p) for every line of the reticle. Thin so it never hides the enemy
     static constexpr bool  kColorByState    = true;   // cyan searching, amber focusing, green locked. false = amber all the time
 
     TargetingSystem()
@@ -87,6 +93,13 @@ public:
     Kind  GetLockKind()   const { return targetKind; }
     Vec3  GetLockPos()    const { return targetPos; }
     Vec3  GetLockVel()    const { return targetVel; }
+    int   GetLockHp()     const { return targetHp; }
+    int   GetLockMaxHp()  const { return targetMaxHp; }
+    float GetLockHpFrac() const { return targetHpFrac; }
+    int   GetLockPhase()  const { return targetPhase; }
+    float GetRangeRate()  const { return rangeRate; }   // world units per second, negative = the target is getting closer
+    // The scene tells us about the missiles, only for the text: how many are left and how much of the reload is still to go (0 = ready).
+    void  SetMissileInfo(int count, float cooldownLeft) { msCount = count; msCooldown = cooldownLeft; }
     bool  IsManualPick()  const { return hasTarget && manual; }   // the player chose this one with Tab
     Vec3  GetReticlePos() const { return Vec3(rx, ry, GameConst::kWorldZ); }   // where the centre dots are drawn (for tests and debugging)
     float GetRingRadius() const { return ringR; }                              // half size of the loose box right now, world units
@@ -142,11 +155,20 @@ public:
                 targetPos    = cands[matchedIndex].pos;
                 targetVel    = cands[matchedIndex].vel;
                 targetRadius = cands[matchedIndex].radius;
+                CopyInfo(cands[matchedIndex]);
             } else {
                 Drop();    // it died, or it is gone
             }
         }
         if (hasTarget && !OnScreen(targetPos)) Drop();
+
+        // How fast the distance to the target changes. Smoothed, so the CLOSING / RECEDING text does not flicker.
+        if (hasTarget && dt > 0.0f) {
+            const float r = Dist(targetPos.x, targetPos.y, shipPos.x, shipPos.y);
+            if (rangeInit) rangeRate += ((r - prevRange) / dt - rangeRate) * std::min(1.0f, 8.0f * dt);
+            else { rangeRate = 0.0f; rangeInit = true; }
+            prevRange = r;
+        }
 
         // 2. The best enemy inside the search area: a cone that opens up in front of the ship, cut off at the
         //    lock range. The player has to fly close enough. Bots and the boss come first,
@@ -322,19 +344,19 @@ public:
             const float left = 0.5f * (tl.x + bl.x) + 8.0f * u1, right = 0.5f * (tr.x + br2.x) - 8.0f * u1;
             const float top  = 0.5f * (tl.y + tr.y), bottom = 0.5f * (bl.y + br2.y);
             const float sy = top + fmodf(u * 2.0f, 1.0f) * (bottom - top);
-            dl->AddRectFilled(ImVec2(left, sy), ImVec2(right, sy + 1.4f * ui), col(0.5f));
+            dl->AddRectFilled(ImVec2(left, sy), ImVec2(right, sy + kLineWidth * ui), col(0.4f));
         }
 
         // The four corner brackets. They are separate pieces, not a box.
         {
             const float arm = kBracketLen * u1 * (lk ? 1.3f : 1.0f);
-            const float th  = (lk ? 2.5f : 1.5f) * ui;
+            const float th  = kLineWidth * ui;
             for (int i = 0; i < 4; i++) {
                 const ImVec2 p = toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ));
                 const float sx = (i & 1) ? 1.0f : -1.0f;      // screen side: left or right
                 const float sy = (i < 2) ? -1.0f : 1.0f;      // screen side: top or bottom
-                dl->AddLine(ImVec2(p.x - sx * arm, p.y), p, col(1.0f), th);
-                dl->AddLine(ImVec2(p.x, p.y - sy * arm), p, col(1.0f), th);
+                dl->AddLine(ImVec2(p.x - sx * arm, p.y), p, col(0.9f), th);
+                dl->AddLine(ImVec2(p.x, p.y - sy * arm), p, col(0.9f), th);
             }
         }
 
@@ -343,8 +365,8 @@ public:
             const float e   = lk ? 1.0f : (state == State::ACQUIRE) ? std::min(1.0f, u * 1.5f) : 0.0f;
             const float gap = (kTickGap + (kTickGapLock - kTickGap) * e) * u1;
             const float len = kTickLen * u1 * (lk ? 1.15f : 1.0f);
-            const float th  = (lk ? 2.0f : 1.5f) * ui;
-            const float a   = (state == State::SEARCH) ? 0.75f : 1.0f;
+            const float th  = kLineWidth * ui;
+            const float a   = (state == State::SEARCH) ? 0.6f : 0.85f;
             dl->AddLine(ImVec2(c.x - gap - len, c.y), ImVec2(c.x - gap, c.y), col(a), th);
             dl->AddLine(ImVec2(c.x + gap, c.y), ImVec2(c.x + gap + len, c.y), col(a), th);
             dl->AddLine(ImVec2(c.x, c.y - gap - len), ImVec2(c.x, c.y - gap), col(a), th);
@@ -362,20 +384,41 @@ public:
 
         // The bar under the box while focusing.
         if (state == State::ACQUIRE) {
-            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x + s, c.y + s + 5.0f + 1.5f * ui), col(0.3f));
-            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x - s + s * 2.0f * u, c.y + s + 5.0f + 1.5f * ui), col(1.0f));
+            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x + s, c.y + s + 5.0f + kLineWidth * ui), col(0.3f));
+            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x - s + s * 2.0f * u, c.y + s + 5.0f + kLineWidth * ui), col(0.9f));
         }
 
         // The readout beside the box.
         if (hasTarget) {
-            char line[4][48];
+            char line[8][56];
             int n = 0;
+            int hpLine = -1;        // which line gets the thin health bar under it
+            float hpShown = 0.0f;
             if (state == State::ACQUIRE) {
+                snprintf(line[n++], sizeof(line[0]), "TARGET  %s", KindName(targetKind));
                 snprintf(line[n++], sizeof(line[0]), "ACQUIRING %d%%", (int)(u * 100.0f));
             } else {
                 const float rng = Dist(targetPos.x, targetPos.y, shipPos.x, shipPos.y) * 10.0f;
-                snprintf(line[n++], sizeof(line[0]), "LOCK  %s", KindName(targetKind));
+                const float spd = sqrtf(targetVel.x * targetVel.x + targetVel.y * targetVel.y) * 10.0f;
+                if (targetPhase > 0) snprintf(line[n++], sizeof(line[0]), "LOCK  %s  PHASE %d", KindName(targetKind), targetPhase);
+                else                 snprintf(line[n++], sizeof(line[0]), "LOCK  %s", KindName(targetKind));
+
+                hpLine = n;         // health: 7/10 for bots and asteroids, a percent for the boss
+                if (targetMaxHp > 0) {
+                    hpShown = std::min(1.0f, std::max(0.0f, (float)targetHp / (float)targetMaxHp));
+                    snprintf(line[n++], sizeof(line[0]), "HP    %d/%d", targetHp, targetMaxHp);
+                } else {
+                    hpShown = std::min(1.0f, std::max(0.0f, targetHpFrac));
+                    snprintf(line[n++], sizeof(line[0]), "HP    %d%%", (int)(hpShown * 100.0f + 0.5f));
+                }
+
                 snprintf(line[n++], sizeof(line[0]), "RNG   %d M", (int)rng);
+                const char* trend = (rangeRate < -kTrendLimit) ? "CLOSING" : (rangeRate > kTrendLimit) ? "RECEDING" : "STEADY";
+                snprintf(line[n++], sizeof(line[0]), "SPD   %d M/S  %s", (int)(spd + 0.5f), trend);
+
+                if (msCount <= 0)            snprintf(line[n++], sizeof(line[0]), "MSL   EMPTY");
+                else if (msCooldown > 0.01f) snprintf(line[n++], sizeof(line[0]), "MSL   x%d  RELOAD %d%%", msCount, (int)((1.0f - msCooldown) * 100.0f));
+                else                         snprintf(line[n++], sizeof(line[0]), "MSL   x%d  READY", msCount);
             }
             const bool right = c.x < vp->Pos.x + vp->Size.x * 0.62f;
             const float tx = right ? c.x + s + 16.0f : c.x - s - 16.0f;
@@ -384,6 +427,12 @@ public:
             for (int i = 0; i < n; i++) {
                 ImVec2 tb = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, line[i]);
                 dl->AddText(font, fs, ImVec2(right ? tx : tx - tb.x, ty + 3.0f + i * (fs + 3.0f)), col(0.95f), line[i]);
+                if (i == hpLine) {      // thin health bar under the HP text
+                    const float by = ty + 3.0f + i * (fs + 3.0f) + fs + 1.0f;
+                    const float bx0 = right ? tx : tx - tb.x, bw = std::max(tb.x, 54.0f * u1);
+                    dl->AddRectFilled(ImVec2(bx0, by), ImVec2(bx0 + bw, by + kLineWidth * ui), col(0.3f));
+                    dl->AddRectFilled(ImVec2(bx0, by), ImVec2(bx0 + bw * hpShown, by + kLineWidth * ui), col(0.9f));
+                }
             }
         }
     }
@@ -405,6 +454,13 @@ private:
     Vec3  targetPos;
     Vec3  targetVel;
     float targetRadius;
+    int   targetHp = 0, targetMaxHp = 0;   // for the readout
+    float targetHpFrac = 1.0f;
+    int   targetPhase = 0;
+    float prevRange = 0.0f, rangeRate = 0.0f;   // how fast the distance to the target changes (smoothed)
+    bool  rangeInit = false;
+    int   msCount = 0;                     // missiles left
+    float msCooldown = 0.0f;               // 0 = ready, 1 = just fired
 
     float acquireTimer;
     float holdTimer;
@@ -469,6 +525,11 @@ private:
         state = State::SEARCH;
         acquireTimer = 0.0f;
         matchedIndex = -1;
+        rangeInit = false;
+    }
+
+    void CopyInfo(const Candidate& c) {
+        targetHp = c.hp; targetMaxHp = c.maxHp; targetHpFrac = c.hpFrac; targetPhase = c.phase;
     }
 
     void Acquire(int index) {
@@ -478,6 +539,8 @@ private:
         targetPos    = c.pos;
         targetVel    = c.vel;
         targetRadius = c.radius;
+        CopyInfo(c);
+        rangeInit    = false;
         matchedIndex = index;
         manual       = false;
         rvx *= 0.25f; rvy *= 0.25f;   // most of the sweep speed is gone when the box starts to focus, so it does not overshoot

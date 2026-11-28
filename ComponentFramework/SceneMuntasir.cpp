@@ -37,6 +37,12 @@ namespace {
     constexpr float FxHitPitch      = 0.25f;
     constexpr float FxHitDuration   = 0.65f;
     constexpr float FxHitRecovery   = 0.35f;
+
+    // Heat added per action (the ship overheats at 100, and cools about 12 per second at 60 fps)
+    constexpr float kHeatLaserSpace = 3.0f;    // one laser from Space (was 10). Held down it fires about 6 a second
+    constexpr float kHeatLaserClick = 1.0f;    // one laser from the left mouse button
+    constexpr float kHeatMissile    = 10.0f;   // one missile
+
     constexpr float FxPhase1        = 0.0f;
     constexpr float FxPhase2        = 3.0f;
 }
@@ -597,7 +603,7 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
             drawInWireMode = !drawInWireMode;
             break;
         case SDL_SCANCODE_SPACE:
-            FireLaser(10.0f);
+            FireLaser(kHeatLaserSpace);
             break;
         case SDL_SCANCODE_TAB:
             // switch the lock to the next enemy (Shift + Tab: the previous one)
@@ -620,7 +626,7 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (sdlEvent.button.button == SDL_BUTTON_LEFT) {
             if (!ImGui::GetIO().WantCaptureMouse) {
-                FireLaser(1.0f);
+                FireLaser(kHeatLaserClick);
             }
         }
         // Right click - homing missile
@@ -688,7 +694,7 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                     launched = true;
                 }
                 if (launched) {
-                    player->IncreaseHeatLevel(10.0f);               // every missile heats the ship
+                    player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
                     player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
                 }
             }
@@ -845,15 +851,24 @@ void SceneMuntasir::Update(const float deltaTime) {
             const Vec3 noVel(0.0f, 0.0f, 0.0f);
             const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
             const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
-            for (const Vec3& p : asteroid->GetAsteroidPositions())
-                candidates.push_back({ p, asteroidVel, 0.85f, TargetingSystem::Kind::ASTEROID });
-            for (const Vec3& p : bot01->GetBot01Positions())
-                candidates.push_back({ p, bot01Vel, 0.6f, TargetingSystem::Kind::BOT01 });
-            for (const Vec3& p : bot02->GetPositions())
-                candidates.push_back({ p, noVel, 0.7f, TargetingSystem::Kind::BOT02 });
-            if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen())
-                candidates.push_back({ bossSpider->GetPosition(), noVel, 1.5f, TargetingSystem::Kind::BOSS });
+            // hp and maxHp are only for the readout next to the reticle
+            for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
+                candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.85f, TargetingSystem::Kind::ASTEROID,
+                                       asteroid->GetAsteroidHP(i), Asteroid::GetLargeMaxHP() });
+            for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
+                candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.6f, TargetingSystem::Kind::BOT01,
+                                       bot01->GetHP(i), Bot01::GetMaxHP() });
+            for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
+                candidates.push_back({ bot02->GetPositions()[i], noVel, 0.7f, TargetingSystem::Kind::BOT02,
+                                       bot02->GetHP(i), Bot02::GetMaxHP() });
+            if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+                TargetingSystem::Candidate boss = { bossSpider->GetPosition(), noVel, 1.5f, TargetingSystem::Kind::BOSS };
+                boss.hpFrac = bossSpider->GetHealthFraction();     // the boss shows a percent, not hit points
+                boss.phase  = bossSpider->GetPhase();
+                candidates.push_back(boss);
+            }
 
+            targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
             targeting->Update(deltaTime, player->GetPosition(), candidates);
             bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
         }
@@ -1889,6 +1904,7 @@ void SceneMuntasir::DrawGui() {
     }
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
+    hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
     hudRenderer->DrawSurroundingBars();
     hudRenderer->DrawHUD();
     if (!gamePaused && !gameOver)

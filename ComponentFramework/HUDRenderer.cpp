@@ -1,6 +1,7 @@
 // AlphaWingEX-Remake
 // Brief: HUD, pause menu, and game-over screen drawing — extracted from SceneMuntasir.
 
+#include <algorithm>
 #include <cmath>
 #include <SDL.h>
 #include <SDL3/SDL_audio.h>
@@ -644,17 +645,36 @@ void HUDRenderer::DrawBanner(const char* title, const char* subtitle, float alph
         ImVec2((screen.x - subBox.x) * 0.5f, screen.y * 0.45f + subSize * 0.5f), IM_COL32(150, 220, 235, (int)(255.0f * alpha)), subtitle);
 }
 
+// The ring around the ship (HP on top, shield or heat at the bottom).
+// It is sized in WORLD units from the shield itself, so it follows the ship at every resolution and in full screen.
+// Before, it was a fixed 120 x 60 pixels, which is the right size only at one resolution.
+namespace {
+    constexpr float kRingGap      = 0.12f;   // world units between the shield surface and the inside edge of the ring
+    constexpr float kRingThick    = 0.15f;   // world units, the thickness of the ring (8 px at 720p, like before)
+    constexpr float kShieldBulge  = 1.06f;   // the shield bubble reaches toward the camera, so on screen it looks about 6 percent bigger than its x and y radius
+}
+
 void HUDRenderer::DrawSurroundingBars()
 {
-    Vec4 clip = ctx.projectionMatrix * ctx.viewMatrix * Vec4(ctx.player->GetPosition(), 1.0f);
-
     ImGuiViewport* ImGuiMainViewPort = ImGui::GetMainViewport();
-    ImVec2 shipPosBaseOnImGuiVP(
-        ImGuiMainViewPort->Pos.x + (0.5f + 0.5f * clip.x / clip.w) * ImGuiMainViewPort->Size.x,
-        ImGuiMainViewPort->Pos.y + (0.5f - 0.5f * clip.y / clip.w) * ImGuiMainViewPort->Size.y);
+    auto toScreen = [&](const Vec3& w) {
+        Vec4 c = ctx.projectionMatrix * ctx.viewMatrix * Vec4(w, 1.0f);
+        return ImVec2(ImGuiMainViewPort->Pos.x + (0.5f + 0.5f * c.x / c.w) * ImGuiMainViewPort->Size.x,
+                      ImGuiMainViewPort->Pos.y + (0.5f - 0.5f * c.y / c.w) * ImGuiMainViewPort->Size.y);
+    };
+
+    const Vec3 shipPos = ctx.player->GetPosition();
+    ImVec2 shipPosBaseOnImGuiVP = toScreen(shipPos);
+
+    // Pixels per world unit at the ship, across and up.
+    const float pxX = fabsf(toScreen(shipPos + Vec3(1.0f, 0.0f, 0.0f)).x - shipPosBaseOnImGuiVP.x);
+    const float pxY = fabsf(toScreen(shipPos + Vec3(0.0f, 1.0f, 0.0f)).y - shipPosBaseOnImGuiVP.y);
+    const float thickness = std::max(2.0f, kRingThick * pxY);
 
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // use background drawlist for drawing
-    ImVec2 radius(120.0f, 60.0f);
+    // The middle of the ring: just outside the shield, then half the thickness more so the inside edge keeps the gap.
+    ImVec2 radius((ctx.player->GetShieldRadiusX() * kShieldBulge + kRingGap) * pxX + thickness * 0.5f,
+                  (ctx.player->GetShieldRadiusY() * kShieldBulge + kRingGap) * pxY + thickness * 0.5f);
 
     // draw the Hp bar
     float hp = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
@@ -665,7 +685,7 @@ void HUDRenderer::DrawSurroundingBars()
         float fillEnd = start + (end - start) * fraction;
         dl->PathEllipticalArcTo(shipPosBaseOnImGuiVP, radius, 0.0f, start, fillEnd, 50);
         ImU32 barColor = ImGui::ColorConvertFloat4ToU32(color);
-        dl->PathStroke(barColor, 0, 8.0f);
+        dl->PathStroke(barColor, 0, thickness);
     };
 
     ImVec4 hpCol = ctx.player->GetHealth() > 0.6f ? ImVec4(0.0f, 1.0f, 0.0f, 1.0f)

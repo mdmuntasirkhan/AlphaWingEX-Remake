@@ -81,6 +81,8 @@ public:
     std::vector<Vec3>& GetBot01Positions() { return bot01Positions; }
     int   GetCount()    const { return (int)bot01Positions.size(); }
     float GetBot01Speed() const { return bot01Speed; }
+    int   GetHP(int i)    const { return (i >= 0 && i < (int)bot01HP.size()) ? bot01HP[i] : 0; }   // for the targeting readout
+    static int GetMaxHP() { return kHP; }
     float GetTotalTime()  const { return totalTime; }
     void  SetTotalTime(float t)  { totalTime = t; }
 
