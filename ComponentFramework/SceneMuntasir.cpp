@@ -72,7 +72,8 @@ SceneMuntasir::SceneMuntasir(bool bossTestMode_) :
     currentAspect{ 16.0f / 9.0f },
     hoverStream{ nullptr },
     uiClickSound{ nullptr },
-    hudRenderer{ nullptr } {
+    hudRenderer{ nullptr },
+    targeting{ nullptr } {
     Debug::Info("Created SceneMuntasir: ", __FILE__, __LINE__);
 }
 
@@ -336,6 +337,8 @@ bool SceneMuntasir::OnCreate() {
     hudCtx.resetBoss         = [this]() { ResetBossFight(); };
     hudRenderer->Init(hudCtx);
 
+    targeting = new TargetingSystem();
+
     return true;
 }
 
@@ -474,6 +477,9 @@ void SceneMuntasir::OnDestroy() {
     delete debugOverlay;
     debugOverlay = nullptr;
 
+    delete targeting;
+    targeting = nullptr;
+
     delete hudRenderer;
     hudRenderer = nullptr;
 }
@@ -517,6 +523,11 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
         case SDL_SCANCODE_SPACE:
             Controls::ShootBullet(bullet, player, sfxLaser, sfxPlayer);
             break;
+        case SDL_SCANCODE_TAB:
+            // switch the lock to the next enemy (Shift + Tab: the previous one)
+            if (!gamePaused && !gameOver)
+                targeting->CycleTarget((sdlEvent.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
+            break;
         default:
             player->HandleEvents(sdlEvent);
             break;
@@ -552,7 +563,31 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                 };
 
                 bool launched = false;
-                if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+                if (targeting->IsLocked()) {
+                    // locked: the missile chases the locked enemy. The type and index are only the
+                    // fallback, used if the lock is lost while the missile is flying.
+                    switch (targeting->GetLockKind()) {
+                    case TargetingSystem::Kind::ASTEROID:
+                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::ASTEROID,
+                            nearestIdx(asteroid->GetAsteroidPositions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOT01:
+                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT01,
+                            nearestIdx(bot01->GetBot01Positions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOT02:
+                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT02,
+                            nearestIdx(bot02->GetPositions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOSS:
+                        // the boss is the last one in the Bot02 target list, after the real Bot02s
+                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT02,
+                            (int)bot02->GetPositions().size(), true);
+                        break;
+                    }
+                    launched = true;
+                }
+                else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
                     // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
                     bullet->SpawnHoming(player->GetPosition(),
                         MissileTargetType::BOT02, (int)bot02->GetPositions().size());
@@ -615,6 +650,7 @@ void SceneMuntasir::SaveGame() {
 
 // Puts the whole boss section back to the start. Try Again calls this.
 void SceneMuntasir::ResetBossFight() {
+    targeting->Reset();
     bossEncounter->Reset();
     bossSpider->Reset();
     bossBullets->Clear();
@@ -704,6 +740,26 @@ void SceneMuntasir::Update(const float deltaTime) {
     player->Update(dtMult * deltaTime);
 
     if (!warping) {
+        // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
+        // radius is about how big the enemy is, taken from the hit ellipses further down.
+        {
+            std::vector<TargetingSystem::Candidate> candidates;
+            const Vec3 noVel(0.0f, 0.0f, 0.0f);
+            const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
+            const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
+            for (const Vec3& p : asteroid->GetAsteroidPositions())
+                candidates.push_back({ p, asteroidVel, 0.85f, TargetingSystem::Kind::ASTEROID });
+            for (const Vec3& p : bot01->GetBot01Positions())
+                candidates.push_back({ p, bot01Vel, 0.6f, TargetingSystem::Kind::BOT01 });
+            for (const Vec3& p : bot02->GetPositions())
+                candidates.push_back({ p, noVel, 0.7f, TargetingSystem::Kind::BOT02 });
+            if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen())
+                candidates.push_back({ bossSpider->GetPosition(), noVel, 1.5f, TargetingSystem::Kind::BOSS });
+
+            targeting->Update(deltaTime, player->GetPosition(), candidates);
+            bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
+        }
+
         // The player's missiles can lock on to the boss. It goes at the end of the Bot02 list, so no other code changes.
         std::vector<Vec3> bot02Targets = bot02->GetPositions();
         if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
@@ -1734,6 +1790,8 @@ void SceneMuntasir::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     hudRenderer->DrawHUD();
+    if (!gamePaused && !gameOver)
+        targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (bossSpider && bossSpider->IsOnScreen()) {
         hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),
             BossSpider::kPhase2At, BossSpider::kPhase3At);

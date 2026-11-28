@@ -4,9 +4,9 @@ highscore 0
 health 100
 lives 3
 score 0
-posx 0
-posy 0
-wavetime 0
+posx -1.64944
+posy 0.20513
+wavetime 13.84
 haslostshards 0
 lostshardposx 0
 lostshardposy 0

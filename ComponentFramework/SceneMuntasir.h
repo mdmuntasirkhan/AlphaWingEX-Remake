@@ -21,6 +21,7 @@
 #include "ShardBeacon.h"
 #include "DebugOverlay.h"
 #include "HUDRenderer.h"
+#include "TargetingSystem.h"
 #include "SoundManager.h"
 #include <vector>
 
@@ -90,6 +91,9 @@ private:
 
 	// HUD, pause menu, and game-over screen — extracted into HUDRenderer
 	HUDRenderer* hudRenderer;
+
+	// The auto focus reticle. Locks onto enemies; lasers and missiles fired during a lock home in on it.
+	TargetingSystem* targeting;
 
 
 	// Auto save

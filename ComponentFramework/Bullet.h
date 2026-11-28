@@ -22,7 +22,8 @@ private:
 	// Regular bullet
 	Mesh* mesh;
 	std::vector<Vec3>  positions;
-	std::vector<float> bulletYVelocities;
+	std::vector<Vec3>  bulletVelocities;   // each laser has its own velocity, so it can turn
+	std::vector<float> bulletLifetimers;   // seconds since it was fired
 	float speed;
 
 	// Homing Missile
@@ -33,6 +34,7 @@ private:
 	std::vector<int> missileTargetIndices;
 	std::vector<float> missileLaunchTimers;		// flies straight until this exceeds missileLaunchDuration
 	std::vector<float>   missileLifetimers;		// missile dies on timeout, not screen edge
+	std::vector<char>    missileFollowLock;		// 1 = this missile was fired while locked, it chases the locked enemy
 
 	// Regular bullet fire rate
 	float fireCooldown;
@@ -62,6 +64,17 @@ private:
 
 	static constexpr float kBulletSpreadY = 0.004f;  // Y spread per random unit (±0.2 u/s)
 
+	// The lock from the targeting reticle. The scene sets it every frame with SetLock().
+	// While it is valid, lasers fired during the lock curve toward it, and missiles
+	// fired during the lock chase it instead of the nearest enemy of their type.
+	bool  lockValid;
+	Vec3  lockPos;
+	Vec3  lockVel;
+	std::vector<char> bulletHoming;                  // 1 = fired while locked, curves toward the lock
+
+	static constexpr float kLaserTurnRate = 9.0f;    // radians per second a homing laser can turn
+	static constexpr float kLaserMaxLife  = 6.0f;    // seconds, a laser that never hits is removed (long enough to cross a wide screen)
+
 	// Re-acquire a target after the locked one is destroyed mid-flight. Priority is Bot02 > Bot01 > Asteroid. Within a tier, picks the nearest one.
 	bool FindNearestTarget(const Vec3& fromPosition,
 		const std::vector<Vec3>& asteroidPositions,
@@ -85,8 +98,19 @@ public:
 				const Matrix4& viewMatrix) const;
 
 	// Spawn, Regular bullet and Homing missile
+	// Spawn() fires a homing laser when a lock is set (see SetLock), otherwise a straight one.
 	void Spawn(Vec3 position);
-	void SpawnHoming(Vec3 position, MissileTargetType targetType, int targetIndex);
+	// followLock = true: the missile chases the locked enemy. targetType and targetIndex are the fallback
+	// if the lock is lost while it flies.
+	void SpawnHoming(Vec3 position, MissileTargetType targetType, int targetIndex, bool followLock = false);
+
+	// Tell the bullets where the locked enemy is. Call it every frame, before Update().
+	// valid = false means there is no lock (lasers go straight, lock missiles use their fallback).
+	void SetLock(bool valid, const Vec3& position, const Vec3& velocity) {
+		lockValid = valid;
+		lockPos   = position;
+		lockVel   = velocity;
+	}
 
 	// Getters for collision
 	std::vector<Vec3>& GetPositions()         { return positions; }

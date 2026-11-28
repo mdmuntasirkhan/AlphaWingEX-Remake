@@ -4,6 +4,7 @@
 #include <glew.h>
 #include <iostream>
 #include <cstdlib>
+#include <cmath>
 
 Bullet::Bullet() :  mesh{ nullptr },
 					speed{ 10.0f },
@@ -25,7 +26,10 @@ Bullet::Bullet() :  mesh{ nullptr },
 					missileCooldown{ 1.0f },
 					missileCooldownTimer{ 0.0f },
 					fireCooldown{ 0.15f },
-					fireCooldownTimer{ 0.0f }
+					fireCooldownTimer{ 0.0f },
+					lockValid{ false },
+					lockPos{ 0.0f, 0.0f, 0.0f },
+					lockVel{ 0.0f, 0.0f, 0.0f }
 {
 	// Leave Empty
 }
@@ -63,13 +67,16 @@ void Bullet::OnDestroy() {
 		missileMesh = nullptr;
 	}
 	positions.clear();
-	bulletYVelocities.clear();
+	bulletVelocities.clear();
+	bulletLifetimers.clear();
+	bulletHoming.clear();
 	missilePositions.clear();
 	missileVelocities.clear();
 	missileTargetTypes.clear();
 	missileTargetIndices.clear();
 	missileLaunchTimers.clear();
 	missileLifetimers.clear();
+	missileFollowLock.clear();
 }
 
 void Bullet::Spawn(Vec3 position) {
@@ -77,10 +84,12 @@ void Bullet::Spawn(Vec3 position) {
 	fireCooldownTimer = fireCooldown;
 	positions.push_back(position);
 	float ySpread = ((rand() % 100) - 50) * kBulletSpreadY; // ±0.2 units/s subtle spread
-	bulletYVelocities.push_back(ySpread);
+	bulletVelocities.push_back(Vec3(speed, ySpread, 0.0f));
+	bulletLifetimers.push_back(0.0f);
+	bulletHoming.push_back(lockValid ? 1 : 0);              // fired during a lock: it will curve toward it
 }
 
-void Bullet::SpawnHoming(Vec3 position, MissileTargetType targetType, int targetIndex) {
+void Bullet::SpawnHoming(Vec3 position, MissileTargetType targetType, int targetIndex, bool followLock) {
 	if (missileCount <= 0) return;
 	if (missileCooldownTimer > 0.0f) return;
 	missileCount--;
@@ -91,6 +100,7 @@ void Bullet::SpawnHoming(Vec3 position, MissileTargetType targetType, int target
 	missileTargetIndices.push_back(targetIndex);
 	missileLaunchTimers.push_back(0.0f);
 	missileLifetimers.push_back(0.0f);
+	missileFollowLock.push_back(followLock ? 1 : 0);
 }
 
 bool Bullet::FindNearestTarget(const Vec3& fromPosition,
@@ -144,18 +154,37 @@ void Bullet::Update(float deltaTime,
 		}
 	}
 
-	// Move regular bullets (X forward + slight Y spread)
+	// Move regular bullets. A straight laser keeps its velocity (X forward + slight Y spread).
+	// A laser fired during a lock turns toward the locked enemy, at a limited turn rate, at constant speed.
 	for (int i = 0; i < (int)positions.size(); i++) {
-		positions[i].x += speed * deltaTime;
-		positions[i].y += bulletYVelocities[i] * deltaTime;
+		bulletLifetimers[i] += deltaTime;
+
+		if (bulletHoming[i] && lockValid) {
+			float heading = atan2f(bulletVelocities[i].y, bulletVelocities[i].x);
+			float want    = atan2f(lockPos.y - positions[i].y, lockPos.x - positions[i].x);
+			float diff    = want - heading;
+			while (diff >  GameConst::kPi) diff -= 2.0f * GameConst::kPi;
+			while (diff < -GameConst::kPi) diff += 2.0f * GameConst::kPi;
+			float maxTurn = kLaserTurnRate * deltaTime;
+			if (diff >  maxTurn) diff =  maxTurn;
+			if (diff < -maxTurn) diff = -maxTurn;
+			heading += diff;
+			bulletVelocities[i].x = cosf(heading) * speed;
+			bulletVelocities[i].y = sinf(heading) * speed;
+		}
+
+		positions[i].x += bulletVelocities[i].x * deltaTime;
+		positions[i].y += bulletVelocities[i].y * deltaTime;
 	}
 
-	// Remove regular bullets off the screen
+	// Remove regular bullets that left the screen on any side, or lived too long.
+	// (A curving laser can leave through the top, the bottom or the left, not only the right.)
 	for (int i = (int)positions.size() - 1; i >= 0; i--) {
-		if (positions[i].x > GameConst::kSpawnX) {
-			positions.erase(positions.begin() + i);
-			bulletYVelocities.erase(bulletYVelocities.begin() + i);
-		}
+		bool gone = positions[i].x >  GameConst::kSpawnX ||
+					positions[i].x <  GameConst::kCullX  ||
+					fabsf(positions[i].y) > GameConst::kWorldBoundY + 3.0f ||
+					bulletLifetimers[i] > kLaserMaxLife;
+		if (gone) RemoveAt(i);
 	}
 
 	// Homing missiles - three-phase proportional navigation guidance
@@ -222,6 +251,14 @@ void Bullet::Update(float deltaTime,
 		else if (hasTarget && missileTargetTypes[i] == MissileTargetType::BOT02) {
 			targetPos = &bot02Positions[missileTargetIndices[i]];
 			targetVel = bot02Velocity;
+		}
+
+		// A missile fired during a lock chases the locked enemy, as long as the lock lasts.
+		// If the lock is lost, it goes on with the type based target picked above.
+		if (missileFollowLock[i] && lockValid) {
+			targetPos = &lockPos;
+			targetVel = lockVel;
+			hasTarget = true;
 		}
 
 		if (targetPos) {
@@ -313,7 +350,10 @@ void Bullet::Render(Shader* shader,
 
 	// Draw regular bullets
 	for (int i = 0; i < (int)positions.size(); i++) {
+		// A homing laser is turned to face where it flies. A straight one stays at about 0 degrees.
+		float laserAngle = atan2f(bulletVelocities[i].y, bulletVelocities[i].x) * (180.0f / 3.14159265f);
 		Matrix4 bulletMatrix = MMath::translate(positions[i]) *
+			MMath::rotate(laserAngle, Vec3(0.0f, 0.0f, 1.0f)) *
 			MMath::scale(0.2f, 0.2f, 0.2f);
 		glUniformMatrix4fv(shader->GetUniformID("modelMatrix"),
 			1, GL_FALSE, bulletMatrix);
@@ -338,7 +378,9 @@ void Bullet::Render(Shader* shader,
 
 void Bullet::RemoveAt(int index) {
 	positions.erase(positions.begin() + index);
-	bulletYVelocities.erase(bulletYVelocities.begin() + index);
+	bulletVelocities.erase(bulletVelocities.begin() + index);
+	bulletLifetimers.erase(bulletLifetimers.begin() + index);
+	bulletHoming.erase(bulletHoming.begin() + index);
 }
 
 void Bullet::RemoveMissileAt(int index) {
@@ -348,4 +390,5 @@ void Bullet::RemoveMissileAt(int index) {
 	missileTargetIndices.erase(missileTargetIndices.begin() + index);
 	missileLaunchTimers.erase(missileLaunchTimers.begin() + index);
 	missileLifetimers.erase(missileLifetimers.begin() + index);
+	missileFollowLock.erase(missileFollowLock.begin() + index);
 }
