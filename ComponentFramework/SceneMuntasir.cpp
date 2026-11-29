@@ -845,7 +845,8 @@ void SceneMuntasir::Update(const float deltaTime) {
         dtMult = 1.0f;
     }
     player->Update(dtMult * deltaTime);
-    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the trace and the electricity follow the heat
+    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
@@ -1914,7 +1915,7 @@ void SceneMuntasir::DrawGui() {
     if (!gameOver) {
         float sx, sy, srx, sry;
         if (hudRenderer->GetShieldEllipse(sx, sy, srx, sry))
-            coreHeat.DrawShieldEffect(ImGui::GetBackgroundDrawList(), ImVec2(sx, sy), srx, sry);   // electricity around the shield
+            shieldFx.Draw(ImGui::GetBackgroundDrawList(), ImVec2(sx, sy), srx, sry);   // electricity around the shield
     }
     hudRenderer->DrawHUD();
     if (!gamePaused && !gameOver)
