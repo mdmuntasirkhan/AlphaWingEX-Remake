@@ -22,6 +22,7 @@
 #include "DebugOverlay.h"
 #include "HUDRenderer.h"
 #include "TargetingSystem.h"
+#include "CoreHeat.h"
 #include "SoundManager.h"
 #include <vector>
 #include <memory>
@@ -98,6 +99,9 @@ private:
 
 	// The auto focus reticle. Locks onto enemies; lasers and missiles fired during a lock home in on it.
 	TargetingSystem* targeting;
+
+	// Core temperature display: thermal trace, electricity around the shield, SCRAM text (drawn with ImGui)
+	CoreHeat coreHeat;
 
 	// FMOD audio (dynamic music and sound effects), same setup as SceneMain
 	std::unique_ptr<FMOD_AudioManager> FMOD_manager = nullptr;

@@ -77,6 +77,15 @@ public:
     // full screen or a camera change would leave the ring using the old camera. Call this every frame before DrawSurroundingBars.
     void SetCamera(const MATH::Matrix4& view, const MATH::Matrix4& projection) { ctx.viewMatrix = view; ctx.projectionMatrix = projection; }
 
+    // The old HEAT LEVEL bar in the top-left panel. A scene that draws its own heat gauge turns it off. Default is on.
+    void SetShowHeatBar(bool show) { showHeatBar = show; }
+
+    // Where the shield is on the screen, in pixels (set by DrawSurroundingBars, so call that first each frame).
+    // A scene can use it to draw effects around the shield. Returns false if the bars were not drawn yet.
+    bool GetShieldEllipse(float& centerX, float& centerY, float& radiusX, float& radiusY) const {
+        centerX = shieldCx; centerY = shieldCy; radiusX = shieldRx; radiusY = shieldRy; return shieldValid;
+    }
+
     void DrawHUD();
     void DrawPauseMenu();
     void DrawGameOver();
@@ -108,6 +117,10 @@ private:
     Context ctx;
 
     // HUD-only presentation state (not needed anywhere outside these draw calls)
+    bool showHeatBar = true;
+    float shieldCx = 0.0f, shieldCy = 0.0f;   // the shield on screen, in pixels (floats here, because this header does not include imgui.h)
+    float shieldRx = 0.0f, shieldRy = 0.0f;
+    bool shieldValid = false;
     bool pauseShowSettings;
     int  pendingResIndex;
     bool pendingFullscreen;

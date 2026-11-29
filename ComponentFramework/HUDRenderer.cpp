@@ -22,6 +22,7 @@
 #include "Bot01.h"
 #include "Bot02.h"
 #include "Sound.h"
+#include "ShieldBars.h"
 #include "FMOD_AudioManager.h"
 
 HUDRenderer::HUDRenderer() :
@@ -118,14 +119,16 @@ void HUDRenderer::DrawHUD() {
     ImGui::ProgressBar(hp, ImVec2(-1.0f, 20.0f), "");
     ImGui::PopStyleColor();
 
-    // Heat level bar — cyan
-    ImGui::Text("HEAT LEVEL:");
-    float heat = ctx.player->GetHeatLevel() / 100.0f;
-    ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
-        : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
-    ImGui::ProgressBar(heat, ImVec2(-1.0f, 20.0f), "");
-    ImGui::PopStyleColor();
+    // Heat level bar, cyan (a scene with its own heat gauge turns this off)
+    if (showHeatBar) {
+        ImGui::Text("HEAT LEVEL:");
+        float heat = ctx.player->GetHeatLevel() / 100.0f;
+        ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
+            : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
+        ImGui::ProgressBar(heat, ImVec2(-1.0f, 20.0f), "");
+        ImGui::PopStyleColor();
+    }
 
     // Three-chunk shield bar matching the three recharge penalty tiers
     {
@@ -645,12 +648,9 @@ void HUDRenderer::DrawBanner(const char* title, const char* subtitle, float alph
         ImVec2((screen.x - subBox.x) * 0.5f, screen.y * 0.45f + subSize * 0.5f), IM_COL32(150, 220, 235, (int)(255.0f * alpha)), subtitle);
 }
 
-// The ring around the ship (HP on top, shield or heat at the bottom).
-// It is sized in WORLD units from the shield itself, so it follows the ship at every resolution and in full screen.
-// Before, it was a fixed 120 x 60 pixels, which is the right size only at one resolution.
+// The health and shield bars around the ship (health on top, shield at the bottom). See ShieldBars.h for how they are drawn.
+// The size comes from the shield itself, so it follows the ship at every resolution and in full screen.
 namespace {
-    constexpr float kRingGap      = 0.12f;   // world units between the shield surface and the inside edge of the ring
-    constexpr float kRingThick    = 0.15f;   // world units, the thickness of the ring (8 px at 720p, like before)
     constexpr float kShieldBulge  = 1.06f;   // the shield bubble reaches toward the camera, so on screen it looks about 6 percent bigger than its x and y radius
 }
 
@@ -669,35 +669,20 @@ void HUDRenderer::DrawSurroundingBars()
     // Pixels per world unit at the ship, across and up.
     const float pxX = fabsf(toScreen(shipPos + Vec3(1.0f, 0.0f, 0.0f)).x - shipPosBaseOnImGuiVP.x);
     const float pxY = fabsf(toScreen(shipPos + Vec3(0.0f, 1.0f, 0.0f)).y - shipPosBaseOnImGuiVP.y);
-    const float thickness = std::max(2.0f, kRingThick * pxY);
 
-    ImDrawList* dl = ImGui::GetBackgroundDrawList(); // use background drawlist for drawing
-    // The middle of the ring: just outside the shield, then half the thickness more so the inside edge keeps the gap.
-    ImVec2 radius((ctx.player->GetShieldRadiusX() * kShieldBulge + kRingGap) * pxX + thickness * 0.5f,
-                  (ctx.player->GetShieldRadiusY() * kShieldBulge + kRingGap) * pxY + thickness * 0.5f);
+    // The shield on the screen: this is what the bars wrap around
+    shieldCx = shipPosBaseOnImGuiVP.x;
+    shieldCy = shipPosBaseOnImGuiVP.y;
+    shieldRx = ctx.player->GetShieldRadiusX() * kShieldBulge * pxX;
+    shieldRy = ctx.player->GetShieldRadiusY() * kShieldBulge * pxY;
+    shieldValid = true;
 
-    // draw the Hp bar
-    float hp = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
-    float shield = ctx.player->GetShieldChargeFraction();
+    const float health = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
+    const float shield = ctx.player->GetShieldChargeFraction();
+    const float scale = ImGuiMainViewPort->Size.x / 1480.0f;   // the same demo pixel scale as the other HUD parts
 
-    // creats a mini function
-    auto drawBar = [&](float start, float end, float fraction, ImVec4 color) {
-        float fillEnd = start + (end - start) * fraction;
-        dl->PathEllipticalArcTo(shipPosBaseOnImGuiVP, radius, 0.0f, start, fillEnd, 50);
-        ImU32 barColor = ImGui::ColorConvertFloat4ToU32(color);
-        dl->PathStroke(barColor, 0, thickness);
-    };
-
-    ImVec4 hpCol = ctx.player->GetHealth() > 0.6f ? ImVec4(0.0f, 1.0f, 0.0f, 1.0f)
-        : ctx.player->GetHealth() > 0.3f ? ImVec4(1.0f, 1.0f, 0.0f, 1.0f)
-        : ImVec4(1.0f, 0.0f, 0.0f, 1.0f);
-
-    drawBar(-2.5f, -0.5f, hp, hpCol);
-
-    ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
-        : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
-
-    drawBar(2.5f, 0.5f, shield, heatCol);
+    ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
+                     health, shield, ctx.player->GetHeatLockdown(), scale);
 }
 
 // A WARNING at the top of the screen, for one dangerous attack.

@@ -38,9 +38,12 @@ namespace {
     constexpr float FxHitDuration   = 0.65f;
     constexpr float FxHitRecovery   = 0.35f;
 
-    // Heat added per action (the ship overheats at 100, and cools about 12 per second at 60 fps)
-    constexpr float kHeatLaserSpace = 3.0f;    // one laser from Space (was 10). Held down it fires about 6 a second
-    constexpr float kHeatLaserClick = 1.0f;    // one laser from the left mouse button
+    // Heat added per action. The ship overheats at 100 and cools about 12 per second at 60 fps. The plan for the heat gauge:
+    // green 0 to 50 (safe to keep firing), yellow 50 to 80 (careful), red 80 to 100 (about to overheat).
+    // Holding Space (about 6.7 shots a second) is a burst: yellow after about 5 s, red after about 9 s, overheat after about 11 s (measured with a simulation).
+    // Clicking as fast as the fire rate allows is slower: about 33 s to overheat (yellow at 16 s), so it stays in the green and yellow for a long time.
+    constexpr float kHeatLaserSpace = 3.5f;    // one laser from Space (was 10, then 3)
+    constexpr float kHeatLaserClick = 2.5f;    // one laser from the left mouse button (was 1, which never built up any heat)
     constexpr float kHeatMissile    = 10.0f;   // one missile
 
     constexpr float FxPhase1        = 0.0f;
@@ -842,6 +845,7 @@ void SceneMuntasir::Update(const float deltaTime) {
         dtMult = 1.0f;
     }
     player->Update(dtMult * deltaTime);
+    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the trace and the electricity follow the heat
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
@@ -1905,10 +1909,20 @@ void SceneMuntasir::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
-    hudRenderer->DrawSurroundingBars();
+    hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
+    hudRenderer->DrawSurroundingBars();                     // health and shield bars
+    if (!gameOver) {
+        float sx, sy, srx, sry;
+        if (hudRenderer->GetShieldEllipse(sx, sy, srx, sry))
+            coreHeat.DrawShieldEffect(ImGui::GetBackgroundDrawList(), ImVec2(sx, sy), srx, sry);   // electricity around the shield
+    }
     hudRenderer->DrawHUD();
     if (!gamePaused && !gameOver)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
+    if (!gameOver) {
+        coreHeat.DrawTrace(ImGui::GetBackgroundDrawList());
+        coreHeat.DrawOverlay(ImGui::GetBackgroundDrawList());
+    }
     if (bossSpider && bossSpider->IsOnScreen()) {
         hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),
             BossSpider::kPhase2At, BossSpider::kPhase3At);
