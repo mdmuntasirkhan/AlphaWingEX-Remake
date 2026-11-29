@@ -63,6 +63,10 @@ private:
 	float shieldLateDrainRate = 1.0f;
 	// A scene can turn off the old checkpoint sounds (phase 1 at 80 percent, phase 2 at 90 percent, drain when it runs out).
 	bool  shieldCheckpointSounds = true;
+	// Heat per SECOND (the old code used a number per frame, so a 144 Hz screen cooled and heated 2.4 times faster).
+	// The defaults are the old 60 fps numbers: 0.2 per frame = 12 per second, 0.25 per frame = 15 per second.
+	float heatCoolPerSecond   = 12.0f;
+	float shieldHeatPerSecond = 15.0f;
 
 	float shieldSweepTimer;
 	float shieldSweepPeriod;
@@ -145,6 +149,7 @@ public:
 	void SetShieldLateDrainRate(float rate)    { shieldLateDrainRate = rate; }          // 1.0 = normal, lower = the last 20 percent lasts longer
 	void SetShieldRechargeRates(float base, float used80, float used90) { rechargeRateBase = base; rechargeRate80 = used80; rechargeRate90 = used90; }
 	void SetShieldCheckpointSounds(bool on)    { shieldCheckpointSounds = on; }        // the old phase 1, phase 2 and drain sounds
+	void SetHeatRates(float coolPerSecond, float shieldPerSecond) { heatCoolPerSecond = coolPerSecond; shieldHeatPerSecond = shieldPerSecond; }
 	void  ActivateShield();
 	bool  IsShieldActive()     const { return shieldActive; }
 	bool  IsShieldRecharging() const { return !shieldActive && shieldTimer > 0.0f; }

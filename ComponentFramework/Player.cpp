@@ -227,7 +227,7 @@ void Player::Update(float deltaTime) {
 		// the last 20 percent can run slower (a scene sets this), so the warning phases last longer
 		const float drain = (shieldTimer >= kLateDrainFrom * shieldDuration) ? shieldLateDrainRate : 1.0f;
 		shieldTimer += deltaTime * drain;
-		IncreaseHeatLevel(0.25f);
+		IncreaseHeatLevel(shieldHeatPerSecond * deltaTime);   // per second now, not per frame
 		if (shieldTimer >= shieldDuration) {
 			shieldTimer        = shieldDuration;
 			shieldActive       = false;
@@ -290,7 +290,7 @@ void Player::Update(float deltaTime) {
 	// heatLevel cooldown
 	if (heatLevel > 0.0f)
 	{
-		heatLevel -= 0.2f;
+		heatLevel -= heatCoolPerSecond * deltaTime;           // per second now, not per frame
 
 		if (heatLevel <= 0.0f) {
 			heatLevel = 0.0f;

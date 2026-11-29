@@ -38,13 +38,19 @@ namespace {
     constexpr float FxHitDuration   = 0.65f;
     constexpr float FxHitRecovery   = 0.35f;
 
-    // Heat added per action. The ship overheats at 100 and cools about 12 per second at 60 fps. The plan for the heat gauge:
+    // Heat added per action. The ship overheats at 100. The plan for the heat gauge:
     // green 0 to 50 (safe to keep firing), yellow 50 to 80 (careful), red 80 to 100 (about to overheat).
-    // Holding Space (about 6.7 shots a second) is a burst: yellow after about 5 s, red after about 9 s, overheat after about 11 s (measured with a simulation).
-    // Clicking as fast as the fire rate allows is slower: about 33 s to overheat (yellow at 16 s), so it stays in the green and yellow for a long time.
-    constexpr float kHeatLaserSpace = 3.5f;    // one laser from Space (was 10, then 3)
-    constexpr float kHeatLaserClick = 2.5f;    // one laser from the left mouse button (was 1, which never built up any heat)
-    constexpr float kHeatMissile    = 10.0f;   // one missile
+    // Cooling and shield heat are per SECOND now (before they were per frame, so a 144 Hz screen changed the whole feel).
+    // Measured with a simulation (cooling 12 per second, shield 18 per second):
+    //   hold Space (4.5 per shot): yellow at about 3 s, red at about 5 s, overheat at about 6.5 s
+    //   hold the left button (3.5 per shot): yellow at about 5 s, red at about 9 s, overheat at about 11 s
+    //   shield on for its whole 13 s: heat climbs to about 78 (red but no overheat), Space plus shield overheats at about 3 s
+    //   three missiles in a row: about 24 (before, clicking with no missile left still added heat)
+    constexpr float kHeatLaserSpace = 4.5f;    // one laser from Space (was 3.5, before that 10, then 3)
+    constexpr float kHeatLaserClick = 3.5f;    // one laser from the left mouse button (was 2.5)
+    constexpr float kHeatMissile    = 15.0f;   // one missile (was 10)
+    constexpr float kHeatCoolPerSecond   = 12.0f;   // how fast the heat goes down (same as the old 0.2 per frame at 60 fps)
+    constexpr float kHeatShieldPerSecond = 18.0f;   // heat the shield adds while it is on (was 15), so it really shows on the gauge
     // How fast the shield comes back, as a multiplier (bigger = shorter wait). Used less than 80 percent, 80 to 90 percent, 90 percent or ran out.
     // With these numbers the wait is about 4 s, 8 to 9 s and 12 s. Before it was about 8 s, 16 to 18 s and 66 s (1.0, 0.5, 0.15).
     constexpr float kRechargeBase = 2.0f;
@@ -300,6 +306,7 @@ bool SceneMuntasir::OnCreate() {
     player->SetShieldCheckpointSounds(false);
     player->SetShieldRechargeRates(kRechargeBase, kRecharge80, kRecharge90);   // a shorter wait while the shield comes back
     player->SetShieldLateDrainRate(kShieldLateDrainRate);     // the last 20 percent of the shield lasts longer
+    player->SetHeatRates(kHeatCoolPerSecond, kHeatShieldPerSecond);   // heat per second, not per frame
     shieldAudio.OnCreate(soundManager->GetSFXPipe(kShieldLinearPipe), soundManager->GetSFXPipe(kShieldElectricPipe), kShieldLateDrainRate);
 
     SDL_Log("Music queued bytes: %d", SDL_GetAudioStreamQueued(bgmPlayer));
@@ -651,7 +658,9 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
         }
         // Right click - homing missile
         if (sdlEvent.button.button == SDL_BUTTON_RIGHT) {
-            if (!ImGui::GetIO().WantCaptureMouse && bullet->GetMissileCount() > 0) {
+            // no missile while overheated (the lasers already work like this)
+            if (!ImGui::GetIO().WantCaptureMouse && !player->GetHeatLockdown() && bullet->GetMissileCount() > 0) {
+                const int missilesBefore = bullet->GetMissileCount();
                 auto nearestIdx = [&](const std::vector<Vec3>& pool) -> int {
                     Vec3 p = player->GetPosition();
                     int best = 0;
@@ -664,7 +673,6 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                     return best;
                 };
 
-                bool launched = false;
                 // Missiles go for bots and the boss first. A lock on an asteroid only counts for a missile
                 // when the player picked it by hand with Tab.
                 if (targeting->IsLocked() &&
@@ -690,30 +698,27 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                             (int)bot02->GetPositions().size(), true);
                         break;
                     }
-                    launched = true;
                 }
                 else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
                     // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
                     bullet->SpawnHoming(player->GetPosition(),
                         MissileTargetType::BOT02, (int)bot02->GetPositions().size());
-                    launched = true;
                 }
                 else if (!bot02->GetPositions().empty()) {
                     bullet->SpawnHoming(player->GetPosition(),
                         MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
-                    launched = true;
                 }
                 else if (!bot01->GetBot01Positions().empty()) {
                     bullet->SpawnHoming(player->GetPosition(),
                         MissileTargetType::BOT01, nearestIdx(bot01->GetBot01Positions()));
-                    launched = true;
                 }
                 else if (!asteroid->GetAsteroidPositions().empty()) {
                     bullet->SpawnHoming(player->GetPosition(),
                         MissileTargetType::ASTEROID, nearestIdx(asteroid->GetAsteroidPositions()));
-                    launched = true;
                 }
-                if (launched) {
+                // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
+                // Before this, every click added heat and recoil even when no missile was fired.
+                if (bullet->GetMissileCount() < missilesBefore) {
                     player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
                     player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
                 }
