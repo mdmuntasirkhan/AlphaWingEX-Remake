@@ -52,13 +52,33 @@ public:
         }
     }
 
-    // The thermal trace in the bottom-left corner (no box)
+    // The thermal trace in the bottom-left corner (no box). The old place, still used when the shield position is not known.
     void DrawTrace(ImDrawList* dl) const {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         const float s = vp->Size.x / kDemoWidth;
+        const float h = kTraceH * s;
+        DrawTraceAt(dl, std::floor(vp->Pos.x + kTraceX * s), std::floor(vp->Pos.y + vp->Size.y - kTraceBottom * s - h), s);
+    }
+
+    // The thermal trace right under the health and shield bars, centered under the ship (c and ry come from HUDRenderer::GetShieldEllipse).
+    // It sits below the small shield text ("SHIELD RECHARGING", "SHIELD ONLINE"). When the ship is so low that there is no room
+    // under the bars, it goes above them instead, so it never leaves the screen.
+    void DrawTraceUnder(ImDrawList* dl, ImVec2 c, float ry) const {
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        const float s = vp->Size.x / kDemoWidth;
         const float w = kTraceW * s, h = kTraceH * s;
-        const float x = std::floor(vp->Pos.x + kTraceX * s);
-        const float y = std::floor(vp->Pos.y + vp->Size.y - kTraceBottom * s - h);
+        const float barsBottom = c.y + ry * 1.45f;                       // the same line the shield text uses
+        float y = barsBottom + 40.0f * s;                                // text row, then the CORE label row
+        if (y + h > vp->Pos.y + vp->Size.y - 8.0f * s)
+            y = c.y - ry * 1.45f - 12.0f * s - h;                        // above the top bar instead
+        float x = c.x - w * 0.5f;
+        x = std::max(vp->Pos.x + 6.0f * s, std::min(x, vp->Pos.x + vp->Size.x - w - 6.0f * s));
+        DrawTraceAt(dl, std::floor(x), std::floor(y), s);
+    }
+
+    // The graph itself. x and y are the top-left corner, s is the screen scale (screen width / 1480).
+    void DrawTraceAt(ImDrawList* dl, float x, float y, float s) const {
+        const float w = kTraceW * s, h = kTraceH * s;
         const float line = std::max(1.5f, 1.8f * s);
 
         // Dashed lines at the amber and red levels

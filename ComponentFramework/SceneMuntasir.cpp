@@ -191,6 +191,11 @@ bool SceneMuntasir::OnCreate() {
         std::cout << "Bullet failed to load!\n";
         return false;
     }
+    bullet->SetMissileScale(MissileDock::kScale);   // the flying missile is as big as the one on the ship
+    if (missileDock.OnCreate("meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+        std::cout << "Missile dock failed to load!\n";
+        return false;
+    }
 
     // Environment - starfield (use actual viewport pixel size, do not hardcode resolution here)
     GLint vp[4];
@@ -531,6 +536,7 @@ void SceneMuntasir::OnDestroy() {
     delete sfxShieldHit;
 
     shieldAudio.OnDestroy();    // before the sound manager, because the pipes belong to it
+    missileDock.OnDestroy();
 
     if (uiClickSound) {
         uiClickSound->OnDestroy();
@@ -661,6 +667,8 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
             // no missile while overheated (the lasers already work like this)
             if (!ImGui::GetIO().WantCaptureMouse && !player->GetHeatLockdown() && bullet->GetMissileCount() > 0) {
                 const int missilesBefore = bullet->GetMissileCount();
+                // the missile that leaves is the last loaded one, and it starts at its own slot under the ship
+                const Vec3 muzzle = MissileDock::SlotPos(missilesBefore - 1, player->GetPosition());
                 auto nearestIdx = [&](const std::vector<Vec3>& pool) -> int {
                     Vec3 p = player->GetPosition();
                     int best = 0;
@@ -681,39 +689,39 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                     // fallback, used if the lock is lost while the missile is flying.
                     switch (targeting->GetLockKind()) {
                     case TargetingSystem::Kind::ASTEROID:
-                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::ASTEROID,
+                        bullet->SpawnHoming(muzzle, MissileTargetType::ASTEROID,
                             nearestIdx(asteroid->GetAsteroidPositions()), true);
                         break;
                     case TargetingSystem::Kind::BOT01:
-                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT01,
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT01,
                             nearestIdx(bot01->GetBot01Positions()), true);
                         break;
                     case TargetingSystem::Kind::BOT02:
-                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT02,
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
                             nearestIdx(bot02->GetPositions()), true);
                         break;
                     case TargetingSystem::Kind::BOSS:
                         // the boss is the last one in the Bot02 target list, after the real Bot02s
-                        bullet->SpawnHoming(player->GetPosition(), MissileTargetType::BOT02,
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
                             (int)bot02->GetPositions().size(), true);
                         break;
                     }
                 }
                 else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
                     // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT02, (int)bot02->GetPositions().size());
                 }
                 else if (!bot02->GetPositions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
                 }
                 else if (!bot01->GetBot01Positions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT01, nearestIdx(bot01->GetBot01Positions()));
                 }
                 else if (!asteroid->GetAsteroidPositions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::ASTEROID, nearestIdx(asteroid->GetAsteroidPositions()));
                 }
                 // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
@@ -870,6 +878,7 @@ void SceneMuntasir::Update(const float deltaTime) {
     coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
     shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
     shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
+    missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
@@ -1809,6 +1818,9 @@ void SceneMuntasir::Render() const {
     glUniform3f(shader->GetUniformID("lightPos"), 0.0f, 50.0f, GameConst::kCameraZ);
     glUniform3f(shader->GetUniformID("viewPos"),  0.0f,  0.0f, GameConst::kCameraZ);
 
+    // The missiles under the ship go first, so the shield glow of the player draws over them
+    missileDock.Render(shader, projectionMatrix, viewMatrix);
+
     // Player always visible during any warp
     player->Render(shader, projectionMatrix, viewMatrix);
 
@@ -1933,6 +1945,7 @@ void SceneMuntasir::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
+    hudRenderer->SetShowMissileBars(false);                 // the missiles show on the ship now
     hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
     hudRenderer->DrawSurroundingBars();                     // health and shield bars
     if (!gameOver) {
@@ -1944,7 +1957,11 @@ void SceneMuntasir::DrawGui() {
     if (!gamePaused && !gameOver)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {
-        coreHeat.DrawTrace(ImGui::GetBackgroundDrawList());
+        float hx, hy, hrx, hry;
+        if (hudRenderer->GetShieldEllipse(hx, hy, hrx, hry))
+            coreHeat.DrawTraceUnder(ImGui::GetBackgroundDrawList(), ImVec2(hx, hy), hry);   // under the bars, close to the ship
+        else
+            coreHeat.DrawTrace(ImGui::GetBackgroundDrawList());                             // no ship position: the old corner
         coreHeat.DrawOverlay(ImGui::GetBackgroundDrawList());
     }
     if (bossSpider && bossSpider->IsOnScreen()) {

@@ -23,6 +23,7 @@
 #include "HUDRenderer.h"
 #include "TargetingSystem.h"
 #include "CoreHeat.h"
+#include "MissileDock.h"
 #include "ShieldFx.h"
 #include "ShieldAudio.h"
 #include "SoundManager.h"
@@ -104,6 +105,9 @@ private:
 
 	// Core temperature display: the thermal trace in the corner (drawn with ImGui)
 	CoreHeat coreHeat;
+
+	// The three missiles as real meshes under the ship (replaces the missile bars in the left panel)
+	MissileDock missileDock;
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
 	ShieldFx shieldFx;

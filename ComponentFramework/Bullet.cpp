@@ -369,7 +369,7 @@ void Bullet::Render(Shader* shader,
 			: 0.0f;
 		Matrix4 missileMatrix = MMath::translate(missilePositions[i]) *
 								MMath::rotate(angleDeg, Vec3(0.0f, 0.0f, 1.0f)) *
-								MMath::scale(0.3f, 0.3f, 0.3f);
+								MMath::scale(missileScale, missileScale, missileScale);
 		glUniformMatrix4fv(shader->GetUniformID("modelMatrix"),
 			1, GL_FALSE, missileMatrix);
 		missileMesh->Render();

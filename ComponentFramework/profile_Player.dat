@@ -1,12 +1,12 @@
 profile Player
-shards 9
+shards 2
 highscore 0
 health 100
 lives 3
-score 650
-posx -9.5538
-posy 0.0459226
-wavetime 57.9072
+score 350
+posx -0.0631333
+posy -1.49664
+wavetime 32.0964
 haslostshards 0
 lostshardposx 0
 lostshardposy 0

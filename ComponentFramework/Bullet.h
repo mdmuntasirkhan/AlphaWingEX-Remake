@@ -53,6 +53,7 @@ private:
 	float missileTerminalSpeed;     // final sprint onto the target
 	float missileDecelDuration;     // seconds to decelerate from launch to cruise speed
 	float missileMaxLifetime;
+	float missileScale = 0.3f;      // size of a flying missile (a scene can change it with SetMissileScale)
 	
 	// Homing missile supply system
 	int   missileCount;
@@ -124,6 +125,7 @@ public:
 	// HUD queries
 	int   GetMissileCount()          const { return missileCount; }
 	int   GetMaxMissiles()           const { return maxMissiles; }
+	void  SetMissileScale(float s)         { missileScale = s; }   // default 0.3, the old size
 	float GetReloadFraction()        const { return (missileReloadInterval > 0.0f) ? missileReloadTimer / missileReloadInterval : 0.0f; }
 	float GetMissileCooldownFraction() const { return (missileCooldown > 0.0f) ? missileCooldownTimer / missileCooldown : 0.0f; }
 
