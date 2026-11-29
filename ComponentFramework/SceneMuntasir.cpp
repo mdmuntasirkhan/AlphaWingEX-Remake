@@ -845,7 +845,7 @@ void SceneMuntasir::Update(const float deltaTime) {
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
-        // radius is about how big the enemy is, taken from the hit ellipses further down.
+        // radius is half the size of the model you can see (mesh size times its scale): asteroid 0.3, bot01 0.28, bot02 0.38. The boss is about its hit area.
         {
             std::vector<TargetingSystem::Candidate> candidates;
             const Vec3 noVel(0.0f, 0.0f, 0.0f);
@@ -853,16 +853,16 @@ void SceneMuntasir::Update(const float deltaTime) {
             const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
             // hp and maxHp are only for the readout next to the reticle
             for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
-                candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.85f, TargetingSystem::Kind::ASTEROID,
+                candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
                                        asteroid->GetAsteroidHP(i), Asteroid::GetLargeMaxHP() });
             for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
-                candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.6f, TargetingSystem::Kind::BOT01,
+                candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.28f, TargetingSystem::Kind::BOT01,
                                        bot01->GetHP(i), Bot01::GetMaxHP() });
             for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
-                candidates.push_back({ bot02->GetPositions()[i], noVel, 0.7f, TargetingSystem::Kind::BOT02,
+                candidates.push_back({ bot02->GetPositions()[i], noVel, 0.38f, TargetingSystem::Kind::BOT02,
                                        bot02->GetHP(i), Bot02::GetMaxHP() });
             if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
-                TargetingSystem::Candidate boss = { bossSpider->GetPosition(), noVel, 1.5f, TargetingSystem::Kind::BOSS };
+                TargetingSystem::Candidate boss = { bossSpider->GetPosition(), noVel, 1.2f, TargetingSystem::Kind::BOSS };
                 boss.hpFrac = bossSpider->GetHealthFraction();     // the boss shows a percent, not hit points
                 boss.phase  = bossSpider->GetPhase();
                 candidates.push_back(boss);

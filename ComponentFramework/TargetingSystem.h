@@ -66,15 +66,15 @@ public:
     // (about 1.3 pixels on a 1080p screen). Make kDemoWidth smaller to make the whole reticle bigger.
     static constexpr float kDemoWidth       = 1480.0f;
     static constexpr float kLooseness       = 0.11f;  // 0 = corners barely move, 1 = very loose. 0.11 is what Muntasir picked
-    static constexpr float kCornerIdleHalf  = 28.0f;  // demo pixels: half size of the loose box while searching
-    static constexpr float kFitRatio        = 0.65f;  // locked: half size = enemy radius * this + kFitAdd (never below kFitMin)
-    static constexpr float kFitAdd          = 0.08f;
-    static constexpr float kFitMin          = 0.35f;  // world units
-    static constexpr float kPunch           = 6.0f;   // demo pixels the corners flare out at the moment of lock, then snap back
-    static constexpr float kBracketLen      = 8.0f;   // demo pixels: length of each arm of a corner bracket
-    static constexpr float kTickGap         = 11.0f;  // demo pixels: gap between the centre and the crosshair ticks while searching
-    static constexpr float kTickGapLock     = 9.0f;   // ... and when locked
-    static constexpr float kTickLen         = 6.0f;   // demo pixels: length of a crosshair tick
+    static constexpr float kCornerIdleHalf  = 16.0f;  // demo pixels: half size of the loose box while searching
+    static constexpr float kFitRatio        = 1.0f;   // locked: half size = enemy radius * this + kFitAdd (never below kFitMin)
+    static constexpr float kFitAdd          = 0.06f;
+    static constexpr float kFitMin          = 0.28f;  // world units
+    static constexpr float kPunch           = 4.0f;   // demo pixels the corners flare out at the moment of lock, then snap back
+    static constexpr float kBracketLen      = 5.0f;   // demo pixels: length of each arm of a corner bracket
+    static constexpr float kTickGap         = 7.0f;   // demo pixels: gap between the centre and the crosshair ticks while searching
+    static constexpr float kTickGapLock     = 5.0f;   // ... and when locked
+    static constexpr float kTickLen         = 4.0f;   // demo pixels: length of a crosshair tick
     static constexpr float kTrendLimit      = 0.3f;   // world units per second: slower than this the text says STEADY instead of CLOSING or RECEDING
     static constexpr float kLineWidth       = 1.0f;   // screen pixels (at 1080p) for every line of the reticle. Thin so it never hides the enemy
     static constexpr bool  kColorByState    = true;   // cyan searching, amber focusing, green locked. false = amber all the time
@@ -235,10 +235,10 @@ public:
         //    Locked:    they snap tight around the enemy, with a small punch outwards at the moment of lock.
         {
             const float wpp   = worldPerPx;                                   // world units per demo pixel
-            const float amp   = 0.8f * (2.0f + 14.0f * kLooseness) * wpp;           // how far a corner drifts while searching
+            const float amp   = 0.65f * (2.0f + 14.0f * kLooseness) * wpp;           // how far a corner drifts while searching
             const float kScl  = 1.2f - 0.5f * kLooseness;
             const float zS    = 0.62f - 0.25f * kLooseness;                  // damping while searching: lower = bouncier
-            const float lockHalf = std::max(kFitMin, (hasTarget ? targetRadius : 0.6f) * kFitRatio + kFitAdd);
+            const float lockHalf = std::max(kFitMin, (hasTarget ? targetRadius : 0.3f) * kFitRatio + kFitAdd);
             const float idleHalf = std::max(kCornerIdleHalf * wpp, lockHalf * 1.25f);   // always wider than the locked box
             float eT = 0.0f;                                                  // magnet step: how far in the corners want to be
             if (state == State::ACQUIRE) eT = (u < 0.3f) ? 0.35f : (u < 0.62f) ? 0.7f : 1.0f;
@@ -300,11 +300,25 @@ public:
         int cr = 232, cg = 153, cb = 10;                                       // amber
         if (kColorByState) {
             cr = 79; cg = 227; cb = 255;                                       // search: cyan
-            if (state == State::ACQUIRE) { cr = 255; cg = 200; cb = 87; }      // focusing: amber
-            if (state == State::LOCKED)  { cr = 124; cg = 255; cb = 155; }     // locked: green
+            if (state == State::ACQUIRE) { cr = 255; cg = 150; cb = 50; }      // focusing: orange
+            if (state == State::LOCKED)  { cr = 110; cg = 255; cb = 150; }     // locked: green
         }
         if (flash > 0.55f) { cr = 232; cg = 255; cb = 240; }                   // a short bright flash at the moment of lock
         auto col = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
+
+        // Crisp lines. The reticle moves smoothly, so its points land between pixels, and a thin diagonal-capable line gets smeared
+        // over two pixel rows and flickers while it moves. Every line of the reticle is straight up-down or left-right, so each one
+        // is drawn as a small filled rectangle on whole pixels (hl and vl). That is sharp at any resolution and does not depend on
+        // how the graphics card anti-aliases lines. lw is the line width in whole pixels.
+        const float lw = std::max(1.0f, floorf(kLineWidth * ui + 0.5f));
+        auto sn = [&](const ImVec2& v) { return ImVec2(floorf(v.x), floorf(v.y)); };              // snap a point to a pixel
+        auto wh = [&](float v) { return std::max(1.0f, floorf(v + 0.5f)); };                      // a whole number of pixels, at least 1
+        auto hl = [&](float x0, float x1, float y, ImU32 cl) {                                     // horizontal line from x0 to x1 (both ends included)
+            if (x1 < x0) std::swap(x0, x1);
+            dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1 + lw, y + lw), cl); };
+        auto vl = [&](float x, float y0, float y1, ImU32 cl) {                                     // vertical line from y0 to y1 (both ends included)
+            if (y1 < y0) std::swap(y0, y1);
+            dl->AddRectFilled(ImVec2(x, y0), ImVec2(x + lw, y1 + lw), cl); };
 
         const float u = Progress();
 
@@ -344,33 +358,47 @@ public:
             const float left = 0.5f * (tl.x + bl.x) + 8.0f * u1, right = 0.5f * (tr.x + br2.x) - 8.0f * u1;
             const float top  = 0.5f * (tl.y + tr.y), bottom = 0.5f * (bl.y + br2.y);
             const float sy = top + fmodf(u * 2.0f, 1.0f) * (bottom - top);
-            dl->AddRectFilled(ImVec2(left, sy), ImVec2(right, sy + kLineWidth * ui), col(0.4f));
+            const float syy = floorf(sy);
+            dl->AddRectFilled(ImVec2(floorf(left), syy), ImVec2(floorf(right), syy + lw), col(0.4f));
         }
 
-        // The four corner brackets. They are separate pieces, not a box.
+        // The four corner brackets. They are separate pieces, not a box. Each state has its own shape:
+        //   searching  a plain thin L
+        //   focusing   the same plain L in orange, its arms grow longer as the focus fills up
+        //   locked     a long L with a solid square on the corner point and a faint second L just outside it
         {
-            const float arm = kBracketLen * u1 * (lk ? 1.3f : 1.0f);
-            const float th  = kLineWidth * ui;
+            const float arm   = wh(kBracketLen * u1 * (lk ? 1.5f : (state == State::ACQUIRE) ? 1.0f + 0.5f * u : 1.0f));
             for (int i = 0; i < 4; i++) {
-                const ImVec2 p = toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ));
+                const ImVec2 p = sn(toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ)));
                 const float sx = (i & 1) ? 1.0f : -1.0f;      // screen side: left or right
                 const float sy = (i < 2) ? -1.0f : 1.0f;      // screen side: top or bottom
-                dl->AddLine(ImVec2(p.x - sx * arm, p.y), p, col(0.9f), th);
-                dl->AddLine(ImVec2(p.x, p.y - sy * arm), p, col(0.9f), th);
+                hl(p.x, p.x - sx * arm, p.y, col(0.95f));        // the two arms of the L, sharing the corner pixel
+                vl(p.x, p.y, p.y - sy * arm, col(0.95f));
+                if (lk) {
+                    const float dq = wh(2.4f * u1);                                          // solid square just inside the corner point
+                    const float qx = floorf(p.x) - sx * dq, qy = floorf(p.y) - sy * dq;
+                    const float h  = floorf(wh(1.1f * u1) * 0.5f + 0.5f);                    // half size in whole pixels
+                    dl->AddRectFilled(ImVec2(qx - h, qy - h), ImVec2(qx + h + 1.0f, qy + h + 1.0f), col(1.0f));
+                    const float dg = wh(3.2f * u1);                                          // faint second L just outside
+                    const ImVec2 o(p.x + sx * dg, p.y + sy * dg);
+                    const float a2 = wh(arm * 0.55f);
+                    hl(o.x, o.x - sx * a2, o.y, col(0.45f));
+                    vl(o.x, o.y, o.y - sy * a2, col(0.45f));
+                }
             }
         }
 
         // The cut crosshair: just the four end ticks, with an empty centre. They tighten as the lock comes in.
         {
             const float e   = lk ? 1.0f : (state == State::ACQUIRE) ? std::min(1.0f, u * 1.5f) : 0.0f;
-            const float gap = (kTickGap + (kTickGapLock - kTickGap) * e) * u1;
-            const float len = kTickLen * u1 * (lk ? 1.15f : 1.0f);
-            const float th  = kLineWidth * ui;
+            const float gap = wh((kTickGap + (kTickGapLock - kTickGap) * e) * u1);
+            const float len = wh(kTickLen * u1 * (lk ? 1.15f : 1.0f));
             const float a   = (state == State::SEARCH) ? 0.6f : 0.85f;
-            dl->AddLine(ImVec2(c.x - gap - len, c.y), ImVec2(c.x - gap, c.y), col(a), th);
-            dl->AddLine(ImVec2(c.x + gap, c.y), ImVec2(c.x + gap + len, c.y), col(a), th);
-            dl->AddLine(ImVec2(c.x, c.y - gap - len), ImVec2(c.x, c.y - gap), col(a), th);
-            dl->AddLine(ImVec2(c.x, c.y + gap), ImVec2(c.x, c.y + gap + len), col(a), th);
+            const ImVec2 cc = sn(c);
+            hl(cc.x - gap - len, cc.x - gap - lw, cc.y, col(a));          // left tick
+            hl(cc.x + gap, cc.x + gap + len - lw, cc.y, col(a));          // right tick
+            vl(cc.x, cc.y - gap - len, cc.y - gap - lw, col(a));          // top tick
+            vl(cc.x, cc.y + gap, cc.y + gap + len - lw, col(a));          // bottom tick
         }
 
         // Text.
@@ -379,59 +407,100 @@ public:
         const char* tag = (state == State::SEARCH) ? "AF  SCAN" : (state == State::ACQUIRE) ? "AF  FOCUS" : "AF  LOCK";
         {
             ImVec2 tb = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, tag);
-            dl->AddText(font, fs, ImVec2(c.x - tb.x * 0.5f, c.y - s - tb.y - 4.0f), col(0.85f), tag);
+            dl->AddText(font, fs, ImVec2(floorf(c.x - tb.x * 0.5f), floorf(c.y - s - tb.y - 4.0f)), col(0.85f), tag);
         }
 
         // The bar under the box while focusing.
         if (state == State::ACQUIRE) {
-            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x + s, c.y + s + 5.0f + kLineWidth * ui), col(0.3f));
-            dl->AddRectFilled(ImVec2(c.x - s, c.y + s + 5.0f), ImVec2(c.x - s + s * 2.0f * u, c.y + s + 5.0f + kLineWidth * ui), col(0.9f));
+            const float bx0 = floorf(c.x - s), bx1 = floorf(c.x + s), byy = floorf(c.y + s + 5.0f);
+            dl->AddRectFilled(ImVec2(bx0, byy), ImVec2(bx1, byy + lw), IM_COL32(48, 58, 70, 255));                       // the empty track (solid, not see-through)
+            dl->AddRectFilled(ImVec2(bx0, byy), ImVec2(floorf(bx0 + (bx1 - bx0) * u), byy + lw), col(0.9f));
         }
 
-        // The readout beside the box.
+        // The readout beside the box. Every kind of information has its own colour, so it is easy to tell what is what.
         if (hasTarget) {
-            char line[8][56];
-            int n = 0;
-            int hpLine = -1;        // which line gets the thin health bar under it
-            float hpShown = 0.0f;
+            struct Part { char txt[40]; ImU32 colr; };
+            struct Row  { Part label, a, b; };            // a label, a first value and an optional second value
+            Row rows[8]; int n = 0;
+            int   hpRow = -1; float hpShown = 0.0f; ImU32 hpCol = 0;
+
+            auto C = [](int r, int g, int bl) { return IM_COL32(r, g, bl, 240); };
+            const ImU32 cLabel = IM_COL32(135, 150, 165, 215);      // the small grey words on the left
+            const ImU32 cCyan = C(79, 227, 255), cOrange = C(255, 150, 50), cGreen = C(110, 255, 150), cRed = C(255, 95, 90);
+            const ImU32 cBlue = C(120, 170, 255), cGrey = C(170, 180, 190), cWhite = C(235, 240, 248), cYellow = C(255, 205, 90);
+            auto add = [&](const char* l, const char* a, ImU32 ca, const char* b2, ImU32 cb) {
+                Row& r = rows[n++];
+                snprintf(r.label.txt, sizeof(r.label.txt), "%s", l); r.label.colr = cLabel;
+                snprintf(r.a.txt, sizeof(r.a.txt), "%s", a);         r.a.colr = ca;
+                snprintf(r.b.txt, sizeof(r.b.txt), "%s", b2);        r.b.colr = cb;
+            };
+            // The name takes the colour of the kind of enemy.
+            const ImU32 cKind = (targetKind == Kind::ASTEROID) ? C(205, 185, 150) : (targetKind == Kind::BOT01) ? C(255, 120, 110)
+                              : (targetKind == Kind::BOT02) ? C(255, 160, 80) : C(200, 140, 255);
+
             if (state == State::ACQUIRE) {
-                snprintf(line[n++], sizeof(line[0]), "TARGET  %s", KindName(targetKind));
-                snprintf(line[n++], sizeof(line[0]), "ACQUIRING %d%%", (int)(u * 100.0f));
+                char pct[16]; snprintf(pct, sizeof(pct), "%d%%", (int)(u * 100.0f));
+                add("TARGET", KindName(targetKind), cKind, "", 0);
+                add("ACQUIRING", pct, cOrange, "", 0);
             } else {
+                char buf[40];
                 const float rng = Dist(targetPos.x, targetPos.y, shipPos.x, shipPos.y) * 10.0f;
                 const float spd = sqrtf(targetVel.x * targetVel.x + targetVel.y * targetVel.y) * 10.0f;
-                if (targetPhase > 0) snprintf(line[n++], sizeof(line[0]), "LOCK  %s  PHASE %d", KindName(targetKind), targetPhase);
-                else                 snprintf(line[n++], sizeof(line[0]), "LOCK  %s", KindName(targetKind));
 
-                hpLine = n;         // health: 7/10 for bots and asteroids, a percent for the boss
-                if (targetMaxHp > 0) {
+                char ph[16] = ""; if (targetPhase > 0) snprintf(ph, sizeof(ph), "PHASE %d", targetPhase);
+                add("LOCK", KindName(targetKind), cKind, ph, cYellow);
+
+                if (targetMaxHp > 0) {                                  // health: 7/10 for bots and asteroids, a percent for the boss
                     hpShown = std::min(1.0f, std::max(0.0f, (float)targetHp / (float)targetMaxHp));
-                    snprintf(line[n++], sizeof(line[0]), "HP    %d/%d", targetHp, targetMaxHp);
+                    snprintf(buf, sizeof(buf), "%d/%d", targetHp, targetMaxHp);
                 } else {
                     hpShown = std::min(1.0f, std::max(0.0f, targetHpFrac));
-                    snprintf(line[n++], sizeof(line[0]), "HP    %d%%", (int)(hpShown * 100.0f + 0.5f));
+                    snprintf(buf, sizeof(buf), "%d%%", (int)(hpShown * 100.0f + 0.5f));
                 }
+                hpCol = (hpShown > 0.6f) ? cGreen : (hpShown > 0.3f) ? cYellow : cRed;    // green, then yellow, then red
+                hpRow = n;
+                add("HP", buf, hpCol, "", 0);
 
-                snprintf(line[n++], sizeof(line[0]), "RNG   %d M", (int)rng);
-                const char* trend = (rangeRate < -kTrendLimit) ? "CLOSING" : (rangeRate > kTrendLimit) ? "RECEDING" : "STEADY";
-                snprintf(line[n++], sizeof(line[0]), "SPD   %d M/S  %s", (int)(spd + 0.5f), trend);
+                snprintf(buf, sizeof(buf), "%d M", (int)rng);
+                add("RNG", buf, cCyan, "", 0);
 
-                if (msCount <= 0)            snprintf(line[n++], sizeof(line[0]), "MSL   EMPTY");
-                else if (msCooldown > 0.01f) snprintf(line[n++], sizeof(line[0]), "MSL   x%d  RELOAD %d%%", msCount, (int)((1.0f - msCooldown) * 100.0f));
-                else                         snprintf(line[n++], sizeof(line[0]), "MSL   x%d  READY", msCount);
+                char sp[24]; snprintf(sp, sizeof(sp), "%d M/S", (int)(spd + 0.5f));
+                if (rangeRate < -kTrendLimit)     add("SPD", sp, cWhite, "CLOSING", cRed);        // coming at you: red
+                else if (rangeRate > kTrendLimit) add("SPD", sp, cWhite, "RECEDING", cBlue);      // running away: blue
+                else                              add("SPD", sp, cWhite, "STEADY", cGrey);
+
+                char mc[16]; snprintf(mc, sizeof(mc), "x%d", msCount);
+                char rl[24]; snprintf(rl, sizeof(rl), "RELOAD %d%%", (int)((1.0f - msCooldown) * 100.0f));
+                if (msCount <= 0)            add("MSL", "EMPTY", cRed, "", 0);
+                else if (msCooldown > 0.01f) add("MSL", mc, cWhite, rl, cOrange);
+                else                         add("MSL", mc, cWhite, "READY", cGreen);
             }
-            const bool right = c.x < vp->Pos.x + vp->Size.x * 0.62f;
-            const float tx = right ? c.x + s + 16.0f : c.x - s - 16.0f;
-            const float ty = c.y - s * 0.6f;
-            dl->AddLine(ImVec2(right ? c.x + s + 4.0f : c.x - s - 4.0f, ty), ImVec2(right ? tx - 3.0f : tx + 3.0f, ty), col(0.6f), ui);
+
+            // Layout: one column of labels, one column of values.
+            const float gapPx = wh(6.0f * u1);
+            float labelW = 0.0f, valueW = 0.0f;
             for (int i = 0; i < n; i++) {
-                ImVec2 tb = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, line[i]);
-                dl->AddText(font, fs, ImVec2(right ? tx : tx - tb.x, ty + 3.0f + i * (fs + 3.0f)), col(0.95f), line[i]);
-                if (i == hpLine) {      // thin health bar under the HP text
-                    const float by = ty + 3.0f + i * (fs + 3.0f) + fs + 1.0f;
-                    const float bx0 = right ? tx : tx - tb.x, bw = std::max(tb.x, 54.0f * u1);
-                    dl->AddRectFilled(ImVec2(bx0, by), ImVec2(bx0 + bw, by + kLineWidth * ui), col(0.3f));
-                    dl->AddRectFilled(ImVec2(bx0, by), ImVec2(bx0 + bw * hpShown, by + kLineWidth * ui), col(0.9f));
+                labelW = std::max(labelW, font->CalcTextSizeA(fs, FLT_MAX, 0.0f, rows[i].label.txt).x);
+                float w = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, rows[i].a.txt).x;
+                if (rows[i].b.txt[0]) w += gapPx + font->CalcTextSizeA(fs, FLT_MAX, 0.0f, rows[i].b.txt).x;
+                valueW = std::max(valueW, w);
+            }
+            labelW = ceilf(labelW) + gapPx;
+            const bool right = c.x < vp->Pos.x + vp->Size.x * 0.62f;
+            const float tx = floorf(right ? c.x + s + 16.0f : c.x - s - 16.0f);
+            const float ty = floorf(c.y - s * 0.6f);
+            const float bx = floorf(right ? tx : tx - (labelW + valueW));
+            hl(floorf(right ? c.x + s + 4.0f : c.x - s - 4.0f), floorf(right ? tx - 3.0f : tx + 3.0f), ty, col(0.6f));   // the small line from the box to the text
+            for (int i = 0; i < n; i++) {
+                const float y = floorf(ty + 3.0f + i * (fs + 3.0f));
+                dl->AddText(font, fs, ImVec2(bx, y), rows[i].label.colr, rows[i].label.txt);
+                dl->AddText(font, fs, ImVec2(bx + labelW, y), rows[i].a.colr, rows[i].a.txt);
+                const float aW = ceilf(font->CalcTextSizeA(fs, FLT_MAX, 0.0f, rows[i].a.txt).x);
+                if (rows[i].b.txt[0]) dl->AddText(font, fs, ImVec2(bx + labelW + aW + gapPx, y), rows[i].b.colr, rows[i].b.txt);
+                if (i == hpRow) {      // thin health bar under the HP value, in the same colour
+                    const float by = floorf(y + fs + 2.0f), bw = floorf(std::max(aW, 54.0f * u1)), bxx = bx + labelW;
+                    dl->AddRectFilled(ImVec2(bxx, by), ImVec2(bxx + bw, by + lw), IM_COL32(48, 58, 70, 255));               // the empty track (solid, not see-through)
+                    dl->AddRectFilled(ImVec2(bxx, by), ImVec2(bxx + floorf(bw * hpShown), by + lw), hpCol);
                 }
             }
         }
