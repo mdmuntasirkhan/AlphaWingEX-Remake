@@ -231,7 +231,7 @@ void Player::Update(float deltaTime) {
 		if (shieldTimer >= shieldDuration) {
 			shieldTimer        = shieldDuration;
 			shieldActive       = false;
-			shieldRechargeRate = kRecharge90Rate; // expired = worst penalty
+			shieldRechargeRate = rechargeRate90; // expired = worst penalty
 		}
 
 		else if (GetHeatLockdown())
@@ -242,7 +242,7 @@ void Player::Update(float deltaTime) {
 		shieldTimer -= deltaTime * shieldRechargeRate;
 		if (shieldTimer <= 0.0f) {
 			shieldTimer        = 0.0f;
-			shieldRechargeRate = kBaseRechargeRate; // fully recharged — reset rate
+			shieldRechargeRate = rechargeRateBase; // fully recharged, reset rate
 		}
 	}
 
@@ -462,9 +462,9 @@ void Player::ActivateShield() {
 	if (shieldActive) {
 		// Deactivate — lock in recharge rate based on usage at this moment
 		float usagePct = shieldTimer / shieldDuration;
-		if      (usagePct >= 0.9f) shieldRechargeRate = kRecharge90Rate;
-		else if (usagePct >= 0.8f) shieldRechargeRate = kRecharge80Rate;
-		else                       shieldRechargeRate = kBaseRechargeRate;
+		if      (usagePct >= 0.9f) shieldRechargeRate = rechargeRate90;
+		else if (usagePct >= 0.8f) shieldRechargeRate = rechargeRate80;
+		else                       shieldRechargeRate = rechargeRateBase;
 		shieldActive = false;
 	} else if (shieldTimer < shieldDuration) {
 		// Activate — any charge remaining is enough
@@ -482,6 +482,6 @@ void Player::Reset() {
 	rollVelocity = 0.0f;
 	shieldActive       = false;
 	shieldTimer        = 0.0f;
-	shieldRechargeRate = kBaseRechargeRate;
+	shieldRechargeRate = rechargeRateBase;
 	thrustTimer = 0.0f;
 }

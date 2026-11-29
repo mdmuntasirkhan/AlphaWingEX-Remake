@@ -52,6 +52,11 @@ private:
 	static constexpr float kRecharge80Rate    = 0.5f;
 	static constexpr float kRecharge90Rate    = 0.15f;
 
+	// A scene can change how fast the shield comes back (a bigger number = a shorter wait). These start at the three numbers above.
+	float rechargeRateBase = kBaseRechargeRate;
+	float rechargeRate80   = kRecharge80Rate;
+	float rechargeRate90   = kRecharge90Rate;
+
 	// A scene can slow the shield down for its last 20 percent, so the warning phases last longer.
 	// 1.0 = like before (default). 0.4 = the last 20 percent takes 5 s instead of 2 s.
 	static constexpr float kLateDrainFrom = 0.8f;   // used amount where the slower part starts
@@ -138,6 +143,7 @@ public:
 	// Shield
 	void SetSFXStream(SDL_AudioStream* stream) { sfxStream = stream; }
 	void SetShieldLateDrainRate(float rate)    { shieldLateDrainRate = rate; }          // 1.0 = normal, lower = the last 20 percent lasts longer
+	void SetShieldRechargeRates(float base, float used80, float used90) { rechargeRateBase = base; rechargeRate80 = used80; rechargeRate90 = used90; }
 	void SetShieldCheckpointSounds(bool on)    { shieldCheckpointSounds = on; }        // the old phase 1, phase 2 and drain sounds
 	void  ActivateShield();
 	bool  IsShieldActive()     const { return shieldActive; }

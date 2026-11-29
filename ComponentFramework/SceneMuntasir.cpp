@@ -45,6 +45,11 @@ namespace {
     constexpr float kHeatLaserSpace = 3.5f;    // one laser from Space (was 10, then 3)
     constexpr float kHeatLaserClick = 2.5f;    // one laser from the left mouse button (was 1, which never built up any heat)
     constexpr float kHeatMissile    = 10.0f;   // one missile
+    // How fast the shield comes back, as a multiplier (bigger = shorter wait). Used less than 80 percent, 80 to 90 percent, 90 percent or ran out.
+    // With these numbers the wait is about 4 s, 8 to 9 s and 12 s. Before it was about 8 s, 16 to 18 s and 66 s (1.0, 0.5, 0.15).
+    constexpr float kRechargeBase = 2.0f;
+    constexpr float kRecharge80   = 1.0f;
+    constexpr float kRecharge90   = 0.8f;
     constexpr float kShieldLateDrainRate = 0.4f;   // the shield uses itself up at this speed in its last 20 percent (1.0 = normal, 0.4 = 5 s instead of 2 s)
 
     constexpr float FxPhase1        = 0.0f;
@@ -293,6 +298,7 @@ bool SceneMuntasir::OnCreate() {
     static constexpr int kShieldLinearPipe   = 9;
     static constexpr int kShieldElectricPipe = 10;
     player->SetShieldCheckpointSounds(false);
+    player->SetShieldRechargeRates(kRechargeBase, kRecharge80, kRecharge90);   // a shorter wait while the shield comes back
     player->SetShieldLateDrainRate(kShieldLateDrainRate);     // the last 20 percent of the shield lasts longer
     shieldAudio.OnCreate(soundManager->GetSFXPipe(kShieldLinearPipe), soundManager->GetSFXPipe(kShieldElectricPipe), kShieldLateDrainRate);
 

@@ -6,6 +6,8 @@
 //   90 to 100 percent    : the show (red). Bolts across the shield and to the ship. Same moment as the second warning sound.
 //   Shield runs out      : one big discharge, then the electricity dies down while the bubble collapses (red to amber to cyan).
 //   Shield turned off    : the electricity fades out quickly.
+//   Shield recharging    : the shield is gone, so a ghost of it rebuilds. A dashed outline, an arc that grows around it, a fill line
+//                          that rises from the bottom, and small sparks at the head of the arc that calm down. Red turns to cyan.
 //   Shield recharged     : a cyan ring leaves the shield and "SHIELD ONLINE" shows for a moment.
 //
 // The numbers 0.80 and 0.90 are the same ones Player uses for the two warning sounds and the recharge penalties.
@@ -17,6 +19,7 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <cstdio>
 
 class ShieldFx {
 public:
@@ -84,6 +87,11 @@ public:
         for (Ring& r : rings) r.t += dt;
         rings.erase(std::remove_if(rings.begin(), rings.end(), [](const Ring& r) { return r.t >= r.dur; }), rings.end());
 
+        // The recharge animation. It follows how much of the shield is back (1 minus the used amount).
+        rechP = 1.0f - u;
+        const bool rechShow = !active && recharging && !afterOn;
+        rechFade = rechShow ? std::min(1.0f, rechFade + 2.5f * dt) : std::max(0.0f, rechFade - 4.0f * dt);
+
         boltTimer += dt;                                // new lightning shapes about 16 times a second
         if (boltTimer >= 0.06f) { boltTimer = 0.0f; rebuild = true; }
 
@@ -121,8 +129,20 @@ public:
             dl->AddEllipse(c, ImVec2(rx * s, ry * s), Rgba(HeatRGB(r.ct), 0.8f * (1.0f - t)), 0.0f, 64, (2.0f * (1.0f - t) + 0.5f) * lineK);
         }
 
-        for (const Bolt& b : bolts) DrawBolt(dl, c, b, col, k);
+        if (rechFade > 0.01f && !wasActive) DrawRecharge(dl, c, rx, ry, k, lineK);
 
+        for (const Bolt& b : bolts) DrawBolt(dl, c, b, (rechFade > 0.01f && !wasActive) ? HeatRGB(RechargeColorT()) : col, k);
+
+        if (rechFade > 0.01f && !wasActive && ready <= 0.0f) {     // small text while the shield comes back
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float s = vp->Size.x / 1480.0f;
+            const float fs = std::max(10.0f, 13.0f * s);
+            char buf[40];
+            std::snprintf(buf, sizeof(buf), "SHIELD RECHARGING  %d%%", (int)(rechP * 100.0f + 0.5f));
+            const ImVec2 sz = ImGui::GetFont()->CalcTextSizeA(fs, 100000.0f, 0.0f, buf);
+            dl->AddText(ImGui::GetFont(), fs, ImVec2(std::floor(c.x - sz.x * 0.5f), std::floor(c.y + ry * 1.45f + 6.0f * s)),
+                        Rgba(HeatRGB(RechargeColorT()), 0.85f * rechFade), buf);
+        }
         if (ready > 0.0f) {                             // short text under the shield bars
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             const float s = vp->Size.x / 1480.0f;
@@ -155,6 +175,8 @@ private:
     float burst = 0.0f;              // extra strength for a moment (opening, warnings, hits)
     float flash = 0.0f;
     float ready = 0.0f;
+    float rechP = 0.0f;              // how much of the shield is back, 0 to 1
+    float rechFade = 0.0f;           // fades the recharge animation in and out
     bool  afterOn = false, afterExpired = false;
     float afterT = 0.0f, afterLen = 1.0f, afterI0 = 0.0f, afterC0 = 0.0f;
     float boltTimer = 0.0f;
@@ -254,11 +276,85 @@ private:
         return b;
     }
 
+    // ---- the recharge animation ----
+    float RechargeColorT() const { return std::min(1.0f, std::max(0.0f, 1.0f - rechP * 1.1f)); }    // red when empty, cyan when full
+    float HeadAngle() const { return 1.5707963f + rechP * 6.2831853f; }                            // starts at the bottom, goes around clockwise
+
+    // A short spark that runs back along the rim from the head of the arc
+    Bolt HeadSpark(float head, float calm, float rx, float ry, float k) {
+        Bolt b;
+        const float len = 0.12f + Rand() * (0.12f + 0.25f * calm);
+        const float a0 = head - Rand() * len;
+        const int n = 6;
+        for (int i = 0; i <= n; i++) b.pts.push_back(RimPt(a0 + len * (float)i / (float)n, 1.02f, rx, ry));
+        Jitter(b.pts, (2.0f + 4.0f * calm) * k);
+        if (Rand() < 0.3f * calm) AddFork(b, k);
+        return b;
+    }
+
+    void DrawRecharge(ImDrawList* dl, ImVec2 c, float rx, float ry, float k, float lineK) const {
+        const float p = std::min(1.0f, std::max(0.0f, rechP));
+        const RGB col = HeatRGB(RechargeColorT());
+        const float fa = rechFade;
+        const float TAU = 6.2831853f;
+
+        // 1. the ghost outline, dashes that slowly march around
+        const int segs = 56;
+        const float march = time * 0.25f;
+        for (int i = 0; i < segs; i += 2) {
+            const float a0 = TAU * ((float)i / segs + march * 0.1f), a1 = TAU * ((float)(i + 1) / segs + march * 0.1f);
+            dl->AddLine(ImVec2(c.x + rx * std::cos(a0), c.y + ry * std::sin(a0)), ImVec2(c.x + rx * std::cos(a1), c.y + ry * std::sin(a1)),
+                        Rgba(col, (0.22f + 0.2f * p) * fa), 1.2f * lineK);
+        }
+
+        // 2. the fill: the part of the ghost below a line that rises from the bottom
+        const float yn = std::min(1.0f, std::max(-1.0f, 1.0f - 2.0f * p));             // line height, -1 top, +1 bottom
+        if (p > 0.01f && p < 0.995f) {
+            const float aStart = std::asin(yn), aEnd = 3.14159265f - aStart;
+            std::vector<ImVec2> poly;
+            const int n = 28;
+            for (int i = 0; i <= n; i++) {
+                const float a = aStart + (aEnd - aStart) * (float)i / (float)n;
+                poly.push_back(ImVec2(c.x + rx * std::cos(a), c.y + ry * std::sin(a)));
+            }
+            dl->AddConvexPolyFilled(poly.data(), (int)poly.size(), Rgba(col, 0.10f * fa));
+            const ImVec2 l = poly.front(), r = poly.back();                            // the bright front line
+            dl->AddLine(l, r, Rgba(col, 0.25f * fa), 6.0f * k);
+            dl->AddLine(l, r, Rgba(col, 0.7f * fa), 2.0f * lineK);
+            dl->AddLine(l, r, IM_COL32(255, 255, 255, (int)(180 * fa)), std::max(1.0f, 0.9f * k));
+        } else if (p >= 0.995f) {
+            dl->AddEllipseFilled(c, ImVec2(rx, ry), Rgba(col, 0.10f * fa), 0.0f, 64);
+        }
+
+        // 3. the arc that grows around the outline, with a bright head
+        if (p > 0.005f) {
+            std::vector<ImVec2> arc;
+            const int n = std::max(4, (int)(p * 64.0f));
+            const float a0 = 1.5707963f;
+            for (int i = 0; i <= n; i++) {
+                const float a = a0 + TAU * p * (float)i / (float)n;
+                arc.push_back(ImVec2(c.x + rx * 1.0f * std::cos(a), c.y + ry * 1.0f * std::sin(a)));
+            }
+            dl->AddPolyline(arc.data(), (int)arc.size(), Rgba(col, 0.18f * fa), 0, 7.0f * k);
+            dl->AddPolyline(arc.data(), (int)arc.size(), Rgba(col, 0.85f * fa), 0, 2.2f * lineK);
+            const ImVec2 h = arc.back();
+            const float pulse = 0.75f + 0.25f * std::sin(time * 10.0f);
+            dl->AddCircleFilled(h, 6.0f * k * pulse, Rgba(col, 0.25f * fa));
+            dl->AddCircleFilled(h, 2.6f * k, IM_COL32(255, 255, 255, (int)(240 * fa)));
+        }
+    }
+
     void BuildBolts(float rx, float ry) {
         bolts.clear();
+        const float k = std::min(2.0f, std::max(0.6f, ry / 57.0f));
+        if (rechFade > 0.01f && !wasActive) {           // small sparks at the head of the growing arc, calmer the more is back
+            const float head = HeadAngle();
+            const int n = Count(0.4f + 1.6f * (1.0f - rechP));
+            for (int i = 0; i < n; i++) bolts.push_back(HeadSpark(head, 1.0f - rechP, rx, ry, k));
+            return;
+        }
         const float p = intensity;
         if (p <= 0.02f) return;
-        const float k = std::min(2.0f, std::max(0.6f, ry / 57.0f));
         const int nRim   = Count(p * 6.5f);
         const int nChord = p > 0.45f ? Count((p - 0.35f) * 5.0f) : 0;
         const int nShip  = p > 0.7f  ? Count((p - 0.6f) * 5.0f)  : 0;
