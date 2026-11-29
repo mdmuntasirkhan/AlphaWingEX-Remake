@@ -224,7 +224,9 @@ void Player::Update(float deltaTime) {
 				  MMath::scale(0.3f, 0.3f, 0.3f);
 
 	if (shieldActive) {
-		shieldTimer += deltaTime;
+		// the last 20 percent can run slower (a scene sets this), so the warning phases last longer
+		const float drain = (shieldTimer >= kLateDrainFrom * shieldDuration) ? shieldLateDrainRate : 1.0f;
+		shieldTimer += deltaTime * drain;
 		IncreaseHeatLevel(0.25f);
 		if (shieldTimer >= shieldDuration) {
 			shieldTimer        = shieldDuration;
@@ -254,18 +256,18 @@ void Player::Update(float deltaTime) {
 		if (shieldRechargedCooldown  > 0.0f) shieldRechargedCooldown  -= deltaTime;
 
 		// Phase sounds — drain direction only (charge falling through threshold)
-		if (shieldPhase01Cooldown <= 0.0f &&
+		if (shieldCheckpointSounds && shieldPhase01Cooldown <= 0.0f &&
 			prevShieldCharge > 0.20f && curCharge <= 0.20f) {
 			sfxShieldPhase01->Play(sfxStream);
 			shieldPhase01Cooldown = kShieldPhaseCooldown;
 		}
-		if (shieldPhase02Cooldown <= 0.0f &&
+		if (shieldCheckpointSounds && shieldPhase02Cooldown <= 0.0f &&
 			prevShieldCharge > 0.10f && curCharge <= 0.10f) {
 			sfxShieldPhase02->Play(sfxStream);
 			shieldPhase02Cooldown = kShieldPhaseCooldown;
 		}
 		// Fully depleted — shield expired (charge hit 0)
-		if (prevShieldCharge > 0.01f && curCharge <= 0.01f) {
+		if (shieldCheckpointSounds && prevShieldCharge > 0.01f && curCharge <= 0.01f) {
 			sfxShieldDrain->Play(sfxStream);
 		}
 		if (shieldRechargedCooldown <= 0.0f &&

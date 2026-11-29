@@ -45,6 +45,7 @@ namespace {
     constexpr float kHeatLaserSpace = 3.5f;    // one laser from Space (was 10, then 3)
     constexpr float kHeatLaserClick = 2.5f;    // one laser from the left mouse button (was 1, which never built up any heat)
     constexpr float kHeatMissile    = 10.0f;   // one missile
+    constexpr float kShieldLateDrainRate = 0.4f;   // the shield uses itself up at this speed in its last 20 percent (1.0 = normal, 0.4 = 5 s instead of 2 s)
 
     constexpr float FxPhase1        = 0.0f;
     constexpr float FxPhase2        = 3.0f;
@@ -287,6 +288,14 @@ bool SceneMuntasir::OnCreate() {
     uiClickSound = new Sound("audio/sfx/Select01.wav");
     uiClickSound->OnCreate();
 
+    // Shield sounds. They use two pipes of their own (high numbers, so nothing else plays there).
+    // The old checkpoint sounds from Player (phase 1, phase 2, drain) are off in this scene, the new sounds replace them.
+    static constexpr int kShieldLinearPipe   = 9;
+    static constexpr int kShieldElectricPipe = 10;
+    player->SetShieldCheckpointSounds(false);
+    player->SetShieldLateDrainRate(kShieldLateDrainRate);     // the last 20 percent of the shield lasts longer
+    shieldAudio.OnCreate(soundManager->GetSFXPipe(kShieldLinearPipe), soundManager->GetSFXPipe(kShieldElectricPipe), kShieldLateDrainRate);
+
     SDL_Log("Music queued bytes: %d", SDL_GetAudioStreamQueued(bgmPlayer));
     SDL_Log("SFX queued bytes: %d", SDL_GetAudioStreamQueued(sfxPlayer));
 
@@ -507,6 +516,8 @@ void SceneMuntasir::OnDestroy() {
 
     sfxShieldHit->OnDestroy();
     delete sfxShieldHit;
+
+    shieldAudio.OnDestroy();    // before the sound manager, because the pipes belong to it
 
     if (uiClickSound) {
         uiClickSound->OnDestroy();
@@ -847,6 +858,7 @@ void SceneMuntasir::Update(const float deltaTime) {
     player->Update(dtMult * deltaTime);
     coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
     shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
+    shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.

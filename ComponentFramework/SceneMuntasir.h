@@ -24,6 +24,7 @@
 #include "TargetingSystem.h"
 #include "CoreHeat.h"
 #include "ShieldFx.h"
+#include "ShieldAudio.h"
 #include "SoundManager.h"
 #include <vector>
 #include <memory>
@@ -106,6 +107,9 @@ private:
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
 	ShieldFx shieldFx;
+
+	// The shield sounds (ShieldUseLinear, Electricity, Explode), in step with shieldFx
+	ShieldAudio shieldAudio;
 
 	// FMOD audio (dynamic music and sound effects), same setup as SceneMain
 	std::unique_ptr<FMOD_AudioManager> FMOD_manager = nullptr;
