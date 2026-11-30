@@ -46,7 +46,7 @@ static constexpr float HitPitchRecovyTime = 0.35f;
 static constexpr float Phase1 = 0.0f;
 static constexpr float Phase2 = 3.0f;
 
-static constexpr int instanceThurstHold = 100;
+static constexpr int instanceThurstHold = 10;
 // Main Class
 class SceneMain : public Scene {
 private:
