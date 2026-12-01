@@ -2,11 +2,11 @@
 
 UpgradeTree::UpgradeTree()
 {
-    nodes[toIndex(Upgrade::MAX_HP)] = { "Max Health",  0, 5, 5, std::nullopt };
-    nodes[toIndex(Upgrade::SPEED)] = { "Movement Speed",  0, 5, 5, std::nullopt };
-    nodes[toIndex(Upgrade::HP_REGEN)] = { "Health Regeneration", 0, 5, 5, std::nullopt};
-    nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 5, 5, std::nullopt};
-    nodes[toIndex(Upgrade::COUNT)] = { "Counting Sentry", 0, 0, 0, std::nullopt };
+    nodes[toIndex(Upgrade::MAX_HP)] = { "Max Health",  0, 5, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::SPEED)] = { "Movement Speed",  0, 5, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::HP_REGEN)] = { "Health Regeneration", 0, 5, 5, 1.2f, std::nullopt};
+    nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 5, 5, 1.2f, std::nullopt};
+    nodes[toIndex(Upgrade::COUNT)] = { "Counting Sentry (NOT AN UPGRADE)", 0, 0, 0, 1.2f, std::nullopt };
 }
 
 bool UpgradeTree::canUnlock(Upgrade id) // unused at the moment
@@ -25,16 +25,44 @@ bool UpgradeTree::canUnlock(Upgrade id) // unused at the moment
     return true;
 }
 
-bool UpgradeTree::purchaseUpgrade(Upgrade id, int& playerGold)
+bool UpgradeTree::purchaseUpgrade(Upgrade id, int& playerCurrency, Player& player)
 {
     if (!canUnlock(id)) return false;
 
     UpgradeNode& node = nodes[toIndex(id)];
 
-    if (playerGold < node.baseCost) return false;
+    int cost = getCurrentCost(id);
 
-    playerGold -= node.baseCost;
+    if (playerCurrency < cost) return false;
+
+    playerCurrency -= cost;
     node.currentLevel++;
 
+    upgradeStat(id, player);
+
     return true;
+}
+
+void UpgradeTree::upgradeStat(Upgrade id, Player& player)
+{
+    if (id == Upgrade::MAX_HP)
+    {
+        player.SetMaxHealth(player.GetMaxHealth() + 50);
+        player.SetHealth(player.GetHealth() + 50);
+    }
+
+    else if (id == Upgrade::SPEED)
+    {
+        player.SetThrustPower(player.GetThrustPower() * 1.05);
+    }
+
+    else if (id == Upgrade::HP_REGEN)
+    {
+        player.SetHealthRegen(player.GetHealthRegen() + 0.005f);
+    }
+
+    else if (id == Upgrade::HEAT_RECOVERY)
+    {
+        player.SetHeatRecovery(player.GetHeatRecovery() + 0.05f);
+    }
 }

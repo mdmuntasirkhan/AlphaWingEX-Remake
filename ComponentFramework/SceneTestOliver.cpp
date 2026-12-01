@@ -25,6 +25,7 @@ SceneTestOliver::SceneTestOliver() :
     bot02{ nullptr },
     bullet{ nullptr },
     environment{ nullptr },
+    upgradeTree{ nullptr },
     shader{ nullptr },
     drawInWireMode{ false },
     gameOver{ false },
@@ -149,6 +150,9 @@ bool SceneTestOliver::OnCreate() {
         std::cout << "Shader failed!\n";
         return false;
     }
+
+    // Upgrade Tree
+    upgradeTree = new UpgradeTree();
 
     // Camera
     viewMatrix = MMath::lookAt(
@@ -440,28 +444,56 @@ void SceneTestOliver::HandleEvents(const SDL_Event& sdlEvent) {
             shardCount = 9999; // 9999 currency cheat
             break;
         case SDL_SCANCODE_1: // upgrade Thrust Power
-            if (shardCount >= 5 * upgradeThrustPowerCount)
+
+            upgradingStat = UpgradeTree::Upgrade::SPEED;
+
+            if (upgradeTree->canUnlock(upgradingStat))
             {
-                shardCount -= 5 * upgradeThrustPowerCount;
-                upgradeThrustPowerCount++;
-                player->SetThrustPower(player->GetThrustPower() * 1.05);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+                
+                //shardCount -= 5 * upgradeThrustPowerCount;
+                //upgradeThrustPowerCount++;
+                //player->SetThrustPower(player->GetThrustPower() * 1.05);
             }
             break;
         case SDL_SCANCODE_2:
-            if (shardCount >= 5 * upgradeMaxHealthCount) // upgrade Max Health
+
+            upgradingStat = UpgradeTree::Upgrade::MAX_HP;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Max Health
             {
-                shardCount -= 5 * upgradeMaxHealthCount;
-                upgradeMaxHealthCount++;
-                player->SetMaxHealth(player->GetMaxHealth() + 50);
-                player->SetHealth(player->GetHealth() + 50);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+
+                //shardCount -= 5 * upgradeMaxHealthCount;
+                //upgradeMaxHealthCount++;
+                //player->SetMaxHealth(player->GetMaxHealth() + 50);
+                //player->SetHealth(player->GetHealth() + 50);
             }
             break;
         case SDL_SCANCODE_3:
-            if (shardCount >= 5 * upgradeHealthRegenCount) // upgrade Health Regen
+
+            upgradingStat = UpgradeTree::Upgrade::HP_REGEN;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Health Regen
             {
-                shardCount -= 5 * upgradeHealthRegenCount;
-                upgradeHealthRegenCount++;
-                player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+                
+                //shardCount -= 5 * upgradeHealthRegenCount;
+                //upgradeHealthRegenCount++;
+                //player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
+            }
+            break;
+        case SDL_SCANCODE_4:
+
+            upgradingStat = UpgradeTree::Upgrade::HEAT_RECOVERY;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Health Regen
+            {
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+
+                //shardCount -= 5 * upgradeHealthRegenCount;
+                //upgradeHealthRegenCount++;
+                //player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
             }
             break;
         default:
@@ -1462,7 +1494,7 @@ void SceneTestOliver::DrawHUD() {
 
     // ── Game HUD (always visible) ─────────────────────────────────────────
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(318, 350), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(318, 700), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1648,6 +1680,46 @@ void SceneTestOliver::DrawHUD() {
                 IM_COL32(160, 35, 255, a),
                 IM_COL32(0, 195, 255, a)
             );
+        }
+    }
+    
+    ImGui::Separator();
+    ImGui::Spacing();
+    if (ImGui::CollapsingHeader("Upgrades"))
+    {
+        // Loop through every upgrade using the COUNT sentinel
+        for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i)
+        {
+            auto id = static_cast<UpgradeTree::Upgrade>(i);
+            const auto& node = upgradeTree->getNode(id);
+            int cost = upgradeTree->getCurrentCost(id);
+
+            bool isMaxed = (node.currentLevel >= node.maxLevel);
+            bool canAfford = (shardCount >= cost);
+            bool canBuy = upgradeTree->canUnlock(id) && canAfford;
+
+            // 1. Display upgrade name and current level on the left
+            ImGui::Text("%s (Lvl %d/%d)", node.name.c_str(), node.currentLevel, node.maxLevel);
+            ImGui::SameLine();
+
+            // 2. Gray out the button if locked, maxed, or too expensive
+            ImGui::BeginDisabled(!canBuy);
+
+            // 3. Format the button label (use "##" + i so ImGui gives every button a unique ID)
+            char buttonLabel[64];
+            if (isMaxed) {
+                snprintf(buttonLabel, sizeof(buttonLabel), "MAXED##%zu", i);
+            }
+            else {
+                snprintf(buttonLabel, sizeof(buttonLabel), "Buy (%d Shards)##%zu", cost, i);
+            }
+
+            // 4. Render button and trigger purchase on click
+            if (ImGui::Button(buttonLabel)) {
+                upgradeTree->purchaseUpgrade(id, shardCount, *player);
+            }
+
+            ImGui::EndDisabled();
         }
     }
 

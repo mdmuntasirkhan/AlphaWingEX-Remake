@@ -2,9 +2,11 @@
 #ifndef UPGRADETREE_H
 #define UPGRADETREE_H
 
+#include "Player.h"
 #include <array>
 #include <string>
 #include <optional>
+#include <cmath>
 
 class UpgradeTree
 {
@@ -22,6 +24,7 @@ public:
 		int currentLevel;
 		int maxLevel;
 		int baseCost;
+		float costMultiplier;
 		std::optional<Upgrade> prerequisite = std::nullopt;
 	};
 
@@ -29,9 +32,18 @@ public:
 
 	const UpgradeNode& getNode(Upgrade id) const { return nodes[toIndex(id)]; }
 
+	int getCurrentCost(Upgrade id) const
+	{
+		const UpgradeNode& node = getNode(id);
+		double scaledCost = node.baseCost * std::pow(node.costMultiplier, node.currentLevel);
+		return static_cast<int>(std::round(scaledCost));
+	}
+
 	bool canUnlock(Upgrade id);
 
-	bool purchaseUpgrade(Upgrade id, int& playerGold);
+	bool purchaseUpgrade(Upgrade id, int& playerCurrency, Player& player);
+
+	void upgradeStat(Upgrade id, Player& player);
 
 
 private:
@@ -43,7 +55,7 @@ private:
 		return static_cast<std::size_t>(id);
 	}
 
-	std::array<UpgradeNode, kUpgradesCount> nodes{};
+	std::array<UpgradeNode, kUpgradesCount+1> nodes{};
 
 
 };

@@ -16,6 +16,7 @@ Player::Player() :  mesh { nullptr },
 					regenHealth {0.0f},
 					lives { 3 },
 					heatLevel { 0.0f },
+					heatRecovery { 0.1f },
 					heatLockdown { false },
 					velocity{ 0.0f, 0.0f, 0.0f },
 					thrustPower { 15.0f },
@@ -288,7 +289,7 @@ void Player::Update(float deltaTime) {
 	// heatLevel cooldown
 	if (heatLevel > 0.0f)
 	{
-		heatLevel -= 0.2f;
+		heatLevel -= heatRecovery;
 
 		if (heatLevel <= 0.0f) {
 			heatLevel = 0.0f;

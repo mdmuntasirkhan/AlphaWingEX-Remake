@@ -16,6 +16,7 @@
 #include "LevelDirector.h"
 #include "ShardBeacon.h"
 #include "DebugOverlay.h"
+#include "UpgradeTree.h"
 #include <vector>
 
 using namespace MATH;
@@ -35,6 +36,9 @@ private:
 	Bot02* bot02;
 	Bullet* bullet;
 	Environment* environment;
+	UpgradeTree* upgradeTree;
+
+	UpgradeTree::Upgrade upgradingStat;
 
 	// Shader and Camera
 	Shader* shader;
@@ -61,6 +65,7 @@ private:
 	int upgradeThrustPowerCount;
 	int upgradeMaxHealthCount;
 	int upgradeHealthRegenCount;
+
 
 	// Lost shard beacon — satellite placed at death position, recoverable next run
 	ShardBeacon* shardBeacon;
