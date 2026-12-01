@@ -19,8 +19,49 @@
 #include "Mesh.h"
 #include "Shader.h"
 #include "imgui.h"
+#include "FMOD_AudioManager.h"
 
 // Constructor
+// FMOD event names and music pitch settings. Same values as SceneMain.h.
+namespace {
+    const std::string FxMainBank      = "MainBank";
+    const std::string FxMainTheme     = "MainTheme";
+    const std::string FxSFXLaser      = "SFXLaser";
+    const std::string FxSFXLaserHit   = "SFXLaserHit";
+    const std::string FxSFXExplosion  = "SFXExplosion";
+    const std::string FxSFXMissileHit = "SFXMissileHit";
+    const std::string FxSFXShieldHit  = "SFXShieldHit";
+    const std::string FxUIClick       = "UIClickSound";   // HUDRenderer plays this exact name
+
+    constexpr float FxNormalPitch   = 0.5f;
+    constexpr float FxHitPitch      = 0.25f;
+    constexpr float FxHitDuration   = 0.65f;
+    constexpr float FxHitRecovery   = 0.35f;
+
+    // Heat added per action. The ship overheats at 100. The plan for the heat gauge:
+    // green 0 to 50 (safe to keep firing), yellow 50 to 80 (careful), red 80 to 100 (about to overheat).
+    // Cooling and shield heat are per SECOND now (before they were per frame, so a 144 Hz screen changed the whole feel).
+    // Measured with a simulation (cooling 12 per second, shield 18 per second):
+    //   hold Space (4.5 per shot): yellow at about 3 s, red at about 5 s, overheat at about 6.5 s
+    //   hold the left button (3.5 per shot): yellow at about 5 s, red at about 9 s, overheat at about 11 s
+    //   shield on for its whole 13 s: heat climbs to about 78 (red but no overheat), Space plus shield overheats at about 3 s
+    //   three missiles in a row: about 24 (before, clicking with no missile left still added heat)
+    constexpr float kHeatLaserSpace = 4.5f;    // one laser from Space (was 3.5, before that 10, then 3)
+    constexpr float kHeatLaserClick = 3.5f;    // one laser from the left mouse button (was 2.5)
+    constexpr float kHeatMissile    = 15.0f;   // one missile (was 10)
+    constexpr float kHeatCoolPerSecond   = 12.0f;   // how fast the heat goes down (same as the old 0.2 per frame at 60 fps)
+    constexpr float kHeatShieldPerSecond = 18.0f;   // heat the shield adds while it is on (was 15), so it really shows on the gauge
+    // How fast the shield comes back, as a multiplier (bigger = shorter wait). Used less than 80 percent, 80 to 90 percent, 90 percent or ran out.
+    // With these numbers the wait is about 4 s, 8 to 9 s and 12 s. Before it was about 8 s, 16 to 18 s and 66 s (1.0, 0.5, 0.15).
+    constexpr float kRechargeBase = 2.0f;
+    constexpr float kRecharge80   = 1.0f;
+    constexpr float kRecharge90   = 0.8f;
+    constexpr float kShieldLateDrainRate = 0.4f;   // the shield uses itself up at this speed in its last 20 percent (1.0 = normal, 0.4 = 5 s instead of 2 s)
+
+    constexpr float FxPhase1        = 0.0f;
+    constexpr float FxPhase2        = 3.0f;
+}
+
 SceneMuntasir::SceneMuntasir(bool bossTestMode_) :
     levelDirector{ nullptr },
     player{ nullptr },
@@ -72,7 +113,8 @@ SceneMuntasir::SceneMuntasir(bool bossTestMode_) :
     currentAspect{ 16.0f / 9.0f },
     hoverStream{ nullptr },
     uiClickSound{ nullptr },
-    hudRenderer{ nullptr } {
+    hudRenderer{ nullptr },
+    targeting{ nullptr } {
     Debug::Info("Created SceneMuntasir: ", __FILE__, __LINE__);
 }
 
@@ -149,6 +191,11 @@ bool SceneMuntasir::OnCreate() {
         std::cout << "Bullet failed to load!\n";
         return false;
     }
+    bullet->SetMissileScale(MissileDock::kScale);   // the flying missile is as big as the one on the ship
+    if (missileDock.OnCreate("meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+        std::cout << "Missile dock failed to load!\n";
+        return false;
+    }
 
     // Environment - starfield (use actual viewport pixel size, do not hardcode resolution here)
     GLint vp[4];
@@ -208,9 +255,29 @@ bool SceneMuntasir::OnCreate() {
     SDL_SetAudioStreamGain(sfxLaserHitStream, sfxVolume * 2.0f);
 
     // Music
+    // The old wav music is not played any more: the music is the dynamic FMOD track below.
     bgmMusic = new Sound("audio/music/deadmou5-gg.wav");
     bgmMusic->OnCreate();
-    bgmMusic->Play(bgmPlayer);
+
+    // FMOD: banks, dynamic music and sound events (same as SceneMain)
+    FMOD_manager = std::make_unique<FMOD_AudioManager>();
+    FMOD_manager->OnCreate();
+    FMOD_manager->loadBank("Master", "audio/bank/Master.bank");
+    FMOD_manager->loadBank("Master_String", "audio/bank/Master.strings.bank");
+    FMOD_manager->loadBank("Master_Bus", "audio/bank/Bus.bank");
+    FMOD_manager->loadBank(FxMainBank, "audio/bank/AlphaWingEX.bank");
+
+    FMOD_manager->loadEvent(FxMainTheme, "event:/BGM/BGM-Dynamic");
+    FMOD_manager->PlayBGMEvent(FxMainTheme);
+    FMOD_manager->setMasterPitch(FxNormalPitch);
+    FMOD_manager->SetBGMVolume(0.0f);
+
+    FMOD_manager->loadEvent(FxSFXLaser, "event:/SFX/SFX-LaserShoot");
+    FMOD_manager->loadEvent(FxSFXLaserHit, "event:/SFX/SFX-LaserHit");
+    FMOD_manager->loadEvent(FxSFXExplosion, "event:/SFX/SFX-LaserExplosion");
+    FMOD_manager->loadEvent(FxSFXMissileHit, "event:/SFX/SFX-LaserMissileHit");
+    FMOD_manager->loadEvent(FxSFXShieldHit, "event:/SFX/SFX-ShiledHit");
+    FMOD_manager->loadEvent(FxUIClick, "event:/SFX/SFX-Hover");
 
     // SFX
     sfxLaser = new Sound("audio/sfx/LaserShoot.wav");
@@ -236,6 +303,16 @@ bool SceneMuntasir::OnCreate() {
     }
     uiClickSound = new Sound("audio/sfx/Select01.wav");
     uiClickSound->OnCreate();
+
+    // Shield sounds. They use two pipes of their own (high numbers, so nothing else plays there).
+    // The old checkpoint sounds from Player (phase 1, phase 2, drain) are off in this scene, the new sounds replace them.
+    static constexpr int kShieldLinearPipe   = 9;
+    static constexpr int kShieldElectricPipe = 10;
+    player->SetShieldCheckpointSounds(false);
+    player->SetShieldRechargeRates(kRechargeBase, kRecharge80, kRecharge90);   // a shorter wait while the shield comes back
+    player->SetShieldLateDrainRate(kShieldLateDrainRate);     // the last 20 percent of the shield lasts longer
+    player->SetHeatRates(kHeatCoolPerSecond, kHeatShieldPerSecond);   // heat per second, not per frame
+    shieldAudio.OnCreate(soundManager->GetSFXPipe(kShieldLinearPipe), soundManager->GetSFXPipe(kShieldElectricPipe), kShieldLateDrainRate);
 
     SDL_Log("Music queued bytes: %d", SDL_GetAudioStreamQueued(bgmPlayer));
     SDL_Log("SFX queued bytes: %d", SDL_GetAudioStreamQueued(sfxPlayer));
@@ -273,6 +350,8 @@ bool SceneMuntasir::OnCreate() {
     SDL_SetAudioStreamGain(sfxPlayer,   SaveData::current.sfxVolume);
     musicVolume = SaveData::current.musicVolume;
     sfxVolume   = SaveData::current.sfxVolume;
+    FMOD_manager->SetBGMVolume(SaveData::current.musicVolume);
+    FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
 
     // Level director — loads all environment chunk meshes up front, no runtime stutter when events fire
     levelDirector = new LevelDirector();
@@ -334,7 +413,12 @@ bool SceneMuntasir::OnCreate() {
     hudCtx.sfxVolume         = &sfxVolume;
     hudCtx.clearShards       = [this]() { shards.clear(); };
     hudCtx.resetBoss         = [this]() { ResetBossFight(); };
+    hudCtx.fmod_manager      = FMOD_manager.get();   // the pause menu sliders and UI clicks use FMOD
+    hudCtx.viewMatrix        = viewMatrix;           // the ring around the ship needs the camera
+    hudCtx.projectionMatrix  = projectionMatrix;
     hudRenderer->Init(hudCtx);
+
+    targeting = new TargetingSystem();
 
     return true;
 }
@@ -451,6 +535,9 @@ void SceneMuntasir::OnDestroy() {
     sfxShieldHit->OnDestroy();
     delete sfxShieldHit;
 
+    shieldAudio.OnDestroy();    // before the sound manager, because the pipes belong to it
+    missileDock.OnDestroy();
+
     if (uiClickSound) {
         uiClickSound->OnDestroy();
         delete uiClickSound;
@@ -471,8 +558,17 @@ void SceneMuntasir::OnDestroy() {
     sfxPlayer         = nullptr;
     sfxLaserHitStream = nullptr;
 
+    // FMOD
+    if (FMOD_manager) {
+        FMOD_manager->OnDestroy();
+        FMOD_manager.reset();
+    }
+
     delete debugOverlay;
     debugOverlay = nullptr;
+
+    delete targeting;
+    targeting = nullptr;
 
     delete hudRenderer;
     hudRenderer = nullptr;
@@ -508,6 +604,31 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
             // dev key: kills the boss, to test the ending
             if (bossSpider->IsAlive()) bossSpider->TakeDamage(100000.0f);
             break;
+        case SDL_SCANCODE_I:
+            shardCount = 9999; // 9999 currency cheat
+            break;
+        case SDL_SCANCODE_1: // upgrade Thrust Power
+            if (shardCount >= 5 * upgradeThrustPowerCount) {
+                shardCount -= 5 * upgradeThrustPowerCount;
+                upgradeThrustPowerCount++;
+                player->SetThrustPower(player->GetThrustPower() * 1.05f);
+            }
+            break;
+        case SDL_SCANCODE_2: // upgrade Max Health
+            if (shardCount >= 5 * upgradeMaxHealthCount) {
+                shardCount -= 5 * upgradeMaxHealthCount;
+                upgradeMaxHealthCount++;
+                player->SetMaxHealth(player->GetMaxHealth() + 50);
+                player->SetHealth(player->GetHealth() + 50);
+            }
+            break;
+        case SDL_SCANCODE_3: // upgrade Health Regen
+            if (shardCount >= 5 * upgradeHealthRegenCount) {
+                shardCount -= 5 * upgradeHealthRegenCount;
+                upgradeHealthRegenCount++;
+                player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
+            }
+            break;
         case SDL_SCANCODE_Q:
             Q_Held = true;
             break;
@@ -515,7 +636,12 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
             drawInWireMode = !drawInWireMode;
             break;
         case SDL_SCANCODE_SPACE:
-            Controls::ShootBullet(bullet, player, sfxLaser, sfxPlayer);
+            FireLaser(kHeatLaserSpace);
+            break;
+        case SDL_SCANCODE_TAB:
+            // switch the lock to the next enemy (Shift + Tab: the previous one)
+            if (!gamePaused && !gameOver)
+                targeting->CycleTarget((sdlEvent.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
             break;
         default:
             player->HandleEvents(sdlEvent);
@@ -533,12 +659,16 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (sdlEvent.button.button == SDL_BUTTON_LEFT) {
             if (!ImGui::GetIO().WantCaptureMouse) {
-                Controls::ShootBullet(bullet, player, sfxLaser, sfxPlayer);
+                FireLaser(kHeatLaserClick);
             }
         }
         // Right click - homing missile
         if (sdlEvent.button.button == SDL_BUTTON_RIGHT) {
-            if (!ImGui::GetIO().WantCaptureMouse && bullet->GetMissileCount() > 0) {
+            // no missile while overheated (the lasers already work like this)
+            if (!ImGui::GetIO().WantCaptureMouse && !player->GetHeatLockdown() && bullet->GetMissileCount() > 0) {
+                const int missilesBefore = bullet->GetMissileCount();
+                // the missile that leaves is the last loaded one, and it starts at its own slot under the ship
+                const Vec3 muzzle = MissileDock::SlotPos(missilesBefore - 1, player->GetPosition());
                 auto nearestIdx = [&](const std::vector<Vec3>& pool) -> int {
                     Vec3 p = player->GetPosition();
                     int best = 0;
@@ -551,30 +681,55 @@ void SceneMuntasir::HandleEvents(const SDL_Event& sdlEvent) {
                     return best;
                 };
 
-                bool launched = false;
-                if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+                // Missiles go for bots and the boss first. A lock on an asteroid only counts for a missile
+                // when the player picked it by hand with Tab.
+                if (targeting->IsLocked() &&
+                    (targeting->GetLockKind() != TargetingSystem::Kind::ASTEROID || targeting->IsManualPick())) {
+                    // locked: the missile chases the locked enemy. The type and index are only the
+                    // fallback, used if the lock is lost while the missile is flying.
+                    switch (targeting->GetLockKind()) {
+                    case TargetingSystem::Kind::ASTEROID:
+                        bullet->SpawnHoming(muzzle, MissileTargetType::ASTEROID,
+                            nearestIdx(asteroid->GetAsteroidPositions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOT01:
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT01,
+                            nearestIdx(bot01->GetBot01Positions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOT02:
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
+                            nearestIdx(bot02->GetPositions()), true);
+                        break;
+                    case TargetingSystem::Kind::BOSS:
+                        // the boss is the last one in the Bot02 target list, after the real Bot02s
+                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
+                            (int)bot02->GetPositions().size(), true);
+                        break;
+                    }
+                }
+                else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
                     // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT02, (int)bot02->GetPositions().size());
-                    launched = true;
                 }
                 else if (!bot02->GetPositions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
-                    launched = true;
                 }
                 else if (!bot01->GetBot01Positions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::BOT01, nearestIdx(bot01->GetBot01Positions()));
-                    launched = true;
                 }
                 else if (!asteroid->GetAsteroidPositions().empty()) {
-                    bullet->SpawnHoming(player->GetPosition(),
+                    bullet->SpawnHoming(muzzle,
                         MissileTargetType::ASTEROID, nearestIdx(asteroid->GetAsteroidPositions()));
-                    launched = true;
                 }
-                if (launched)
+                // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
+                // Before this, every click added heat and recoil even when no missile was fired.
+                if (bullet->GetMissileCount() < missilesBefore) {
+                    player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
                     player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
+                }
             }
         }
         break;
@@ -615,6 +770,7 @@ void SceneMuntasir::SaveGame() {
 
 // Puts the whole boss section back to the start. Try Again calls this.
 void SceneMuntasir::ResetBossFight() {
+    targeting->Reset();
     bossEncounter->Reset();
     bossSpider->Reset();
     bossBullets->Clear();
@@ -642,6 +798,23 @@ void SceneMuntasir::Update(const float deltaTime) {
     debugOverlay->Update(deltaTime);
 
     if (gamePaused) return;
+
+    // Health regeneration (grows with the health upgrade)
+    player->SetHealth(player->GetHealth() + player->GetHealthRegen());
+
+    // After the player is hit the music pitch drops, then glides back up
+    if (hitPitchTimeRemain > 0.0f) {
+        hitPitchTimeRemain -= deltaTime;
+        if (hitPitchTimeRemain <= FxHitRecovery) {
+            float t = 1.0f - hitPitchTimeRemain / FxHitRecovery;
+            float blend = t * t * (3.0f - 2.0f * t);
+            FMOD_manager->setMasterPitch(FxHitPitch + (FxNormalPitch - FxHitPitch) * blend);
+        }
+    }
+
+    // Under half health the music moves to its second phase
+    FMOD_manager->setBGMintiensive(player->GetHealth() <= player->GetMaxHealth() / 2 ? FxPhase2 : FxPhase1);
+    FMOD_manager->Update();
 
     // Cooldown timers
     if (explosionCooldownTimer > 0.0f)
@@ -702,8 +875,41 @@ void SceneMuntasir::Update(const float deltaTime) {
         dtMult = 1.0f;
     }
     player->Update(dtMult * deltaTime);
+    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
+    shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
+    missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
 
     if (!warping) {
+        // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
+        // radius is half the size of the model you can see (mesh size times its scale): asteroid 0.3, bot01 0.28, bot02 0.38. The boss is about its hit area.
+        {
+            std::vector<TargetingSystem::Candidate> candidates;
+            const Vec3 noVel(0.0f, 0.0f, 0.0f);
+            const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
+            const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
+            // hp and maxHp are only for the readout next to the reticle
+            for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
+                candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
+                                       asteroid->GetAsteroidHP(i), Asteroid::GetLargeMaxHP() });
+            for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
+                candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.28f, TargetingSystem::Kind::BOT01,
+                                       bot01->GetHP(i), Bot01::GetMaxHP() });
+            for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
+                candidates.push_back({ bot02->GetPositions()[i], noVel, 0.38f, TargetingSystem::Kind::BOT02,
+                                       bot02->GetHP(i), Bot02::GetMaxHP() });
+            if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+                TargetingSystem::Candidate boss = { bossSpider->GetPosition(), noVel, 1.2f, TargetingSystem::Kind::BOSS };
+                boss.hpFrac = bossSpider->GetHealthFraction();     // the boss shows a percent, not hit points
+                boss.phase  = bossSpider->GetPhase();
+                candidates.push_back(boss);
+            }
+
+            targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
+            targeting->Update(deltaTime, player->GetPosition(), candidates);
+            bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
+        }
+
         // The player's missiles can lock on to the boss. It goes at the end of the Bot02 list, so no other code changes.
         std::vector<Vec3> bot02Targets = bot02->GetPositions();
         if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
@@ -734,7 +940,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                     bossBullets->Clear();
                 }
                 if (explosionCooldownTimer <= 0.0f) {
-                    sfxExplosion->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                     explosionCooldownTimer = explosionCooldown;
                 }
             }
@@ -863,13 +1069,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                 bullet->RemoveAt(b);
                 bot01->PushX(e, 1.0f);
                 bot01->PushY(e, 0.0f);
-                SDL_ClearAudioStream(sfxLaserHitStream);
-                sfxLaserHit->Play(sfxLaserHitStream);
+                FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (bot01->DamageBot01(e)) {
                     SpawnShards(deathPos, 5);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -887,13 +1092,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 bullet->RemoveAt(b);
                 asteroid->PushAsteroid(a, 1.5f, 0.0f);
-                SDL_ClearAudioStream(sfxLaserHitStream);
-                sfxLaserHit->Play(sfxLaserHitStream);
+                FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (asteroid->DamageAsteroid(a)) {
                     SpawnShards(deathPos, 3);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -911,13 +1115,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 bullet->RemoveAt(b);
                 asteroid->PushSmallAsteroid(a, 2.5f, 0.0f);
-                SDL_ClearAudioStream(sfxLaserHitStream);
-                sfxLaserHit->Play(sfxLaserHitStream);
+                FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (asteroid->DamageSmallAsteroid(a)) {
                     SpawnShards(deathPos, 2);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -952,12 +1155,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                     SpawnShards(deathPos, 7);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
                     SpawnShards(deathPos, 2);
-                    sfxMissileHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
             }
@@ -981,12 +1184,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                     SpawnShards(deathPos, 5);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
                     SpawnShards(deathPos, 2);
-                    sfxMissileHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
             }
@@ -1010,12 +1213,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                     SpawnShards(deathPos, 3);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
                     SpawnShards(deathPos, 1);
-                    sfxMissileHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
             }
@@ -1040,8 +1243,10 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (asteroid->DamageAsteroid(a, 999)) {
                     SpawnShards(pos, 3);
                     score += 10;
+                    float shield_t = player->GetShieldTimer();
+                    player->SetShieldTimer(shield_t + 2.0f);
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -1056,8 +1261,10 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (asteroid->DamageSmallAsteroid(a, 999)) {
                     SpawnShards(pos, 2);
                     score += 5;
+                    float shield_t = player->GetShieldTimer();
+                    player->SetShieldTimer(shield_t + 1.0f);
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -1072,8 +1279,10 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (bot01->DamageBot01(e, 999)) {
                     SpawnShards(pos, 5);
                     score += 50;
+                    float shield_t = player->GetShieldTimer();
+                    player->SetShieldTimer(shield_t + 4.0f);
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -1133,7 +1342,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                     bot02->MarkBulletReflected(b);
 
                     if (shieldHitCooldownTimer <= 0.0f) {
-                        sfxShieldHit->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXShieldHit);
                         shieldHitCooldownTimer = kShieldHitCooldown;
                     }
                 }
@@ -1178,7 +1387,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 bb.color = Vec3(0.5f, 0.95f, 1.0f);   // light blue, so it is clear it is the player's now
 
                 if (shieldHitCooldownTimer <= 0.0f) {
-                    sfxShieldHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXShieldHit);
                     shieldHitCooldownTimer = kShieldHitCooldown;
                 }
             }
@@ -1200,7 +1409,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (bot02->DamageBot02(e, 2)) {
                     SpawnShards(deathPos, 8);
                     score += 300;
-                    if (explosionCooldownTimer <= 0.0f) { sfxExplosion->Play(sfxPlayer); explosionCooldownTimer = explosionCooldown; }
+                    if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
                 hit = true;
             }
@@ -1216,7 +1425,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (bot01->DamageBot01(e, 2)) {
                     SpawnShards(deathPos, 5);
                     score += 100;
-                    if (explosionCooldownTimer <= 0.0f) { sfxExplosion->Play(sfxPlayer); explosionCooldownTimer = explosionCooldown; }
+                    if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
                 hit = true;
             }
@@ -1232,7 +1441,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (asteroid->DamageAsteroid(a, 3)) {
                     SpawnShards(deathPos, 3);
                     score += 50;
-                    if (explosionCooldownTimer <= 0.0f) { sfxExplosion->Play(sfxPlayer); explosionCooldownTimer = explosionCooldown; }
+                    if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
                 hit = true;
             }
@@ -1248,7 +1457,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (asteroid->DamageSmallAsteroid(a, 3)) {
                     SpawnShards(deathPos, 2);
                     score += 25;
-                    if (explosionCooldownTimer <= 0.0f) { sfxExplosion->Play(sfxPlayer); explosionCooldownTimer = explosionCooldown; }
+                    if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
                 hit = true;
             }
@@ -1265,9 +1474,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 4.0f, dy/len * 4.0f, 0.0f));
             asteroid->RemoveAsteroid(a);
             SpawnShards(deathPos, 3);
-            player->TakeDamage(25.0f);
+            DamagePlayer(25.0f);
             if (explosionCooldownTimer <= 0.0f) {
-                sfxExplosion->Play(sfxPlayer);
+                FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 explosionCooldownTimer = explosionCooldown;
             }
         }
@@ -1283,9 +1492,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 2.5f, dy/len * 2.5f, 0.0f));
             asteroid->RemoveSmallAsteroid(a);
             SpawnShards(deathPos, 2);
-            player->TakeDamage(10.0f);
+            DamagePlayer(10.0f);
             if (explosionCooldownTimer <= 0.0f) {
-                sfxExplosion->Play(sfxPlayer);
+                FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 explosionCooldownTimer = explosionCooldown;
             }
         }
@@ -1301,9 +1510,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 5.0f, dy/len * 5.0f, 0.0f));
             bot01->RemoveBot01(e);
             SpawnShards(deathPos, 5);
-            player->TakeDamage(40.0f);
+            DamagePlayer(40.0f);
             if (explosionCooldownTimer <= 0.0f) {
-                sfxExplosion->Play(sfxPlayer);
+                FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 explosionCooldownTimer = explosionCooldown;
             }
         }
@@ -1322,7 +1531,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                     SpawnShards(deathPos, 8);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 }
@@ -1348,12 +1557,12 @@ void SceneMuntasir::Update(const float deltaTime) {
                     SpawnShards(deathPos, 10);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) {
-                        sfxExplosion->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
                     SpawnShards(deathPos, 3);
-                    sfxMissileHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
             }
@@ -1370,9 +1579,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 6.0f, dy/len * 6.0f, 0.0f));
             bot02->RemoveBot02(e);
             SpawnShards(deathPos, 8);
-            player->TakeDamage(50.0f);
+            DamagePlayer(50.0f);
             if (explosionCooldownTimer <= 0.0f) {
-                sfxExplosion->Play(sfxPlayer);
+                FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 explosionCooldownTimer = explosionCooldown;
             }
         }
@@ -1386,7 +1595,7 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (player->IsShieldActive()) {
                 bot02->RemoveBullet(b);
                 if (shieldHitCooldownTimer <= 0.0f) {
-                    sfxShieldHit->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXShieldHit);
                     shieldHitCooldownTimer = kShieldHitCooldown;
                 }
             } else {
@@ -1395,9 +1604,9 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (vlen > 0.001f)
                     player->ApplyImpulse(Vec3(vel.x/vlen * -5.0f, vel.y/vlen * -5.0f, 0.0f));
                 bot02->RemoveBullet(b);
-                player->TakeDamage(25.0f);
+                DamagePlayer(25.0f);
                 if (explosionCooldownTimer <= 0.0f) {
-                    sfxExplosion->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                     explosionCooldownTimer = explosionCooldown;
                 }
             }
@@ -1414,10 +1623,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             if (bossSpider->IsHit(bullet->GetPositions()[l], kLaserHitRadius)) {
                 bullet->RemoveAt(l);
                 bool killed = bossSpider->TakeDamage(BossSpider::kLaserDamage);
-                SDL_ClearAudioStream(sfxLaserHitStream);
-                sfxLaserHit->Play(sfxLaserHitStream);
+                FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (killed) {
-                    sfxExplosion->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                     break;
                 }
             }
@@ -1428,8 +1636,8 @@ void SceneMuntasir::Update(const float deltaTime) {
                 bullet->RemoveMissileAt(m);
                 bool killed = bossSpider->TakeDamage(BossSpider::kMissileDamage);
                 SpawnShards(bossSpider->GetPosition(), 3);
-                if (killed) sfxExplosion->Play(sfxPlayer);
-                else sfxMissileHit->Play(sfxPlayer);
+                if (killed) FMOD_manager->PlaySFXEvent(FxSFXExplosion);
+                else FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
             }
         }
     }
@@ -1447,9 +1655,9 @@ void SceneMuntasir::Update(const float deltaTime) {
 
             bool killed = bossSpider->TakeDamage(damage);
             SpawnShards(hitPos, 2);
-            sfxMissileHit->Play(sfxPlayer);
+            FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
             if (killed) {
-                sfxExplosion->Play(sfxPlayer);
+                FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 break;   // the boss cleared all its bullets when it died
             }
         }
@@ -1459,9 +1667,9 @@ void SceneMuntasir::Update(const float deltaTime) {
     if (bossSpider && bossSpider->CheckDashHit(player->GetPosition(), 0.3f)) {
         float side = (player->GetPosition().y >= bossSpider->GetPosition().y) ? 1.0f : -1.0f;
         player->ApplyImpulse(Vec3(0.0f, side * 7.0f, 0.0f));
-        player->TakeDamage(BossSpider::kDashDamage);
+        DamagePlayer(BossSpider::kDashDamage);
         if (explosionCooldownTimer <= 0.0f) {
-            sfxExplosion->Play(sfxPlayer);
+            FMOD_manager->PlaySFXEvent(FxSFXExplosion);
             explosionCooldownTimer = explosionCooldown;
         }
     }
@@ -1470,7 +1678,7 @@ void SceneMuntasir::Update(const float deltaTime) {
     if (bossSpider && bossSpider->PopDeathRequest()) {
         SpawnShards(bossSpider->GetPosition(), 40);
         score += 2000;
-        sfxExplosion->Play(sfxPlayer);
+        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
         bossEncounter->OnBossDefeated();   // starts the ending
     }
 
@@ -1492,7 +1700,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                     if (bb.health <= 0) {
                         bossBullets->RemoveAt(b);   // bb is gone after this, so nothing touches it again
                         if (explosionCooldownTimer <= 0.0f) {
-                            sfxExplosion->Play(sfxPlayer);
+                            FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                             explosionCooldownTimer = explosionCooldown;
                         }
                     }
@@ -1517,7 +1725,7 @@ void SceneMuntasir::Update(const float deltaTime) {
                 if (sx * sx + sy * sy < 1.0f) {
                     bossBullets->RemoveAt(b);
                     if (shieldHitCooldownTimer <= 0.0f) {
-                        sfxShieldHit->Play(sfxPlayer);
+                        FMOD_manager->PlaySFXEvent(FxSFXShieldHit);
                         shieldHitCooldownTimer = kShieldHitCooldown;
                     }
                 }
@@ -1525,9 +1733,9 @@ void SceneMuntasir::Update(const float deltaTime) {
             else if (dx * dx + dy * dy < (bb.radius + kPlayerHitRadius) * (bb.radius + kPlayerHitRadius)) {
                 float damage = bb.damage;   // read it first, bb is gone after RemoveAt
                 bossBullets->RemoveAt(b);
-                player->TakeDamage(damage);
+                DamagePlayer(damage);
                 if (explosionCooldownTimer <= 0.0f) {
-                    sfxExplosion->Play(sfxPlayer);
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                     explosionCooldownTimer = explosionCooldown;
                 }
             }
@@ -1609,6 +1817,9 @@ void SceneMuntasir::Render() const {
 
     glUniform3f(shader->GetUniformID("lightPos"), 0.0f, 50.0f, GameConst::kCameraZ);
     glUniform3f(shader->GetUniformID("viewPos"),  0.0f,  0.0f, GameConst::kCameraZ);
+
+    // The missiles under the ship go first, so the shield glow of the player draws over them
+    missileDock.Render(shader, projectionMatrix, viewMatrix);
 
     // Player always visible during any warp
     player->Render(shader, projectionMatrix, viewMatrix);
@@ -1733,7 +1944,26 @@ void SceneMuntasir::DrawGui() {
     }
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
+    hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
+    hudRenderer->SetShowMissileBars(false);                 // the missiles show on the ship now
+    hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
+    hudRenderer->DrawSurroundingBars();                     // health and shield bars
+    if (!gameOver) {
+        float sx, sy, srx, sry;
+        if (hudRenderer->GetShieldEllipse(sx, sy, srx, sry))
+            shieldFx.Draw(ImGui::GetBackgroundDrawList(), ImVec2(sx, sy), srx, sry);   // electricity around the shield
+    }
     hudRenderer->DrawHUD();
+    if (!gamePaused && !gameOver)
+        targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
+    if (!gameOver) {
+        float hx, hy, hrx, hry;
+        if (hudRenderer->GetShieldEllipse(hx, hy, hrx, hry))
+            coreHeat.DrawTraceUnder(ImGui::GetBackgroundDrawList(), ImVec2(hx, hy), hry);   // under the bars, close to the ship
+        else
+            coreHeat.DrawTrace(ImGui::GetBackgroundDrawList());                             // no ship position: the old corner
+        coreHeat.DrawOverlay(ImGui::GetBackgroundDrawList());
+    }
     if (bossSpider && bossSpider->IsOnScreen()) {
         hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),
             BossSpider::kPhase2At, BossSpider::kPhase3At);
@@ -1757,4 +1987,22 @@ void SceneMuntasir::DrawGui() {
     // The fade and the banner go last, so they cover everything
     hudRenderer->DrawFade(bossEncounter->GetFade());
     hudRenderer->DrawBanner("SPIDER BOSS DEFEATED", "CHECKPOINT", bossEncounter->GetBannerAlpha());
+}
+
+// One laser shot. Heat, recoil and the FMOD sound only happen when a laser really leaves the ship.
+void SceneMuntasir::FireLaser(float heat) {
+    if (player->GetHeatLockdown()) return;                       // overheated
+    const size_t before = bullet->GetPositions().size();
+    bullet->Spawn(player->GetPosition());
+    if (bullet->GetPositions().size() == before) return;         // still on cooldown
+    player->IncreaseHeatLevel(heat);
+    player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
+    FMOD_manager->PlaySFXEvent(FxSFXLaser);
+}
+
+// Damage Player: hurts the ship and drops the music pitch for a moment
+void SceneMuntasir::DamagePlayer(float amount) {
+    player->TakeDamage(amount);
+    FMOD_manager->setMasterPitch(FxHitPitch);
+    hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
 }

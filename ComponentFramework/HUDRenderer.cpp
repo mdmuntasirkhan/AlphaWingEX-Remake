@@ -1,6 +1,7 @@
 // AlphaWingEX-Remake
 // Brief: HUD, pause menu, and game-over screen drawing — extracted from SceneMuntasir.
 
+#include <algorithm>
 #include <cmath>
 #include <SDL.h>
 #include <SDL3/SDL_audio.h>
@@ -21,6 +22,7 @@
 #include "Bot01.h"
 #include "Bot02.h"
 #include "Sound.h"
+#include "ShieldBars.h"
 #include "FMOD_AudioManager.h"
 
 HUDRenderer::HUDRenderer() :
@@ -69,35 +71,37 @@ void HUDRenderer::DrawHUD() {
         "PILOT: %s", SaveData::current.profileName.c_str());
     ImGui::Text("SCORE: %-8d   HI: %d", *ctx.score, SaveData::current.highScore);
     ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.1f, 1.0f), "SHARDS: %d", *ctx.shardCount);
-    // Missile slots — solid colored bars (green=ready, dark=spent) + vertical reload bar
-    ImGui::Text("MISSILES");
-    const ImVec2 slotSize(14.0f, 22.0f);
-    const float  slotGap  = 3.0f;
-    int maxM = ctx.bullet->GetMaxMissiles();
-    int curM = ctx.bullet->GetMissileCount();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    for (int mi = 0; mi < maxM; mi++) {
-        if (mi > 0) ImGui::SameLine(0.0f, slotGap);
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        bool  ready = (mi < curM);
-        ImU32 fill  = ready ? IM_COL32(55, 210, 80, 255) : IM_COL32(28, 28, 28, 220);
-        dl->AddRectFilled(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), fill, 2.0f);
-        dl->AddRect(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
-        ImGui::Dummy(slotSize);
-    }
-    // Vertical reload bar — fills from the bottom up while a slot reloads
-    if (curM < maxM) {
-        ImGui::SameLine(0.0f, slotGap * 2.0f);
-        float   frac    = ctx.bullet->GetReloadFraction();
-        ImVec2  p       = ImGui::GetCursorScreenPos();
-        ImVec2  barSize(7.0f, slotSize.y);
-        float   fillH   = barSize.y * frac;
-        dl->AddRectFilled(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(28, 28, 28, 220), 2.0f);
-        dl->AddRectFilled(ImVec2(p.x, p.y + barSize.y - fillH),
-                          ImVec2(p.x + barSize.x, p.y + barSize.y),
-                          IM_COL32(255, 165, 30, 230), 2.0f);
-        dl->AddRect(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
-        ImGui::Dummy(barSize);
+    if (showMissileBars) {
+        // Missile slots — solid colored bars (green=ready, dark=spent) + vertical reload bar
+        ImGui::Text("MISSILES");
+        const ImVec2 slotSize(14.0f, 22.0f);
+        const float  slotGap  = 3.0f;
+        int maxM = ctx.bullet->GetMaxMissiles();
+        int curM = ctx.bullet->GetMissileCount();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (int mi = 0; mi < maxM; mi++) {
+            if (mi > 0) ImGui::SameLine(0.0f, slotGap);
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            bool  ready = (mi < curM);
+            ImU32 fill  = ready ? IM_COL32(55, 210, 80, 255) : IM_COL32(28, 28, 28, 220);
+            dl->AddRectFilled(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), fill, 2.0f);
+            dl->AddRect(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
+            ImGui::Dummy(slotSize);
+        }
+        // Vertical reload bar — fills from the bottom up while a slot reloads
+        if (curM < maxM) {
+            ImGui::SameLine(0.0f, slotGap * 2.0f);
+            float   frac    = ctx.bullet->GetReloadFraction();
+            ImVec2  p       = ImGui::GetCursorScreenPos();
+            ImVec2  barSize(7.0f, slotSize.y);
+            float   fillH   = barSize.y * frac;
+            dl->AddRectFilled(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(28, 28, 28, 220), 2.0f);
+            dl->AddRectFilled(ImVec2(p.x, p.y + barSize.y - fillH),
+                              ImVec2(p.x + barSize.x, p.y + barSize.y),
+                              IM_COL32(255, 165, 30, 230), 2.0f);
+            dl->AddRect(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
+            ImGui::Dummy(barSize);
+        }
     }
 
     // Lives
@@ -117,14 +121,16 @@ void HUDRenderer::DrawHUD() {
     ImGui::ProgressBar(hp, ImVec2(-1.0f, 20.0f), "");
     ImGui::PopStyleColor();
 
-    // Heat level bar — cyan
-    ImGui::Text("HEAT LEVEL:");
-    float heat = ctx.player->GetHeatLevel() / 100.0f;
-    ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
-        : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
-    ImGui::ProgressBar(heat, ImVec2(-1.0f, 20.0f), "");
-    ImGui::PopStyleColor();
+    // Heat level bar, cyan (a scene with its own heat gauge turns this off)
+    if (showHeatBar) {
+        ImGui::Text("HEAT LEVEL:");
+        float heat = ctx.player->GetHeatLevel() / 100.0f;
+        ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
+            : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
+        ImGui::ProgressBar(heat, ImVec2(-1.0f, 20.0f), "");
+        ImGui::PopStyleColor();
+    }
 
     // Three-chunk shield bar matching the three recharge penalty tiers
     {
@@ -644,40 +650,41 @@ void HUDRenderer::DrawBanner(const char* title, const char* subtitle, float alph
         ImVec2((screen.x - subBox.x) * 0.5f, screen.y * 0.45f + subSize * 0.5f), IM_COL32(150, 220, 235, (int)(255.0f * alpha)), subtitle);
 }
 
+// The health and shield bars around the ship (health on top, shield at the bottom). See ShieldBars.h for how they are drawn.
+// The size comes from the shield itself, so it follows the ship at every resolution and in full screen.
+namespace {
+    constexpr float kShieldBulge  = 1.06f;   // the shield bubble reaches toward the camera, so on screen it looks about 6 percent bigger than its x and y radius
+}
+
 void HUDRenderer::DrawSurroundingBars()
 {
-    Vec4 clip = ctx.projectionMatrix * ctx.viewMatrix * Vec4(ctx.player->GetPosition(), 1.0f);
-
     ImGuiViewport* ImGuiMainViewPort = ImGui::GetMainViewport();
-    ImVec2 shipPosBaseOnImGuiVP(
-        ImGuiMainViewPort->Pos.x + (0.5f + 0.5f * clip.x / clip.w) * ImGuiMainViewPort->Size.x,
-        ImGuiMainViewPort->Pos.y + (0.5f - 0.5f * clip.y / clip.w) * ImGuiMainViewPort->Size.y);
-
-    ImDrawList* dl = ImGui::GetBackgroundDrawList(); // use background drawlist for drawing
-    ImVec2 radius(120.0f, 60.0f);
-
-    // draw the Hp bar
-    float hp = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
-    float shield = ctx.player->GetShieldChargeFraction();
-
-    // creats a mini function
-    auto drawBar = [&](float start, float end, float fraction, ImVec4 color) {
-        float fillEnd = start + (end - start) * fraction;
-        dl->PathEllipticalArcTo(shipPosBaseOnImGuiVP, radius, 0.0f, start, fillEnd, 50);
-        ImU32 barColor = ImGui::ColorConvertFloat4ToU32(color);
-        dl->PathStroke(barColor, 0, 8.0f);
+    auto toScreen = [&](const Vec3& w) {
+        Vec4 c = ctx.projectionMatrix * ctx.viewMatrix * Vec4(w, 1.0f);
+        return ImVec2(ImGuiMainViewPort->Pos.x + (0.5f + 0.5f * c.x / c.w) * ImGuiMainViewPort->Size.x,
+                      ImGuiMainViewPort->Pos.y + (0.5f - 0.5f * c.y / c.w) * ImGuiMainViewPort->Size.y);
     };
 
-    ImVec4 hpCol = ctx.player->GetHealth() > 0.6f ? ImVec4(0.0f, 1.0f, 0.0f, 1.0f)
-        : ctx.player->GetHealth() > 0.3f ? ImVec4(1.0f, 1.0f, 0.0f, 1.0f)
-        : ImVec4(1.0f, 0.0f, 0.0f, 1.0f);
+    const Vec3 shipPos = ctx.player->GetPosition();
+    ImVec2 shipPosBaseOnImGuiVP = toScreen(shipPos);
 
-    drawBar(-2.5f, -0.5f, hp, hpCol);
+    // Pixels per world unit at the ship, across and up.
+    const float pxX = fabsf(toScreen(shipPos + Vec3(1.0f, 0.0f, 0.0f)).x - shipPosBaseOnImGuiVP.x);
+    const float pxY = fabsf(toScreen(shipPos + Vec3(0.0f, 1.0f, 0.0f)).y - shipPosBaseOnImGuiVP.y);
 
-    ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
-        : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
+    // The shield on the screen: this is what the bars wrap around
+    shieldCx = shipPosBaseOnImGuiVP.x;
+    shieldCy = shipPosBaseOnImGuiVP.y;
+    shieldRx = ctx.player->GetShieldRadiusX() * kShieldBulge * pxX;
+    shieldRy = ctx.player->GetShieldRadiusY() * kShieldBulge * pxY;
+    shieldValid = true;
 
-    drawBar(2.5f, 0.5f, shield, heatCol);
+    const float health = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
+    const float shield = ctx.player->GetShieldChargeFraction();
+    const float scale = ImGuiMainViewPort->Size.x / 1480.0f;   // the same demo pixel scale as the other HUD parts
+
+    ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
+                     health, shield, ctx.player->GetHeatLockdown(), scale);
 }
 
 // A WARNING at the top of the screen, for one dangerous attack.

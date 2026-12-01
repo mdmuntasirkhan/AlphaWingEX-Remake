@@ -63,6 +63,8 @@ public:
 	std::vector<Vec3>& GetSmallAsteroidPositions() { return smallAsteroidPositions; }
 	float GetAsteroidSpeed()      const { return asteroidSpeed; }
 	float GetSmallAsteroidSpeed() const { return smallAsteroidSpeed; }
+	int   GetAsteroidHP(int i) const { return (i >= 0 && i < (int)asteroidHP.size()) ? asteroidHP[i] : 0; }   // for the targeting readout
+	static int GetLargeMaxHP() { return kLargeHP; }
 
 	// Level Script Control
 	void SetSpawningEnabled(bool enabled) { spawningEnabled = enabled; }

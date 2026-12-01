@@ -68,6 +68,8 @@ public:
     std::vector<Vec3>& GetBulletPositions() { return bulletPositions; }
     std::vector<Vec3>& GetBulletVelocities(){ return bulletVelocities; }
     int GetCount() const { return (int)positions.size(); }
+    int GetHP(int i) const { return (i >= 0 && i < (int)hp.size()) ? hp[i] : 0; }   // for the targeting readout
+    static int GetMaxHP() { return kHP; }
 
     bool DamageBot02(int index, int amount = 1);        // returns true if destroyed
     void RemoveBot02(int index);

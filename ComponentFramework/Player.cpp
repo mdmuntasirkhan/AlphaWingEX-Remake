@@ -224,12 +224,14 @@ void Player::Update(float deltaTime) {
 				  MMath::scale(0.3f, 0.3f, 0.3f);
 
 	if (shieldActive) {
-		shieldTimer += deltaTime;
-		IncreaseHeatLevel(0.25f);
+		// the last 20 percent can run slower (a scene sets this), so the warning phases last longer
+		const float drain = (shieldTimer >= kLateDrainFrom * shieldDuration) ? shieldLateDrainRate : 1.0f;
+		shieldTimer += deltaTime * drain;
+		IncreaseHeatLevel(shieldHeatPerSecond * deltaTime);   // per second now, not per frame
 		if (shieldTimer >= shieldDuration) {
 			shieldTimer        = shieldDuration;
 			shieldActive       = false;
-			shieldRechargeRate = kRecharge90Rate; // expired = worst penalty
+			shieldRechargeRate = rechargeRate90; // expired = worst penalty
 		}
 
 		else if (GetHeatLockdown())
@@ -240,7 +242,7 @@ void Player::Update(float deltaTime) {
 		shieldTimer -= deltaTime * shieldRechargeRate;
 		if (shieldTimer <= 0.0f) {
 			shieldTimer        = 0.0f;
-			shieldRechargeRate = kBaseRechargeRate; // fully recharged — reset rate
+			shieldRechargeRate = rechargeRateBase; // fully recharged, reset rate
 		}
 	}
 
@@ -254,18 +256,18 @@ void Player::Update(float deltaTime) {
 		if (shieldRechargedCooldown  > 0.0f) shieldRechargedCooldown  -= deltaTime;
 
 		// Phase sounds — drain direction only (charge falling through threshold)
-		if (shieldPhase01Cooldown <= 0.0f &&
+		if (shieldCheckpointSounds && shieldPhase01Cooldown <= 0.0f &&
 			prevShieldCharge > 0.20f && curCharge <= 0.20f) {
 			sfxShieldPhase01->Play(sfxStream);
 			shieldPhase01Cooldown = kShieldPhaseCooldown;
 		}
-		if (shieldPhase02Cooldown <= 0.0f &&
+		if (shieldCheckpointSounds && shieldPhase02Cooldown <= 0.0f &&
 			prevShieldCharge > 0.10f && curCharge <= 0.10f) {
 			sfxShieldPhase02->Play(sfxStream);
 			shieldPhase02Cooldown = kShieldPhaseCooldown;
 		}
 		// Fully depleted — shield expired (charge hit 0)
-		if (prevShieldCharge > 0.01f && curCharge <= 0.01f) {
+		if (shieldCheckpointSounds && prevShieldCharge > 0.01f && curCharge <= 0.01f) {
 			sfxShieldDrain->Play(sfxStream);
 		}
 		if (shieldRechargedCooldown <= 0.0f &&
@@ -288,7 +290,7 @@ void Player::Update(float deltaTime) {
 	// heatLevel cooldown
 	if (heatLevel > 0.0f)
 	{
-		heatLevel -= 0.2f;
+		heatLevel -= heatCoolPerSecond * deltaTime;           // per second now, not per frame
 
 		if (heatLevel <= 0.0f) {
 			heatLevel = 0.0f;
@@ -460,9 +462,9 @@ void Player::ActivateShield() {
 	if (shieldActive) {
 		// Deactivate — lock in recharge rate based on usage at this moment
 		float usagePct = shieldTimer / shieldDuration;
-		if      (usagePct >= 0.9f) shieldRechargeRate = kRecharge90Rate;
-		else if (usagePct >= 0.8f) shieldRechargeRate = kRecharge80Rate;
-		else                       shieldRechargeRate = kBaseRechargeRate;
+		if      (usagePct >= 0.9f) shieldRechargeRate = rechargeRate90;
+		else if (usagePct >= 0.8f) shieldRechargeRate = rechargeRate80;
+		else                       shieldRechargeRate = rechargeRateBase;
 		shieldActive = false;
 	} else if (shieldTimer < shieldDuration) {
 		// Activate — any charge remaining is enough
@@ -480,6 +482,6 @@ void Player::Reset() {
 	rollVelocity = 0.0f;
 	shieldActive       = false;
 	shieldTimer        = 0.0f;
-	shieldRechargeRate = kBaseRechargeRate;
+	shieldRechargeRate = rechargeRateBase;
 	thrustTimer = 0.0f;
 }
