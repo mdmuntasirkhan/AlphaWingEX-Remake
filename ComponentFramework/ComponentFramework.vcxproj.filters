@@ -133,6 +133,9 @@
     <ClCompile Include="BossGate.cpp">
       <Filter>Character\Enemy</Filter>
     </ClCompile>
+    <ClCompile Include="UpgradeTree.cpp">
+      <Filter>Character\UpgradeTree</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DebugOverlay.h" />
@@ -285,6 +288,9 @@
     <ClInclude Include="BossGate.h">
       <Filter>Character\Enemy</Filter>
     </ClInclude>
+    <ClInclude Include="UpgradeTree.h">
+      <Filter>Character\UpgradeTree</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="shaders\alphaWingFrag.glsl" />
@@ -332,6 +338,9 @@
     </Filter>
     <Filter Include="Scene\TestScenes">
       <UniqueIdentifier>{dd2d5bf1-7e6c-42e9-b020-2357585cbecf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Character\UpgradeTree">
+      <UniqueIdentifier>{fdf6b3c1-7963-402c-a59f-f6f84e246a14}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

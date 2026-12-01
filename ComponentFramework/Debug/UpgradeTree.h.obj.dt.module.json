@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "Debug\\UpgradeTree.obj",
+            "outputs": [
+                "Debug\\UpgradeTree.h.obj.dt.module.json",
+                "Debug\\UpgradeTree.h.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

@@ -187,6 +187,7 @@
     <ClCompile Include="SoundManager.cpp" />
     <ClCompile Include="Texture.cpp" />
     <ClCompile Include="Timer.cpp" />
+    <ClCompile Include="UpgradeTree.cpp" />
     <ClCompile Include="Window.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -211,6 +212,7 @@
     <ClInclude Include="SceneSwitcher.h" />
     <ClInclude Include="SceneTitle.h" />
     <ClInclude Include="SceneTestOliver.h" />
+    <ClInclude Include="UpgradeTree.h" />
     <ClInclude Include="Version.h" />
     <ClInclude Include="Bot02.h" />
     <ClInclude Include="ShardBeacon.h" />
