@@ -31,6 +31,7 @@ private:
 	float regenHealth;
 	int lives;
 	float heatLevel;
+	float heatRecovery;
 	bool heatLockdown;
 
 	// Attributes
@@ -124,6 +125,7 @@ public:
 	float GetHealthRegen() const { return regenHealth; }
 	int GetLives() const { return lives; }
 	float GetHeatLevel() const { return heatLevel; }
+	float GetHeatRecovery() const { return heatRecovery; }
 	bool GetHeatLockdown() const { return heatLockdown; }
 	bool IsHited() const { return isGotHit; }
 	float GetShieldTimer() const { return shieldTimer; }
@@ -143,6 +145,7 @@ public:
 	void SetLives(int l)				{ lives  = l; }
 	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
 	void SetShieldTimer(float st)		{ shieldTimer = st; }
+	void SetHeatRecovery(float hr)		{ heatRecovery = hr; }
 
 	// Shield
 	void SetSFXStream(SDL_AudioStream* stream) { sfxStream = stream; }
