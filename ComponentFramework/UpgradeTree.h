@@ -10,9 +10,9 @@ class UpgradeTree
 {
 public:
 	enum class Upgrade : std::size_t {
-		HEALTH,
+		MAX_HP,
 		SPEED,
-		REGENERATION,
+		HP_REGEN,
 		HEAT_RECOVERY,
 		COUNT
 	};
@@ -25,11 +25,14 @@ public:
 		std::optional<Upgrade> prerequisite = std::nullopt;
 	};
 
-	
+	UpgradeTree();
 
 	const UpgradeNode& getNode(Upgrade id) const { return nodes[toIndex(id)]; }
 
-	
+	bool canUnlock(Upgrade id);
+
+	bool purchaseUpgrade(Upgrade id, int& playerGold);
+
 
 private:
 
