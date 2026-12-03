@@ -307,6 +307,20 @@ void Player::Update(float deltaTime) {
 }
 
 
+void Player::RenderLifeIcon(Shader* shader, const Matrix4& projectionMatrix, const Matrix4& viewMatrix,
+							const Matrix4& model, float shade) const {
+	glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, projectionMatrix);
+	glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, viewMatrix);
+	glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
+	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+	glUniform4f(shader->GetUniformID("color"), 0.72f * shade, 0.76f * shade, 0.82f * shade, 1.0f);
+	mesh->Render();
+	glUniform4f(shader->GetUniformID("color"), 0.10f * shade, 0.45f * shade, 1.0f * shade, 1.0f);
+	cockpitMesh->Render();
+	glUniform4f(shader->GetUniformID("color"), 0.72f * shade, 0.05f * shade, 0.08f * shade, 1.0f);
+	attachmentMesh->Render();
+}
+
 void Player::Render(Shader* shader,
 					const Matrix4& projectionMatrix,
 					const Matrix4& viewMatrix) const {

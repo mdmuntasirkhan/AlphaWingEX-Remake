@@ -24,7 +24,7 @@
 class HudAssemble {
 public:
     // The pieces, in the order they form: close to the ship first, the far boxes last.
-    enum Piece { HEALTH, SHIELD, HEAT, MISSILES, RETICLE, PILOT, TIMER, PIECE_COUNT };
+    enum Piece { HEALTH, SHIELD, HEAT, MISSILES, RETICLE, COUNTERS, TIMER, PIECE_COUNT };
 
     // When each piece starts and how long it takes, in seconds after Begin() at normal speed.
     // The last piece is in place at 5.4 s.
@@ -35,7 +35,7 @@ public:
         { 1.6f, 1.8f },    // HEAT      the thermal trace under the ship
         { 2.0f, 2.0f },    // MISSILES  the three missiles under the ship
         { 2.8f, 2.0f },    // RETICLE   the four brackets of the autofocus
-        { 3.3f, 2.0f },    // PILOT     the box with the pilot name, score and shards (top left)
+        { 3.3f, 2.0f },    // COUNTERS  the lives (ships) and the shard numbers (top left)
         { 3.4f, 2.0f },    // TIMER     the level timer (top)
     };
 

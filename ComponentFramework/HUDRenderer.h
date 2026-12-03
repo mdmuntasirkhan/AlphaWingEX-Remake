@@ -17,6 +17,8 @@ class Bot02;
 class Sound;
 class FMOD_AudioManager;
 class ImVec2;
+class Shader;
+class Mesh;
 
 // Draws the in-game HUD, pause menu, and game-over screen for SceneMuntasir.
 // Owns only HUD-presentation state (pending settings, hover debounce, etc.);
@@ -77,19 +79,23 @@ public:
     // full screen or a camera change would leave the ring using the old camera. Call this every frame before DrawSurroundingBars.
     void SetCamera(const MATH::Matrix4& view, const MATH::Matrix4& projection) { ctx.viewMatrix = view; ctx.projectionMatrix = projection; }
 
-    // The old HEAT LEVEL bar in the top-left panel. A scene that draws its own heat gauge turns it off. Default is on.
-    void SetShowHeatBar(bool show) { showHeatBar = show; }
-    // The forming at the start of the level (HudAssemble.h): the pilot box and the timer grow out of the ship. 0 hides them, 1 is normal.
-    void SetPanelFly(float pilotP, float timerP) { pilotFly = pilotP; timerFly = timerP; }
+    // The forming at the start of the level (HudAssemble.h): the level timer grows out of the ship. 0 hides it, 1 is normal.
+    void SetPanelFly(float timerP) { timerFly = timerP; }
     // The vertex count of the background draw list right after the health bar was drawn (DrawSurroundingBars sets it).
     int  GetHealthEndVertex() const { return healthEndVtx; }
-    void SetShowMissileBars(bool show) { showMissileBars = show; }   // a scene that shows the missiles on the ship turns the bars off
 
     // Where the shield is on the screen, in pixels (set by DrawSurroundingBars, so call that first each frame).
     // A scene can use it to draw effects around the shield. Returns false if the bars were not drawn yet.
     bool GetShieldEllipse(float& centerX, float& centerY, float& radiusX, float& radiusY) const {
         centerX = shieldCx; centerY = shieldCy; radiusX = shieldRx; radiusY = shieldRy; return shieldValid;
     }
+
+    // The top-left readouts, no windows. The numbers (shards, and lost shards while there are any) are drawn here.
+    // p is the forming at the start of the level (0 to 1, HudAssemble::COUNTERS).
+    void DrawCounters(float p);
+    // The pictures next to them are the real game meshes, drawn after the 3D world with the game shader: the three ships (lives),
+    // the shard (the same mesh as the shards in the level) and the satellite (the real beacon). p as above, time in seconds.
+    void RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, float time) const;
 
     void DrawHUD();
     void DrawPauseMenu();
@@ -118,15 +124,13 @@ public:
 
 private:
     void PlayHoverSound();
+    bool LostShards(int& lost) const;     // true while shards are lost (the beacon is coming or can be picked up), lost is how many
 
     Context ctx;
 
     // HUD-only presentation state (not needed anywhere outside these draw calls)
-    bool showHeatBar = true;
-    float pilotFly = 1.0f;     // 0 to 1: how far the pilot box and the timer have flown in
-    float timerFly = 1.0f;
+    float timerFly = 0.0f;     // 0 to 1: how far the level timer has flown in (0 until the HUD forming starts, so nothing flashes on the first frame)
     int   healthEndVtx = 0;
-    bool showMissileBars = true;
     float shieldCx = 0.0f, shieldCy = 0.0f;   // the shield on screen, in pixels (floats here, because this header does not include imgui.h)
     float shieldRx = 0.0f, shieldRy = 0.0f;
     bool shieldValid = false;

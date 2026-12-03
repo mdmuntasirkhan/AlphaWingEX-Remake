@@ -144,7 +144,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     if (environment->IsFullWarp())          hudAssemble.Hide();
     else if (!hudAssemble.Started())        hudAssemble.Begin(2.2f);
     hudAssemble.Update(deltaTime);
-    hudRenderer->SetPanelFly(hudAssemble.Get(HudAssemble::PILOT), hudAssemble.Get(HudAssemble::TIMER));
+    hudRenderer->SetPanelFly(hudAssemble.Get(HudAssemble::TIMER));
     missileDock.SetAssemble(hudAssemble.Get(HudAssemble::MISSILES));
     targeting->SetAssemble(hudAssemble.Get(HudAssemble::RETICLE));
 

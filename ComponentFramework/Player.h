@@ -110,6 +110,8 @@ public:
 	bool OnCreate(const char* meshFile);
 	void OnDestroy();
 	void Update(float deltaTime);
+	// The ship as a small icon (the lives on the HUD): body, cockpit and magnet, no glow and no shield. shade 0 to 1 darkens it.
+	void RenderLifeIcon(Shader* shader, const Matrix4& projectionMatrix, const Matrix4& viewMatrix, const Matrix4& model, float shade) const;
 	void Render(Shader* shader,
 		const Matrix4& projectionMatrix,
 		const Matrix4& viewMatrix) const;

@@ -72,36 +72,44 @@ void ShardBeacon::Render(Shader* shader,
                          const Matrix4& view) const {
     if (!active) return;
 
-    glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, projection);
-    glUniformMatrix4fv(shader->GetUniformID("viewMatrix"),       1, GL_FALSE, view);
-
     // Slow Y-axis tumble gives the satellite-in-orbit read
     Matrix4 model = MMath::translate(pos)
                   * MMath::rotate(spinAngle, Vec3(0.0f, 1.0f, 0.0f))
                   * MMath::scale(kBeaconScale, kBeaconScale, kBeaconScale);
 
+    RenderAt(shader, projection, view, model, pulseTimer);
+}
+
+void ShardBeacon::RenderAt(Shader* shader,
+                           const Matrix4& projection,
+                           const Matrix4& view,
+                           const Matrix4& model,
+                           float glowTime,
+                           float shade) const {
+    glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, projection);
+    glUniformMatrix4fv(shader->GetUniformID("viewMatrix"),       1, GL_FALSE, view);
     glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
     glUniform1f(shader->GetUniformID("emissive"), 0.0f);
 
     // Computer module — dark hull panel
-    glUniform4f(shader->GetUniformID("color"), 0.20f, 0.22f, 0.28f, 1.0f);
+    glUniform4f(shader->GetUniformID("color"), 0.20f * shade, 0.22f * shade, 0.28f * shade, 1.0f);
     computerMesh->Render();
 
     // Dish module — brushed silver
-    glUniform4f(shader->GetUniformID("color"), 0.75f, 0.78f, 0.86f, 1.0f);
+    glUniform4f(shader->GetUniformID("color"), 0.75f * shade, 0.78f * shade, 0.86f * shade, 1.0f);
     dishMesh->Render();
 
     // Solar panels — deep gold, Phong-lit
-    glUniform4f(shader->GetUniformID("color"), 0.82f, 0.68f, 0.08f, 1.0f);
+    glUniform4f(shader->GetUniformID("color"), 0.82f * shade, 0.68f * shade, 0.08f * shade, 1.0f);
     solarMesh->Render();
 
     // Beacon glow — additive emissive pulse on the dish so it reads as a signal light
-    float pulse = 0.55f + 0.45f * sinf(pulseTimer * 4.5f);
+    float pulse = 0.55f + 0.45f * sinf(glowTime * 4.5f);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     glDepthMask(GL_FALSE);
     glUniform1f(shader->GetUniformID("emissive"), 1.0f);
-    glUniform4f(shader->GetUniformID("color"), 1.0f, 0.88f, 0.25f, pulse * 0.65f);
+    glUniform4f(shader->GetUniformID("color"), 1.0f, 0.88f, 0.25f, pulse * 0.65f * shade);
     dishMesh->Render();
     glUniform1f(shader->GetUniformID("emissive"), 0.0f);
     glDepthMask(GL_TRUE);

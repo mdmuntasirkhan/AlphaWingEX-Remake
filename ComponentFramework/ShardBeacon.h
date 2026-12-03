@@ -55,6 +55,15 @@ public:
                 const Matrix4& projection,
                 const Matrix4& view) const;
 
+    // The same satellite with a model matrix of the caller (the HUD draws it small next to the lost shard number).
+    // It does not need to be active. glowTime drives the pulse of the glow, shade 0 to 1 darkens everything.
+    void RenderAt(Shader* shader,
+                  const Matrix4& projection,
+                  const Matrix4& view,
+                  const Matrix4& model,
+                  float glowTime,
+                  float shade = 1.0f) const;
+
     bool IsActive()    const { return active; }
     int  GetCount()    const { return count; }
     Vec3 GetPosition() const { return pos; }

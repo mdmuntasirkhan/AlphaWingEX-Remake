@@ -112,6 +112,10 @@ void SceneGame::Render() const {
     // Shard beacon — satellite marker at death position (manages its own GL state)
     shardBeacon->Render(shader, projectionMatrix, viewMatrix);
 
+    // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
+    if (!TitleOn() && !environment->IsFullWarp())
+        hudRenderer->RenderCounterMeshes(shader, shardMesh, hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
+
     glUseProgram(0);
 
     // The arena floor covers the stars, so only the open space above and below it shows them
@@ -220,8 +224,6 @@ void SceneGame::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
-    hudRenderer->SetShowMissileBars(false);                 // the missiles show on the ship now
-    hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
 
     // The pieces around the ship form at the start of the level (HudAssemble.h): they are drawn as always,
     // then everything that was just added to the draw list is squeezed into the ship and grows out by how far the piece is.
@@ -238,7 +240,8 @@ void SceneGame::DrawGui() {
         HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), ImVec2(sx, sy), healthEnd);
         HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), ImVec2(sx, sy));
     }
-    hudRenderer->DrawHUD();
+    hudRenderer->DrawHUD();                                 // the level timer
+    hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // shards, and the lost shards (the lives are 3D ships, drawn in Render)
     if (!gamePaused && !gameOver)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {

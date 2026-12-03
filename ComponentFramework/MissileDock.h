@@ -181,7 +181,7 @@ private:
     int    ready      = 3;
     int    prevReady  = 3;
     bool   started    = false;
-    float  assemble   = 1.0f;     // the fly-in, 0 to 1 (see SetAssemble)
+    float  assemble   = 0.0f;     // the fly-in, 0 to 1 (see SetAssemble)
     float  reloadFrac = 0.0f;
     float  time       = 0.0f;
     float  snapT[kMaxSlots] = { 0.0f, 0.0f, 0.0f };
