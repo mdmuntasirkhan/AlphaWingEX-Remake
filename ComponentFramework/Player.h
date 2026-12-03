@@ -144,6 +144,9 @@ public:
 	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
 	void SetShieldTimer(float st)		{ shieldTimer = st; }
 
+	// The title shot places the ship with a free bank and pitch (degrees), without input or physics
+	void SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime);
+
 	// Shield
 	void SetSFXStream(SDL_AudioStream* stream) { sfxStream = stream; }
 	void SetShieldLateDrainRate(float rate)    { shieldLateDrainRate = rate; }          // 1.0 = normal, lower = the last 20 percent lasts longer

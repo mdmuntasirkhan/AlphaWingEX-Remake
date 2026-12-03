@@ -1,0 +1,135 @@
+#ifndef TITLESHOT_H
+#define TITLESHOT_H
+
+#include <Matrix.h>
+#include <Vector.h>
+#include <SDL3/SDL_events.h>
+#include <glew.h>
+#include <vector>
+#include "ShardBeacon.h"
+
+using namespace MATH;
+
+class Shader;
+
+// The title as ONE continuous shot inside the game scene (no scene cut between the title and level 1).
+//
+//   TITLE       the camera floats around the ship in a living 3D space, the menu fades in on the right.
+//               It never loops. The world keeps evolving until the player presses Start or quits.
+//   TRANSITION  Start was pressed. The menu fades out, the camera flows into the normal game view,
+//               the ship eases into the left quarter of the screen, the stars speed up into the warp.
+//   DONE        the camera is exactly the gameplay camera and the scene takes over (control is handed over).
+//
+// This class only makes the camera, the ship pose, the 3D star streaks and the menu. The game scene
+// decides what to update and draw while the title is on.
+class TitleShot {
+public:
+    enum class State { TITLE, TRANSITION, DONE };
+    enum class Action { NONE, OLD_MENU, QUIT };
+
+    static constexpr float kTransitionSeconds = 5.6f;
+
+    TitleShot();
+    ~TitleShot();
+
+    bool OnCreate();
+    void OnDestroy();
+
+    // Start again from black (called when the scene is created)
+    void Begin();
+
+    // aspect: screen width / height. gameFovDeg: the FOV the gameplay camera uses.
+    // shipFinalX: where the ship ends up (the left quarter of the screen, in world units).
+    void Update(float dt, float aspect, float gameFovDeg, float shipFinalX);
+
+    // ImGui: the menu, the black fade in. Call from DrawGui. Starts the transition by itself.
+    Action DrawMenu();
+
+    // OpenGL: nebula and star streaks (drawn first, behind the ship)
+    void RenderWorld() const;
+    // The satellite beacon that the ship chases (drawn with the game shader, after the ship)
+    void RenderBeacon(Shader* shader, const Matrix4& projection, const Matrix4& view) const;
+
+    // Camera and ship for this frame
+    const Matrix4& GetView() const { return view; }
+    const Matrix4& GetProjection() const { return projection; }
+    Vec3  GetShipPos()   const { return shipPos; }
+    float GetShipBank()  const { return shipBank; }
+    float GetShipPitch() const { return shipPitch; }
+
+    State GetState() const { return state; }
+    bool  IsActive() const { return state != State::DONE; }
+    bool  IsTitle()  const { return state == State::TITLE; }
+    // The normal 2D stars take over near the end of the transition
+    bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > kStarsFrom); }
+
+    void StartGame();   // same as pressing START in the menu
+
+private:
+    struct F3 { float x, y, z; };
+    struct Star { float x, y, z, speed, bright; };
+    struct Blob { float x, y, z, radius; float r, g, b; };
+
+    static constexpr float kStarsFrom = 4.8f;
+
+    // Math helpers
+    static float Sm(float x);
+    static float Seg(float t, float a, float b);
+    static float Lerp(float a, float b, float k) { return a + (b - a) * k; }
+    static F3    Lerp3(const F3& a, const F3& b, float k);
+    static F3    Norm(const F3& v);
+    static F3    Cross(const F3& a, const F3& b);
+    static float Dot(const F3& a, const F3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+    // The title shot as a function of time
+    F3 ShipTitlePos(float tt) const;
+    void TitleCamera(float tt, const F3& ship, F3& pos, F3& dir, float& fov) const;
+    F3 BeaconTitlePos(float tt) const;
+
+    // Drawing helpers (own small shader: soft sprites and streak ribbons, additive)
+    void AddSprite(std::vector<float>& v, float cx, float cy, float rx, float ry, float r, float g, float b, float a) const;
+    void AddStreak(std::vector<float>& v, float x0, float y0, float x1, float y1, float widthPx, float tailU, float r, float g, float b, float a) const;
+
+    State state;
+    float time;        // seconds since Begin (never loops)
+    float transTime;   // seconds since Start was pressed
+    float startTime;   // value of time when Start was pressed
+    float scroll;      // how far the stars have moved (grows faster during the transition)
+    float aspect;
+    float gameFov;
+    float menuAlpha;
+    float blackFade;   // 1 = black, 0 = visible
+
+    // Camera and ship this frame
+    Matrix4 view;
+    Matrix4 projection;
+    F3    camPos;
+    F3    camDir;
+    float camFov;
+    Vec3  shipPos;
+    float shipBank;
+    float shipPitch;
+    float streakAlpha;   // the 3D streaks fade out when the 2D stars take over
+    float lightAlpha;    // the far blue light and the nebula go away with the camera move
+
+    // Satellite beacon (decoration in the title, the real one is the scene's ShardBeacon)
+    ShardBeacon beacon;
+    bool        beaconReady;
+    F3          beaconStart;   // where it was when Start was pressed
+
+    std::vector<Star> stars;
+    std::vector<Blob> blobs;
+
+    // GL
+    GLuint program;
+    GLuint vao;
+    GLuint vbo;
+    mutable std::vector<float> verts;
+    mutable float drawW;
+    mutable float drawH;
+
+    // Menu
+    int  selected;
+};
+
+#endif // TITLESHOT_H

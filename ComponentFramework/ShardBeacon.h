@@ -38,6 +38,9 @@ public:
     // Calling Place() again while active replaces the previous pile (same as DS rules).
     void Place(const Vec3& position, int shardCount);
 
+    // Move the beacon without restarting its animation (the title shot flies it around)
+    void MoveTo(const Vec3& position) { pos = position; }
+
     // Deactivate and clear without collection (old beacon replaced by a new death).
     void Clear();
 

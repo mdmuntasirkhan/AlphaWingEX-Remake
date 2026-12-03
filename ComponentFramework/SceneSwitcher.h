@@ -5,7 +5,7 @@
 // SceneManager drains the request after DrawGui() each frame.
 // No circular includes: this header has zero game-class dependencies.
 
-enum class GameScene { TITLE, MUN, STG, JA , OLI, BOSS, MAIN, INTRO, LOGOS};
+enum class GameScene { TITLE, GAME, STG, JA , OLI, BOSS, MAIN, INTRO, LOGOS};
 
 struct SceneSwitcher {
     // Scene transition

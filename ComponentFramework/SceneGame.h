@@ -1,5 +1,5 @@
-#ifndef SCENEMUNTASIR_H
-#define SCENEMUNTASIR_H
+#ifndef SCENEGAME_H
+#define SCENEGAME_H
 
 #include "Scene.h"
 #include "Vector.h"
@@ -27,6 +27,7 @@
 #include "ShieldFx.h"
 #include "ShieldAudio.h"
 #include "SoundManager.h"
+#include "TitleShot.h"
 #include <vector>
 #include <memory>
 
@@ -38,7 +39,7 @@ union SDL_Event;
 class Shader;
 class FMOD_AudioManager;
 
-class SceneMuntasir : public Scene {
+class SceneGame : public Scene {
 private:
 	// Level scripting — environment mesh chunks, timeline events
 	LevelDirector* levelDirector;
@@ -85,6 +86,11 @@ private:
 	int  prevLives;
 
 
+	// The title as one continuous shot: camera, ship pose, star streaks and the menu. Null in the F5 boss test scene.
+	TitleShot* titleShot;
+	bool TitleOn() const { return titleShot && titleShot->IsActive(); }
+
+
 	// Collecting radius
 	static constexpr float kMagnetRadius  = 2.4f;
 	static constexpr float kCollectRadius = 0.5f;
@@ -95,6 +101,19 @@ private:
 	void SaveGame();
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
 	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
+
+
+	// The steps of Update(), in the order Update() calls them (SceneGame_Update.cpp)
+	void UpdateWorld(const float deltaTime);             // level timeline, warp, player, enemies, bullets, boss, stars
+	void UpdateShardsAndBeacon(const float deltaTime);   // shard physics, the lost shard beacon, game over check
+
+	// Who hits whom, called in this order from Update() (SceneGame_Collisions.cpp)
+	void CollideShotsWithEnemies();   // player lasers and missiles against Bot01 and the asteroids
+	void CollideShield();             // the shield bubble: destroys small things, bounces Bot02 and boss bullets
+	void CollideReflectedBullets();   // Bot02 bullets that the shield bounced back
+	void CollideBodiesWithPlayer();   // asteroids and Bot01 crash into the player
+	void CollideBot02();              // shots, crash and bullets around Bot02
+	void CollideBoss();               // the spider boss: hits, bullets, dash, death
 
 
 	// HUD, pause menu, and game-over screen — extracted into HUDRenderer
@@ -194,8 +213,8 @@ private:
 
 public:
 	// bossTestMode defaults to false, so the normal game is built the same way as before
-	explicit SceneMuntasir(bool bossTestMode_ = false);
-	virtual ~SceneMuntasir();
+	explicit SceneGame(bool bossTestMode_ = false);
+	virtual ~SceneGame();
 
 	virtual bool OnCreate() override;
 	virtual void OnDestroy() override;
@@ -207,4 +226,4 @@ public:
 	virtual void DrawGui() override;
 };
 
-#endif // SCENEMUNTASIR_H
+#endif // SCENEGAME_H

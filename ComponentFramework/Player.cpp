@@ -485,3 +485,16 @@ void Player::Reset() {
 	shieldRechargeRate = rechargeRateBase;
 	thrustTimer = 0.0f;
 }
+
+// Used by the title shot: the ship floats where the title wants it, banked and pitched, with its engine glow alive
+void Player::SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime) {
+	pos = p;
+	velocity = Vec3(0.0f, 0.0f, 0.0f);
+	rollAngle = 0.0f;
+	rollVelocity = 0.0f;
+	thrustTimer += deltaTime;
+	modelMatrix = MMath::translate(pos) *
+				  MMath::rotate(pitchDeg, Vec3(0.0f, 0.0f, 1.0f)) *
+				  MMath::rotate(bankDeg,  Vec3(1.0f, 0.0f, 0.0f)) *
+				  MMath::scale(0.3f, 0.3f, 0.3f);
+}

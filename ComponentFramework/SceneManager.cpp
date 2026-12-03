@@ -4,7 +4,7 @@
 #include "Timer.h"
 #include "Window.h"
 #include "SceneTestJacky.h"
-#include "SceneMuntasir.h"
+#include "SceneGame.h"
 #include "SceneTestOliver.h"
 #include "SceneTitle.h"
 #include "SceneIntro.h"
@@ -139,7 +139,7 @@ void SceneManager::Run() {
 			SceneSwitcher::hasPending = false;
 			switch (gs) {
 			case GameScene::TITLE: BuildNewScene(SceneID::TITLE); break;
-			case GameScene::MUN:   BuildNewScene(SceneID::MUN);   break;
+			case GameScene::GAME:   BuildNewScene(SceneID::GAME);   break;
 			case GameScene::STG:   BuildNewScene(SceneID::STG);   break;
 			case GameScene::JA:    BuildNewScene(SceneID::JA);    break;
 			case GameScene::OLI:    BuildNewScene(SceneID::OLI);    break;
@@ -213,7 +213,7 @@ void SceneManager::HandleEvents() {
 			switch (sdlEvent.key.scancode) {
 			case SDL_SCANCODE_F1: BuildNewScene(SceneID::STG);   break;
 			case SDL_SCANCODE_F2: BuildNewScene(SceneID::JA);    break;
-			case SDL_SCANCODE_F3: BuildNewScene(SceneID::MUN);   break;
+			case SDL_SCANCODE_F3: BuildNewScene(SceneID::GAME);   break;
 			case SDL_SCANCODE_F4: BuildNewScene(SceneID::OLI);   break;
 			case SDL_SCANCODE_F5: BuildNewScene(SceneID::BOSS);  break;
 			case SDL_SCANCODE_F6: BuildNewScene(SceneID::MAIN);  break;
@@ -251,14 +251,14 @@ bool SceneManager::BuildNewScene(SceneID id) {
         currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
         break;
 
-    case SceneID::MUN:
-        currentScene = new SceneMuntasir();
+    case SceneID::GAME:
+        currentScene = new SceneGame();
         status = currentScene->OnCreate();
         currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
         break;
 
 	case SceneID::BOSS:
-		currentScene = new SceneMuntasir(true);
+		currentScene = new SceneGame(true);
 		status = currentScene->OnCreate();
 		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
 		break;

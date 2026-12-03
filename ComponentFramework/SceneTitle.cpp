@@ -468,7 +468,7 @@ void SceneTitle::DrawGui() {
                 if (ImGui::Button(pname.c_str(), ImVec2(loadBtnW, 40.0f))) {
                     PlaySelect();
                     SaveData::current.Load(pname);
-                    SceneSwitcher::Request(GameScene::MUN);
+                    SceneSwitcher::Request(GameScene::GAME);
                 }
                 if (ImGui::IsItemHovered()) PlayHover();
                 ImGui::SameLine();

@@ -1,0 +1,312 @@
+// AlphaWingEX-Remake
+// Author: Muntasir
+// Brief:  SceneGame: one frame of the game. Update() runs the steps in order.
+
+#include "SceneGameShared.h"
+
+// Update
+void SceneGame::Update(const float deltaTime) {
+    debugOverlay->Update(deltaTime);
+
+    // The title shot: while it is on, it owns the camera and the ship and nothing of the game runs.
+    // When it ends, the camera is exactly the game camera and the ship is in the left quarter, standing still.
+    if (TitleOn()) {
+        titleShot->Update(deltaTime, currentAspect, debugCameraFOV, -(GameConst::kWorldBoundX + 0.5f) * 0.5f);
+        viewMatrix       = titleShot->GetView();
+        projectionMatrix = titleShot->GetProjection();
+        player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime);
+        if (titleShot->Show2DStars()) environment->Update(deltaTime);
+        if (FMOD_manager) FMOD_manager->Update();
+        return;
+    }
+
+    if (gamePaused) return;
+
+    // Health regeneration (grows with the health upgrade)
+    player->SetHealth(player->GetHealth() + player->GetHealthRegen());
+
+    // After the player is hit the music pitch drops, then glides back up
+    if (hitPitchTimeRemain > 0.0f) {
+        hitPitchTimeRemain -= deltaTime;
+        if (hitPitchTimeRemain <= FxHitRecovery) {
+            float t = 1.0f - hitPitchTimeRemain / FxHitRecovery;
+            float blend = t * t * (3.0f - 2.0f * t);
+            FMOD_manager->setMasterPitch(FxHitPitch + (FxNormalPitch - FxHitPitch) * blend);
+        }
+    }
+
+    // Under half health the music moves to its second phase
+    FMOD_manager->setBGMintiensive(player->GetHealth() <= player->GetMaxHealth() / 2 ? FxPhase2 : FxPhase1);
+    FMOD_manager->Update();
+
+    // Cooldown timers
+    if (explosionCooldownTimer > 0.0f)
+        explosionCooldownTimer -= deltaTime;
+    if (shieldHitCooldownTimer > 0.0f)
+        shieldHitCooldownTimer -= deltaTime;
+
+
+    // Periodic auto-save (only while alive)
+    if (!gameOver) {
+        autoSaveTimer += deltaTime;
+        if (autoSaveTimer >= kAutoSaveInterval) {
+            autoSaveTimer = 0.0f;
+            SaveGame();
+        }
+    }
+
+    if (gameOver) return;
+
+    UpdateWorld(deltaTime);              // level timeline, player, enemies, bullets, boss, stars
+    UpdateShardsAndBeacon(deltaTime);    // shards, the lost shard beacon, game over check
+
+    // Who hits whom (the order matters, it is the same as before)
+    CollideShotsWithEnemies();
+    CollideShield();
+    CollideReflectedBullets();
+    CollideBodiesWithPlayer();
+    CollideBot02();
+    CollideBoss();
+
+    // Phase 3 = Bot02 intro window — pause other spawning during the encounter
+    // While the boss section runs there are no new asteroids or bots, only the boss
+    bool bossFlowActive = bossEncounter->IsActive();
+    bool asteroidsSpawning = !bossTestMode && !bossFlowActive && (currentPhase < 3 || currentPhase >= 4);
+    bot01->SetSpawningEnabled(currentPhase != 3 && !bossFlowActive);
+    asteroid->SetSpawningEnabled(asteroidsSpawning);
+
+    // Save on each life lost
+    int currentLives = player->GetLives();
+    if (currentLives < prevLives) {
+        SaveGame();
+    }
+    prevLives = currentLives;
+}
+
+// The level timeline, warp, the player, targeting, every enemy and the boss section, the stars
+void SceneGame::UpdateWorld(const float deltaTime) {
+    // Advance level timeline and scroll environment chunks
+    levelDirector->Update(deltaTime);
+
+    // Trigger warp animations requested by the level script
+    if (levelDirector->PopWarpEnterRequest()) environment->TriggerWarpEnter(6.0f);
+    if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
+    if (levelDirector->PopWarpFullRequest())  environment->TriggerWarp(8.0f);
+
+    // Q hold-to-warp — charge for 3 s then fire
+    if (Q_Held && !environment->IsWarpActive()) {
+        Q_HoldTimer += deltaTime;
+        if (Q_HoldTimer >= 3.0f) {
+            environment->TriggerWarp(10.0f);
+            Q_Held      = false;
+            Q_HoldTimer = 0.0f;
+        }
+    } else if (!Q_Held) {
+        Q_HoldTimer = 0.0f;
+    }
+
+    // During a hyperspace warp the world freezes — enemies and bullets pause
+    bool warping = environment->IsWarpActive();
+
+    // Detect warp end — kick off the post-warp ease-in timer
+    if (prevWarping && !warping) postWarpTimer = kPostWarpEaseDuration;
+    prevWarping = warping;
+
+    // Compute player speed multiplier: dampened during warp, smoothly eases to full after
+    float dtMult;
+    if (warping) {
+        dtMult = 0.35f;
+    } else if (postWarpTimer > 0.0f) {
+        postWarpTimer -= deltaTime;
+        if (postWarpTimer < 0.0f) postWarpTimer = 0.0f;
+        float t    = 1.0f - (postWarpTimer / kPostWarpEaseDuration);
+        float ease = t * t * (3.0f - 2.0f * t);     // smoothstep
+        dtMult = 0.35f + ease * 0.65f;
+    } else {
+        dtMult = 1.0f;
+    }
+    player->Update(dtMult * deltaTime);
+    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
+    shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
+    missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
+
+    if (!warping) {
+        // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.
+        // radius is half the size of the model you can see (mesh size times its scale): asteroid 0.3, bot01 0.28, bot02 0.38. The boss is about its hit area.
+        {
+            std::vector<TargetingSystem::Candidate> candidates;
+            const Vec3 noVel(0.0f, 0.0f, 0.0f);
+            const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
+            const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
+            // hp and maxHp are only for the readout next to the reticle
+            for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
+                candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
+                                       asteroid->GetAsteroidHP(i), Asteroid::GetLargeMaxHP() });
+            for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
+                candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.28f, TargetingSystem::Kind::BOT01,
+                                       bot01->GetHP(i), Bot01::GetMaxHP() });
+            for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
+                candidates.push_back({ bot02->GetPositions()[i], noVel, 0.38f, TargetingSystem::Kind::BOT02,
+                                       bot02->GetHP(i), Bot02::GetMaxHP() });
+            if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+                TargetingSystem::Candidate boss = { bossSpider->GetPosition(), noVel, 1.2f, TargetingSystem::Kind::BOSS };
+                boss.hpFrac = bossSpider->GetHealthFraction();     // the boss shows a percent, not hit points
+                boss.phase  = bossSpider->GetPhase();
+                candidates.push_back(boss);
+            }
+
+            targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
+            targeting->Update(deltaTime, player->GetPosition(), candidates);
+            bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
+        }
+
+        // The player's missiles can lock on to the boss. It goes at the end of the Bot02 list, so no other code changes.
+        std::vector<Vec3> bot02Targets = bot02->GetPositions();
+        if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
+
+        bullet->Update(deltaTime,
+            asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
+            bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
+            bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));
+        asteroid->Update(deltaTime);
+        bot01->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
+        bot01->UpdateShields(deltaTime, bullet->GetMissilePositions());
+        bot02->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
+
+        // The boss section: the corridor, the warning, the fight, the ending
+        if (bossEncounter->IsActive()) {
+            bossEncounter->Update(deltaTime);
+
+            if (bossEncounter->PopSpawnBoss()) bossSpider->Activate();
+
+            // The hull of the arena corridor pushes the player. Pushed into the left edge of the screen,
+            // he is crushed: he loses a life and the corridor starts coming in again from the beginning.
+            if (bossEncounter->IsGateVisible() && bossEncounter->GetGate().PushPlayer(player)) {
+                player->LoseLife();
+                player->SetPosition(0.0f, 0.0f);
+                bossEncounter->RestartEntry();   // does nothing once the fight has started
+                if (bossEncounter->GetStage() == BossEncounter::Stage::ENTRY) {
+                    bossSpider->Reset();
+                    bossBullets->Clear();
+                }
+                if (explosionCooldownTimer <= 0.0f) {
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);
+                    explosionCooldownTimer = explosionCooldown;
+                }
+            }
+
+            // the steel floor slides in and out
+            float arenaLeft, arenaRight;
+            bossEncounter->GetArenaExtent(arenaLeft, arenaRight);
+            bossArena->SetExtent(arenaLeft, arenaRight);
+            bossArena->SetLeftCap(!bossEncounter->IsGateVisible());   // the corridor hull covers the left end
+
+            // The screen is black now: bank every shard on the screen and save. This is the checkpoint.
+            if (bossEncounter->PopCheckpoint()) {
+                bossBullets->Clear();
+                shardCount += (int)shards.size();
+                shards.clear();
+                SaveGame();
+            }
+
+            // the section is over, the level timeline carries on
+            if (bossEncounter->PopFinished()) levelDirector->ReleaseHold();
+        }
+
+        // The floor is faster while the arena slides in. The boss's legs follow it.
+        bossArena->SetScrollSpeed(bossEncounter->GetFloorSpeed());
+        bossSpider->SetFloorSpeed(bossArena->GetScrollSpeed());
+
+        if (bossSpider) bossSpider->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
+        if (bossBullets) bossBullets->Update(deltaTime, player->GetPosition(), player->GetVelocity());
+        if (bossArena) bossArena->Update(deltaTime);
+    }
+
+    environment->Update(deltaTime);
+}
+
+// Shard physics, the lost shard beacon and the game over check
+void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
+    // Shard physics — drift, magnet pull, collect, cull
+    Vec3 ppos = player->GetPosition();
+    for (int i = (int)shards.size() - 1; i >= 0; i--) {
+
+        shards[i].pos   += shards[i].vel * deltaTime;
+        shards[i].angle += shards[i].spinSpeed * deltaTime;
+
+        // Magnet attachment pull (inverse linear. closer = stronger)
+        float dx   = ppos.x - shards[i].pos.x;
+        float dy   = ppos.y - shards[i].pos.y;
+        float dist = sqrtf(dx*dx + dy*dy);
+        if (dist < kMagnetRadius && dist > 0.01f) {
+            float pull = 5.0f / dist;
+            shards[i].vel.x += (dx / dist) * pull * deltaTime;
+            shards[i].vel.y += (dy / dist) * pull * deltaTime;
+            // Clamp so they don't rocket past the ship
+            float vspd = sqrtf(shards[i].vel.x * shards[i].vel.x +
+                               shards[i].vel.y * shards[i].vel.y);
+            if (vspd > 6.0f) {
+                shards[i].vel.x = shards[i].vel.x / vspd * 6.0f;
+                shards[i].vel.y = shards[i].vel.y / vspd * 6.0f;
+            }
+        }
+
+        // Collect
+        if (dx*dx + dy*dy < kCollectRadius * kCollectRadius) {
+            shardCount++;
+            shards.erase(shards.begin() + i);
+            continue;
+        }
+
+        // Cull off-screen
+        if (shards[i].pos.x < GameConst::kCullX || shards[i].pos.x > GameConst::kSpawnX ||
+            shards[i].pos.y < -10.0f || shards[i].pos.y >  10.0f) {
+            shards.erase(shards.begin() + i);
+        }
+    }
+
+    // Shard beacon — activate when level timeline reaches recorded death moment
+    if (!shardBeacon->IsActive() && beaconTriggerTime > 0.0f &&
+        levelDirector->GetTime() >= beaconTriggerTime) {
+        shardBeacon->Place(
+            Vec3(SaveData::current.lostShardPosX,
+                 SaveData::current.lostShardPosY, -10.0f),
+            SaveData::current.lostShardCount);
+        beaconTriggerTime = 0.0f;
+    }
+
+    // Update animation, then check pickup
+    shardBeacon->Update(deltaTime);
+    int recovered = shardBeacon->TryCollect(ppos);
+    if (recovered > 0) {
+        shardCount += recovered;
+        SaveData::current.hasLostShards  = false;
+        SaveData::current.lostShardPosX  = 0.0f;
+        SaveData::current.lostShardPosY  = 0.0f;
+        SaveData::current.lostShardCount = 0;
+        SaveData::current.deathLevelTime = 0.0f;
+        beaconTriggerTime = 0.0f;
+        SaveGame();
+    }
+
+    // Check game over
+    if (player->IsGameOver()) {
+        if (score > SaveData::current.highScore)
+            SaveData::current.highScore = score;
+        if (shardCount > 0) {
+            // Drop ALL shards at final death position — replaces any existing beacon
+            shardBeacon->Clear();
+            SaveData::current.hasLostShards  = true;
+            SaveData::current.lostShardPosX  = player->GetPosition().x;
+            SaveData::current.lostShardPosY  = player->GetPosition().y;
+            SaveData::current.lostShardCount = shardCount;
+            SaveData::current.deathLevelTime = levelDirector->GetTime();
+            SaveData::current.shardCount     = 0;
+            beaconTriggerTime = SaveData::current.deathLevelTime;
+            shardCount = 0;
+        }
+        // shardCount == 0: any existing beacon from a prior run survives untouched
+        gameOver = true;
+    }
+}

@@ -178,10 +178,16 @@
     <ClCompile Include="SceneManager.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="SaveData.cpp" />
-    <ClCompile Include="SceneMuntasir.cpp" />
+    <ClCompile Include="SceneGame.cpp" />
     <ClCompile Include="SceneSwitcher.cpp" />
     <ClCompile Include="SceneTitle.cpp" />
     <ClCompile Include="SceneIntro.cpp" />
+    <ClCompile Include="TitleShot.cpp" />
+    <ClCompile Include="SceneGame_Input.cpp" />
+    <ClCompile Include="SceneGame_Update.cpp" />
+    <ClCompile Include="SceneGame_Collisions.cpp" />
+    <ClCompile Include="SceneGame_Actions.cpp" />
+    <ClCompile Include="SceneGame_Render.cpp" />
     <ClCompile Include="SceneLogos.cpp" />
     <ClCompile Include="SceneTestJacky.cpp" />
     <ClCompile Include="Shader.cpp" />
@@ -213,6 +219,8 @@
     <ClInclude Include="SceneSwitcher.h" />
     <ClInclude Include="SceneTitle.h" />
     <ClInclude Include="SceneIntro.h" />
+    <ClInclude Include="TitleShot.h" />
+    <ClInclude Include="SceneGameShared.h" />
     <ClInclude Include="SceneLogos.h" />
     <ClInclude Include="IntroTimeline.h" />
     <ClInclude Include="IntroPost.h" />
@@ -245,7 +253,7 @@
     <ClInclude Include="Player.h" />
     <ClInclude Include="SceneManager.h" />
     <ClInclude Include="Scene.h" />
-    <ClInclude Include="SceneMuntasir.h" />
+    <ClInclude Include="SceneGame.h" />
     <ClInclude Include="SceneTestJacky.h" />
     <ClInclude Include="Shader.h" />
     <ClInclude Include="Sound.h" />

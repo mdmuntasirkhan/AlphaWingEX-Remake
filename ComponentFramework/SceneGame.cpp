@@ -1,0 +1,533 @@
+// AlphaWingEX-Remake
+// Author: Muntasir
+// Brief:  SceneGame: building the scene (constructor, OnCreate) and tearing it down (OnDestroy).
+//         The other parts are in SceneGame_Input, _Update, _Collisions, _Actions and _Render.
+
+#include "SceneGameShared.h"
+
+SceneGame::SceneGame(bool bossTestMode_) :
+    levelDirector{ nullptr },
+    player{ nullptr },
+    asteroid{ nullptr },
+    bot01{ nullptr },
+    bot02{ nullptr },
+    bossSpider{ nullptr },
+    bossBullets{ nullptr },
+    bossArena{ nullptr },
+    bossEncounter{ nullptr },
+    bullet{ nullptr },
+    environment{ nullptr },
+    shader{ nullptr },
+    drawInWireMode{ false },
+    gameOver{ false },
+    score{ 0 },
+    shardCount{ 0 },
+    shardMesh{ nullptr },
+    shardBeacon{ nullptr },
+    beaconTriggerTime{ 0.0f },
+    prevLives{ 3 },
+    titleShot{ nullptr },
+    autoSaveTimer{ 0.0f },
+    currentPhase{ 1 },
+    bossTestMode{ bossTestMode_ },
+    explosionCooldown{ 0.8f },
+    explosionCooldownTimer{ 0.0f },
+    shieldHitCooldownTimer{ 0.0f },
+    soundManager{ nullptr },
+    bgmPlayer{ nullptr },
+    sfxPlayer{ nullptr },
+    sfxLaserHitStream{ nullptr },
+    sfxLaser{ nullptr },
+    sfxLaserHit{ nullptr },
+    sfxExplosion{ nullptr },
+    sfxMissileHit{ nullptr },
+    sfxShieldHit{ nullptr },
+    bgmMusic{ nullptr },
+    musicVolume{ 0.1f },
+    sfxVolume{ 0.05f },
+    gamePaused{ false },
+    debugOverlay{ nullptr },
+    showDebugOverlay{ true },
+    Q_Held{ false },
+    Q_HoldTimer{ 0.0f },
+    prevWarping{ false },
+    postWarpTimer{ 0.0f },
+    showCameraDebug{ true },
+    debugCameraFOV{ 48.0f },
+    currentAspect{ 16.0f / 9.0f },
+    hoverStream{ nullptr },
+    uiClickSound{ nullptr },
+    hudRenderer{ nullptr },
+    targeting{ nullptr } {
+    Debug::Info("Created SceneGame: ", __FILE__, __LINE__);
+}
+
+// Destructor
+SceneGame::~SceneGame() {
+    Debug::Info("Deleted SceneGame: ", __FILE__, __LINE__);
+}
+
+// OnCreate
+bool SceneGame::OnCreate() {
+    Debug::Info("Loading assets SceneGame: ", __FILE__, __LINE__);
+
+    // Player
+    player = new Player();
+    if (player->OnCreate("meshes/Temp_AlphaWingEX.obj") == false) {
+        std::cout << "Player failed to load!\n";
+        return false;
+    }
+
+    // Asteroid
+    asteroid = new Asteroid();
+    if (asteroid->OnCreate("meshes/Temp_Asteroid.obj") == false) {
+        std::cout << "Asteroid failed to load!\n";
+        return false;
+    }
+
+    // Bot01
+    bot01 = new Bot01();
+    if (bot01->OnCreate("meshes/Temp_AlphaWing_Enemy_Bot01.obj",
+        "meshes/Temp_Asteroid.obj") == false) {
+        std::cout << "Bot01 failed to load!\n";
+        return false;
+    }
+
+    // Bot02
+    bot02 = new Bot02();
+    if (bot02->OnCreate(
+        "meshes/Temp_AlphaWingEX_Bot02.obj",
+        "meshes/Temp_AlphaWingEX_Bot02_Cockpit.obj",
+        "meshes/Temp_AlphaWingEX_Bot02_Fin.obj",
+        "meshes/Temp_AlphaWingEX_Bot02_Thrust.obj",
+        "meshes/Temp_Asteroid.obj",
+        "meshes/Temp_AlphaWingEX_Bot02_Bullet.obj") == false) {
+        std::cout << "Bot02 failed to load!\n";
+        return false;
+    }
+
+    // Spider boss, its bullets, the steel floor and the gate. They are built in every game, so there is no loading stutter
+    // when the boss section starts. The boss does nothing until the encounter activates it.
+    bossBullets = new BossBullets();
+    if (bossBullets->OnCreate("meshes/Temp_AlphaWingEX_Bot02_Bullet.obj",
+        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+        std::cout << "BossBullets failed to load!\n";
+        return false;
+    }
+
+    bossSpider = new BossSpider();
+    if (bossSpider->OnCreate(bossBullets) == false) {
+        std::cout << "BossSpider failed to load!\n";
+        return false;
+    }
+
+    // The steel floor under the fight. The boss walks as if the floor really scrolls under its feet.
+    bossArena = new BossArena();
+    bossSpider->SetFloorSpeed(bossArena->GetScrollSpeed());
+
+    // The flow of the whole boss section (it also owns the gate)
+    bossEncounter = new BossEncounter();
+
+    // Bullet - handles regular bullets and missiles
+    bullet = new Bullet();
+    if (bullet->OnCreate("meshes/Temp_AlphaWing_Bullet.obj",
+        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+        std::cout << "Bullet failed to load!\n";
+        return false;
+    }
+    bullet->SetMissileScale(MissileDock::kScale);   // the flying missile is as big as the one on the ship
+    if (missileDock.OnCreate("meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+        std::cout << "Missile dock failed to load!\n";
+        return false;
+    }
+
+    // Environment - starfield (use actual viewport pixel size, do not hardcode resolution here)
+    GLint vp[4];
+    glGetIntegerv(GL_VIEWPORT, vp);
+    environment = new Environment();
+    if (environment->OnCreate((float)vp[2], (float)vp[3]) == false) {
+        std::cout << "Environment failed to load!\n";
+        return false;
+    }
+
+    // Shard mesh
+    shardMesh = new Mesh("meshes/Temp_AlphaWing_Bullet.obj");
+    if (shardMesh->OnCreate() == false) {
+        std::cout << "Shard mesh not found!\n";
+        return false;
+    }
+
+    // Shader
+    shader = new Shader("shaders/alphaWingVert.glsl", "shaders/alphaWingFrag.glsl");
+    if (shader->OnCreate() == false) {
+        std::cout << "Shader failed!\n";
+        return false;
+    }
+
+    // Camera
+    viewMatrix = MMath::lookAt(
+        Vec3(0.0f, 0.0f, GameConst::kCameraZ),
+        Vec3(0.0f, 0.0f, -1.0f),
+        Vec3(0.0f, 1.0f,  0.0f)
+    );
+    currentAspect = static_cast<float>(SaveData::kResolutionW[SaveData::current.resolutionIndex]) /
+                    static_cast<float>(SaveData::kResolutionH[SaveData::current.resolutionIndex]);
+    GameConst::ComputeWorldBounds(currentAspect);
+    projectionMatrix = MMath::perspective(48.0f, currentAspect, 0.1f, 100.0f);
+
+    // Audio Setup — streams are owned by soundManager; SceneGame just borrows pipes
+    soundManager = new SoundManager();
+    soundManager->OnCreate();
+
+    static constexpr int kGeneralSfxPipe = 0; // sfxLaser, sfxExplosion, sfxMissileHit, sfxShieldHit, player shield sfx
+    static constexpr int kLaserHitPipe   = 1; // cleared before each play for instant response
+    static constexpr int kHoverPipe      = 2; // UI hover clicks
+
+    // Music stream
+    bgmPlayer = soundManager->GetBGMStream();
+    if (!bgmPlayer) std::cout << "Failed to create music player\n";
+    SDL_SetAudioStreamGain(bgmPlayer, musicVolume);
+
+    // SFX stream
+    sfxPlayer = soundManager->GetSFXPipe(kGeneralSfxPipe);
+    if (!sfxPlayer) std::cout << "Failed to create SFX player\n";
+    SDL_SetAudioStreamGain(sfxPlayer, sfxVolume);
+
+    // Dedicated stream — cleared before each play for instant response
+    sfxLaserHitStream = soundManager->GetSFXPipe(kLaserHitPipe);
+    if (!sfxLaserHitStream) std::cout << "Failed to create laser hit stream\n";
+    SDL_SetAudioStreamGain(sfxLaserHitStream, sfxVolume * 2.0f);
+
+    // Music
+    // The old wav music is not played any more: the music is the dynamic FMOD track below.
+    bgmMusic = new Sound("audio/music/deadmou5-gg.wav");
+    bgmMusic->OnCreate();
+
+    // FMOD: banks, dynamic music and sound events (same as SceneMain)
+    FMOD_manager = std::make_unique<FMOD_AudioManager>();
+    FMOD_manager->OnCreate();
+    FMOD_manager->loadBank("Master", "audio/bank/Master.bank");
+    FMOD_manager->loadBank("Master_String", "audio/bank/Master.strings.bank");
+    FMOD_manager->loadBank("Master_Bus", "audio/bank/Bus.bank");
+    FMOD_manager->loadBank(FxMainBank, "audio/bank/AlphaWingEX.bank");
+
+    FMOD_manager->loadEvent(FxMainTheme, "event:/BGM/BGM-Dynamic");
+    FMOD_manager->PlayBGMEvent(FxMainTheme);
+    FMOD_manager->setMasterPitch(FxNormalPitch);
+    FMOD_manager->SetBGMVolume(0.0f);
+
+    FMOD_manager->loadEvent(FxSFXLaser, "event:/SFX/SFX-LaserShoot");
+    FMOD_manager->loadEvent(FxSFXLaserHit, "event:/SFX/SFX-LaserHit");
+    FMOD_manager->loadEvent(FxSFXExplosion, "event:/SFX/SFX-LaserExplosion");
+    FMOD_manager->loadEvent(FxSFXMissileHit, "event:/SFX/SFX-LaserMissileHit");
+    FMOD_manager->loadEvent(FxSFXShieldHit, "event:/SFX/SFX-ShiledHit");
+    FMOD_manager->loadEvent(FxUIClick, "event:/SFX/SFX-Hover");
+
+    // SFX
+    sfxLaser = new Sound("audio/sfx/LaserShoot.wav");
+    sfxLaser->OnCreate();
+
+    sfxLaserHit = new Sound("audio/sfx/AlphaWingEX_Laser_Hit.wav");
+    sfxLaserHit->OnCreate();
+
+    sfxExplosion = new Sound("audio/sfx/Explosion04.wav");
+    sfxExplosion->OnCreate();
+
+    sfxMissileHit = new Sound("audio/sfx/missileHit.wav");
+    sfxMissileHit->OnCreate();
+
+    sfxShieldHit = new Sound("audio/sfx/AWshieldDamageWarning.wav");
+    sfxShieldHit->OnCreate();
+
+    player->SetSFXStream(sfxPlayer);
+
+    hoverStream = soundManager->GetSFXPipe(kHoverPipe);
+    if (hoverStream) {
+        SDL_SetAudioStreamGain(hoverStream, sfxVolume * GameConst::kHoverStreamGain);
+    }
+    uiClickSound = new Sound("audio/sfx/Select01.wav");
+    uiClickSound->OnCreate();
+
+    // Shield sounds. They use two pipes of their own (high numbers, so nothing else plays there).
+    // The old checkpoint sounds from Player (phase 1, phase 2, drain) are off in this scene, the new sounds replace them.
+    static constexpr int kShieldLinearPipe   = 9;
+    static constexpr int kShieldElectricPipe = 10;
+    player->SetShieldCheckpointSounds(false);
+    player->SetShieldRechargeRates(kRechargeBase, kRecharge80, kRecharge90);   // a shorter wait while the shield comes back
+    player->SetShieldLateDrainRate(kShieldLateDrainRate);     // the last 20 percent of the shield lasts longer
+    player->SetHeatRates(kHeatCoolPerSecond, kHeatShieldPerSecond);   // heat per second, not per frame
+    shieldAudio.OnCreate(soundManager->GetSFXPipe(kShieldLinearPipe), soundManager->GetSFXPipe(kShieldElectricPipe), kShieldLateDrainRate);
+
+    SDL_Log("Music queued bytes: %d", SDL_GetAudioStreamQueued(bgmPlayer));
+    SDL_Log("SFX queued bytes: %d", SDL_GetAudioStreamQueued(sfxPlayer));
+
+    // Restore full game state from save (works for both New Game and Load Game)
+    shardCount = SaveData::current.shardCount;
+    score      = SaveData::current.score;
+
+    player->SetHealth  (SaveData::current.health);
+    player->SetLives   (SaveData::current.lives);
+    player->SetPosition(SaveData::current.posX, SaveData::current.posY);
+
+    bot01->SetTotalTime(SaveData::current.waveTime);
+
+    // Shard beacon — satellite marker placed at death position
+    shardBeacon = new ShardBeacon();
+    if (!shardBeacon->OnCreate()) return false;
+    if (SaveData::current.hasLostShards) {
+        if (SaveData::current.deathLevelTime > 0.0f) {
+            // Beacon is pending — activate when level timeline reaches the death moment
+            beaconTriggerTime = SaveData::current.deathLevelTime;
+        } else {
+            // Beacon was already triggered last session — restore immediately
+            shardBeacon->Place(
+                Vec3(SaveData::current.lostShardPosX,
+                     SaveData::current.lostShardPosY, -10.0f),
+                SaveData::current.lostShardCount);
+        }
+    }
+
+    prevLives = player->GetLives();
+
+    // Apply saved audio preferences
+    SDL_SetAudioStreamGain(bgmPlayer, SaveData::current.musicVolume);
+    SDL_SetAudioStreamGain(sfxPlayer,   SaveData::current.sfxVolume);
+    musicVolume = SaveData::current.musicVolume;
+    sfxVolume   = SaveData::current.sfxVolume;
+    FMOD_manager->SetBGMVolume(SaveData::current.musicVolume);
+    FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
+
+    // Level director — loads all environment chunk meshes up front, no runtime stutter when events fire
+    levelDirector = new LevelDirector();
+    levelDirector->SetPhaseCallback([this](int id) { currentPhase = id; });
+    levelDirector->SetBot01Callback([this](int count, float interval, bool shielded) {
+        bot01->TriggerWave(shielded ? Bot01WaveType::SHIELDED : Bot01WaveType::STANDARD,
+                           count, interval);
+    });
+    levelDirector->SetBot02Callback([this]() {
+        if (bot02->GetCount() == 0)
+            bot02->Spawn(player->GetPosition().y);
+    });
+    levelDirector->SetAsteroidCallback([this](float largeInterval, float smallInterval) {
+        asteroid->SetSpawnRates(largeInterval, smallInterval);
+    });
+    // The BOSS_ENCOUNTER event in the level script starts the boss section.
+    // If it was already played (dev key F6), the timeline is let go again right away.
+    levelDirector->SetBossCallback([this]() {
+        if (!bossEncounter->Start(4.0f)) levelDirector->ReleaseHold();
+    });
+
+    // In boss test mode (F5) no level script is added, so the section starts by itself after one second
+    if (bossTestMode) bossEncounter->Start(1.0f);
+    if (!bossTestMode) {
+        levelDirector->AddScript(new Level01Script(), 0.0f);
+        // Level02 starts at t=180s. Bring offset down to ~158s for a 22s overlap window
+        // where both zones' chunks scroll on screen simultaneously (seamless transition).
+        levelDirector->AddScript(new Level02Script(), 180.0f);
+    }
+    debugOverlay = new DebugOverlay();
+
+    // HUD / pause menu / game-over screen
+    hudRenderer = new HUDRenderer();
+    HUDRenderer::Context hudCtx;
+    hudCtx.player            = player;
+    hudCtx.bullet            = bullet;
+    hudCtx.environment       = environment;
+    hudCtx.shardBeacon       = shardBeacon;
+    hudCtx.levelDirector     = levelDirector;
+    hudCtx.asteroid          = asteroid;
+    hudCtx.bot01             = bot01;
+    hudCtx.bot02             = bot02;
+    hudCtx.bgmPlayer         = bgmPlayer;
+    hudCtx.sfxPlayer         = sfxPlayer;
+    hudCtx.sfxLaserHitStream = sfxLaserHitStream;
+    hudCtx.hoverStream       = hoverStream;
+    hudCtx.uiClickSound      = uiClickSound;
+    hudCtx.gamePaused        = &gamePaused;
+    hudCtx.gameOver          = &gameOver;
+    hudCtx.score             = &score;
+    hudCtx.shardCount        = &shardCount;
+    hudCtx.currentPhase      = &currentPhase;
+    hudCtx.prevLives         = &prevLives;
+    hudCtx.autoSaveTimer     = &autoSaveTimer;
+    hudCtx.beaconTriggerTime = &beaconTriggerTime;
+    hudCtx.Q_Held            = &Q_Held;
+    hudCtx.Q_HoldTimer       = &Q_HoldTimer;
+    hudCtx.musicVolume       = &musicVolume;
+    hudCtx.sfxVolume         = &sfxVolume;
+    hudCtx.clearShards       = [this]() { shards.clear(); };
+    hudCtx.resetBoss         = [this]() { ResetBossFight(); };
+    hudCtx.fmod_manager      = FMOD_manager.get();   // the pause menu sliders and UI clicks use FMOD
+    hudCtx.viewMatrix        = viewMatrix;           // the ring around the ship needs the camera
+    hudCtx.projectionMatrix  = projectionMatrix;
+    hudRenderer->Init(hudCtx);
+
+    targeting = new TargetingSystem();
+
+    // The title as one continuous shot (not in the F5 boss test scene)
+    if (!bossTestMode) {
+        titleShot = new TitleShot();
+        if (!titleShot->OnCreate()) return false;
+    }
+
+    return true;
+}
+
+void SceneGame::OnVideoChanged(int w, int h) {
+    currentAspect = static_cast<float>(w) / static_cast<float>(h);
+    GameConst::ComputeWorldBounds(currentAspect);
+    projectionMatrix = MMath::perspective(debugCameraFOV, currentAspect, 0.1f, 100.0f);
+    environment->OnResize((float)w, (float)h);
+}
+
+// OnDestroy
+void SceneGame::OnDestroy() {
+    Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
+
+    // On a complete death: reset only run-specific fields so the next load starts fresh.
+    // highScore was committed at gameover detection; shard pile was saved at last life loss.
+    // On a normal mid run exit: full mid session save so the player can resume.
+    if (TitleOn()) {
+        // quit from the title: nothing was played, keep the save exactly as it is
+    } else if (gameOver) {
+        SaveData::current.lives       = 3;
+        SaveData::current.health      = 100.0f;
+        SaveData::current.score       = 0;
+        SaveData::current.shardCount  = 0;
+        SaveData::current.posX        = 0.0f;
+        SaveData::current.posY        = 0.0f;
+        SaveData::current.waveTime    = 0.0f;
+        SaveData::current.Save();
+    } else {
+        SaveGame();
+    }
+
+    // Level director
+    if (levelDirector) {
+        levelDirector->OnDestroy();
+        delete levelDirector;
+        levelDirector = nullptr;
+    }
+
+    // Shards
+    shards.clear();
+    if (shardMesh) {
+        shardMesh->OnDestroy();
+        delete shardMesh;
+        shardMesh = nullptr;
+    }
+    if (shardBeacon) {
+        shardBeacon->OnDestroy();
+        delete shardBeacon;
+        shardBeacon = nullptr;
+    }
+
+    // Game classes
+    player->OnDestroy();
+    delete player;
+    player = nullptr;
+
+    asteroid->OnDestroy();
+    delete asteroid;
+    asteroid = nullptr;
+
+    bot01->OnDestroy();
+    delete bot01;
+    bot01 = nullptr;
+
+    bot02->OnDestroy();
+    delete bot02;
+    bot02 = nullptr;
+
+    if (bossSpider) {
+        bossSpider->OnDestroy();
+        delete bossSpider;
+        bossSpider = nullptr;
+    }
+
+    if (bossBullets) {
+        bossBullets->OnDestroy();
+        delete bossBullets;
+        bossBullets = nullptr;
+    }
+
+    if (bossArena) {
+        delete bossArena;
+        bossArena = nullptr;
+    }
+
+    if (bossEncounter) {
+        delete bossEncounter;
+        bossEncounter = nullptr;
+    }
+
+    bullet->OnDestroy();
+    delete bullet;
+    bullet = nullptr;
+
+    environment->OnDestroy();
+    delete environment;
+    environment = nullptr;
+
+    shader->OnDestroy();
+    delete shader;
+
+    sfxLaser->OnDestroy();
+    delete sfxLaser;
+
+    sfxLaserHit->OnDestroy();
+    delete sfxLaserHit;
+
+    sfxExplosion->OnDestroy();
+    delete sfxExplosion;
+
+    sfxMissileHit->OnDestroy();
+    delete sfxMissileHit;
+
+    sfxShieldHit->OnDestroy();
+    delete sfxShieldHit;
+
+    shieldAudio.OnDestroy();    // before the sound manager, because the pipes belong to it
+    missileDock.OnDestroy();
+
+    if (uiClickSound) {
+        uiClickSound->OnDestroy();
+        delete uiClickSound;
+        uiClickSound = nullptr;
+    }
+    hoverStream = nullptr; // owned by soundManager, destroyed below
+
+    bgmMusic->OnDestroy();
+    delete bgmMusic;
+
+    // Audio — soundManager owns bgmPlayer/sfxPlayer/sfxLaserHitStream/hoverStream
+    if (soundManager) {
+        soundManager->OnDestroy();
+        delete soundManager;
+        soundManager = nullptr;
+    }
+    bgmPlayer         = nullptr;
+    sfxPlayer         = nullptr;
+    sfxLaserHitStream = nullptr;
+
+    // FMOD
+    if (FMOD_manager) {
+        FMOD_manager->OnDestroy();
+        FMOD_manager.reset();
+    }
+
+    delete debugOverlay;
+    debugOverlay = nullptr;
+
+    delete targeting;
+    targeting = nullptr;
+
+    delete hudRenderer;
+    hudRenderer = nullptr;
+
+    if (titleShot) {
+        titleShot->OnDestroy();
+        delete titleShot;
+        titleShot = nullptr;
+    }
+}

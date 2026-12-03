@@ -34,7 +34,7 @@ private:
     enum class SceneID {
         TITLE = 0,
         JA,
-        MUN,
+        GAME,
         STG,
         OLI,
         BOSS,
