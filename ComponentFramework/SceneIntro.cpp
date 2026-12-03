@@ -108,7 +108,7 @@ const char* kWireFrag =
     "out vec4 fragColor;\n"
     "void main(){\n"
     "  float a = 1.0 - smoothstep(0.35, 1.0, abs(vSide));\n"
-    "  vec3 c = mix(col, vec3(1.0), 0.45 * (1.0 - abs(vSide)));\n"    // a slightly whiter core, like a lit tube
+    "  vec3 c = mix(col, vec3(1.0), 0.25 * (1.0 - abs(vSide)));\n"    // a slightly whiter core, like a lit tube
     "  fragColor = vec4(c * intensity, a);\n"
     "}\n";
 
@@ -497,7 +497,7 @@ void SceneIntro::Render() const {
         glUseProgram(wireProg);
         glUniform2f(glGetUniformLocation(wireProg, "screen"), (float)fw, (float)fh);
         glUniform1f(glGetUniformLocation(wireProg, "width"), 1.7f * tune.wireWidth * (float)fh / 1080.0f);
-        const float intensity = 1.25f * st.wireA * (1.0f + 0.8f * st.lock);
+        const float intensity = 1.25f * tune.lineBright * st.wireA * (1.0f + 0.5f * st.lock);
         glUniform1f(glGetUniformLocation(wireProg, "intensity"), intensity);
         for (int k = 0; k < 3; k++) {
             const Matrix4 mvp = projection * view * model[k];
@@ -514,7 +514,7 @@ void SceneIntro::Render() const {
     // blur, glow, grain and fade, then onto the real screen
     IntroPost::Params p;
     p.focusSigma = st.blur;
-    p.glow       = 0.9f * tune.glow;
+    p.glow       = 0.9f * tune.glow;       // (tune.glow starts at 0.6 now, it was too bright)
     p.grain      = tune.grain;
     p.vignette   = tune.vignette;
     p.fringe     = tune.lensFringe;
@@ -586,6 +586,7 @@ void SceneIntro::DrawGui() {
         ImGui::SeparatorText("Lens");
         ImGui::SliderFloat("Autofocus", &tune.autofocus, 0.0f, 2.0f);
         ImGui::SliderFloat("Camera drift", &tune.drift, 0.0f, 2.5f);
+        ImGui::SliderFloat("Line brightness", &tune.lineBright, 0.1f, 2.0f);
         ImGui::SliderFloat("Glow", &tune.glow, 0.0f, 2.5f);
         ImGui::SliderFloat("Line width", &tune.wireWidth, 0.4f, 3.0f);
         ImGui::SliderFloat("Grain", &tune.grain, 0.0f, 0.2f);
@@ -602,8 +603,8 @@ void SceneIntro::DrawGui() {
         if (ImGui::Button("Copy numbers")) {
             char buf[768];
             std::snprintf(buf, sizeof(buf),
-                "lockAt=%.2f speed=%.2f autofocus=%.2f spin=%.2f yawSpeed=%.1f size=%.2f drift=%.2f glow=%.2f wireWidth=%.2f grain=%.3f vignette=%.2f lensFringe=%.4f renderScale=%.2f satelliteY=%.2f lineY=%.2f nameY=%.2f subY=%.2f",
-                lockAt, tune.speed, tune.autofocus, tune.spin, tune.yawSpeed, tune.size, tune.drift, tune.glow, tune.wireWidth, tune.grain, tune.vignette, tune.lensFringe, renderScale, satelliteY, lineY, nameY, subY);
+                "lockAt=%.2f speed=%.2f autofocus=%.2f spin=%.2f yawSpeed=%.1f size=%.2f drift=%.2f lineBright=%.2f glow=%.2f wireWidth=%.2f grain=%.3f vignette=%.2f lensFringe=%.4f renderScale=%.2f satelliteY=%.2f lineY=%.2f nameY=%.2f subY=%.2f",
+                lockAt, tune.speed, tune.autofocus, tune.spin, tune.yawSpeed, tune.size, tune.drift, tune.lineBright, tune.glow, tune.wireWidth, tune.grain, tune.vignette, tune.lensFringe, renderScale, satelliteY, lineY, nameY, subY);
             ImGui::SetClipboardText(buf);
         }
         ImGui::SameLine();

@@ -64,7 +64,8 @@ struct IntroTune {
     float yawSpeed   = 26.0f;    // degrees per second, the slow turn of the whole satellite
     float size       = 1.0f;     // size of the satellite on screen
     float drift      = 1.0f;     // the slight handheld camera drift. 0 = locked off camera
-    float glow       = 1.0f;     // how strong the glow around the lines is
+    float glow       = 0.6f;     // how strong the glow around the lines is
+    float lineBright = 0.7f;     // how bright the lines are
     float wireWidth  = 1.0f;     // thickness of the lines
     float grain      = 0.06f;    // film grain
     float vignette   = 0.45f;    // dark edge of the picture
@@ -89,7 +90,7 @@ struct IntroState {
 
 class IntroTimeline {
 public:
-    static constexpr float kTotal     = 8.8f;   // length of the intro in seconds
+    static constexpr float kTotal     = 11.0f;  // length of the intro in seconds. Everything happens at the same times as before, the finished picture just stays longer (the fade out starts 0.6 s before the end)
     static constexpr float kSkipAfter = 0.8f;   // a key press can skip the intro after this many seconds
 
     // cen = the middle of each part's box in mesh space, so each part turns around its own middle
