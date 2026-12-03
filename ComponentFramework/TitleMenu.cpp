@@ -230,8 +230,6 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
         DrawTracked(dl, Pick(Fonts::large), itemSize, cx, ry + (rowH - itemSize) * 0.5f, labels[i], color, itemSize * 0.08f);
     }
 
-    DrawHint("W S or arrows: choose     ENTER: select", alpha);
-
     if (activate) {
         if (playSelect) playSelect();
         switch (selected) {

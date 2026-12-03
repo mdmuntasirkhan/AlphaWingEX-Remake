@@ -30,6 +30,7 @@ static void CaptureHandoff() {
 	const int h = (int)(dd->DisplaySize.y * dd->FramebufferScale.y);
 	if (w <= 0 || h <= 0) return;
 	if (SceneSwitcher::handoffTex) { glDeleteTextures(1, &SceneSwitcher::handoffTex); SceneSwitcher::handoffTex = 0; }
+	if (SceneSwitcher::noHandoff) { SceneSwitcher::noHandoff = false; return; }     // the old scene left through black
 	GLuint tex = 0;
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_2D, tex);

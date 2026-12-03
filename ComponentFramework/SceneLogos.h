@@ -5,7 +5,7 @@
 //   1. FMOD logo (required by the FMOD license, shown before the player does anything), and under it the Ableton Live logo (music remixed with)
 //   2. "Built with": the logos of the software used for the game, all together
 //   3. The notice (student project, trademarks)
-// Each page fades in and out slowly. Space, Enter, Esc or a click skips to the title,
+// Each page fades in and out slowly. A key or a click skips to the next page (on the notice, to the title),
 // but not while the FMOD page is still coming in.
 //
 // Everything is drawn with ImGui on a black screen. The logo images are in textures/logos/.
@@ -36,13 +36,15 @@ private:
     Logo   logos[6];              // Visual Studio, C++, CMake, Blender, OpenGL, SDL
     float  t = 0.0f;              // seconds since this scene started
     bool   leaving = false;
-    bool   skipping = false;      // a key was pressed: the screen fades to black, and only then the scene changes
+    bool   skipping = false;      // a key was pressed: the screen fades to black, then the next page starts
+    int    skipTarget = 0;        // the page that starts after the skip fade
     float  skipT = 0.0f;          // seconds since the skip started
 
     bool   LoadLogo(Logo& logo, const char* path);
     void   FreeLogo(Logo& logo);
     float  PageStart(int page) const;
     float  TotalSeconds() const;
+    int    CurrentPage() const;    // the page on screen (during the pause after a page, still that page)
     void   GoToTitle();
 
 public:

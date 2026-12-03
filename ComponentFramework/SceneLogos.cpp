@@ -96,6 +96,12 @@ float SceneLogos::TotalSeconds() const {
     return PageStart(PAGE_COUNT - 1) + kPageSeconds[PAGE_COUNT - 1];
 }
 
+int SceneLogos::CurrentPage() const {
+    int p = 0;
+    for (int i = 0; i < PAGE_COUNT; i++) if (t >= PageStart(i)) p = i;
+    return p;
+}
+
 void SceneLogos::GoToTitle() {
     if (leaving) return;
     leaving = true;
@@ -106,9 +112,18 @@ void SceneLogos::Update(const float deltaTime) {
     t += std::min(deltaTime, 0.1f);
     if (skipping && !leaving) {
         skipT += std::min(deltaTime, 0.1f);
-        if (skipT >= kSkipFadeSeconds) GoToTitle();
+        if (skipT >= kSkipFadeSeconds) {
+            if (skipTarget >= (int)PAGE_COUNT) {   // skipped on the notice: black now, on to the title (it comes up from black)
+                SceneSwitcher::noHandoff = true;
+                GoToTitle();
+            } else {                               // black now: the next page starts from its beginning
+                skipping = false;
+                skipT = 0.0f;
+                t = PageStart(skipTarget);
+            }
+        }
     }
-    if (t >= TotalSeconds()) GoToTitle();
+    if (t >= TotalSeconds() && !skipping) GoToTitle();
 }
 
 void SceneLogos::RenderBackground() {
@@ -125,7 +140,9 @@ void SceneLogos::HandleEvents(const SDL_Event& e) {
     if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pressed = true;
     if (!pressed) return;
     if (t < kNoSkipFmodSeconds) return;       // let the FMOD logo be seen first
-    skipping = true;                          // fade to black first (see DrawGui), the scene changes after that
+    if (skipping || leaving) return;
+    skipTarget = CurrentPage() + 1;           // on the notice this is past the last page: it leads to the title
+    skipping = true;                          // fade to black first, then the next page starts (or the title)
 }
 
 void SceneLogos::DrawGui() {
@@ -136,9 +153,8 @@ void SceneLogos::DrawGui() {
     ImFont* fBody  = Fonts::medium ? Fonts::medium : ImGui::GetFont();
     ImFont* fTitle = Fonts::title  ? Fonts::title  : ImGui::GetFont();
 
-    // The scene is replaced in the middle of this frame, and its logo pictures are deleted with it. A picture still in the draw
-    // list would then be gone or show a wrong image (the cards stayed but the icons were missing). So on the frame that leaves
-    // after a skip nothing with a picture is drawn, only black.
+    // The scene is replaced in the middle of a frame and its logo pictures are deleted with it, so a frame that leaves must not
+    // draw a picture. After a skip the leaving frame is only black.
     if (leaving && skipping) {
         dl->AddRectFilled(ImVec2(0.0f, 0.0f), ds, IM_COL32(0, 0, 0, 255));
         return;

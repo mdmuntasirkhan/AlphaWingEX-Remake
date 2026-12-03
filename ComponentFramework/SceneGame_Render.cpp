@@ -136,7 +136,8 @@ void SceneGame::Render() const {
 }
 
 void SceneGame::DrawGui() {
-    if (showDebugOverlay) debugOverlay->Draw();
+    // the title shows only the title and the menu: no debug window
+    if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
 
     // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
     // (the title menu, the pause menu, the game over screen and the F10 window).
@@ -159,7 +160,7 @@ void SceneGame::DrawGui() {
     }
 
     // Camera Debug
-    if (showCameraDebug) {
+    if (showCameraDebug && !TitleOn()) {
         ImGuiIO& io = ImGui::GetIO();
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 20.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
         ImGui::SetNextWindowSize(ImVec2(380, 0), ImGuiCond_Always);

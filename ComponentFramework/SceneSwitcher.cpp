@@ -3,6 +3,7 @@
 GameScene SceneSwitcher::pending    = GameScene::GAME;
 bool      SceneSwitcher::hasPending = false;
 
+bool         SceneSwitcher::noHandoff  = false;
 unsigned int SceneSwitcher::handoffTex = 0;
 int          SceneSwitcher::handoffW   = 0;
 int          SceneSwitcher::handoffH   = 0;
