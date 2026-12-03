@@ -65,6 +65,7 @@ bool SceneLogos::OnCreate() {
     std::cout << "Loading SceneLogos\n";
     // A missing logo only means an empty card, it never stops the game.
     LoadLogo(fmod, "textures/logos/fmod_white.png");
+    LoadLogo(ableton, "textures/logos/ableton.png");
     const char* files[6] = {
         "textures/logos/visualstudio.png", "textures/logos/cpp.png", "textures/logos/cmake.png",
         "textures/logos/blender.png", "textures/logos/opengl.png", "textures/logos/sdl.png"
@@ -77,6 +78,7 @@ bool SceneLogos::OnCreate() {
 
 void SceneLogos::OnDestroy() {
     FreeLogo(fmod);
+    FreeLogo(ableton);
     for (int i = 0; i < 6; i++) FreeLogo(logos[i]);
 }
 
@@ -139,9 +141,26 @@ void SceneLogos::DrawGui() {
         if (page == PAGE_FMOD) {
             const float w = 640.0f * S;
             const float h = w / std::max(0.1f, fmod.aspect);
-            const float y = ds.y * 0.46f - h * 0.5f;
+            const float y = ds.y * 0.36f - h * 0.5f;
             if (fmod.tex) dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)fmod.tex), ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), ImVec2(0, 0), ImVec2(1, 1), Col(255, 255, 255, a));
             CenterText(dl, fBody, 24.0f * S, cx, y + h + 46.0f * S, "FMOD Studio by Firelight Technologies Pty Ltd", soft);
+
+            // Music line: "Music remixed with" and the Ableton Live logo on a wide light card, smaller than the FMOD logo.
+            // Note: Ableton's brand rules ask people not to use their logo. For the school showcase it stays (same decision as the other logos), remove it before a public release.
+            const float my = y + h + 150.0f * S;
+            CenterText(dl, fBody, 22.0f * S, cx, my, "Music remixed with", soft);
+            {
+                const float cw = 520.0f * S, ch = 90.0f * S;
+                const float cy0 = my + 44.0f * S;
+                dl->AddRectFilled(ImVec2(cx - cw * 0.5f, cy0), ImVec2(cx + cw * 0.5f, cy0 + ch), Col(236, 241, 248, a * 0.95f), 14.0f * S);
+                if (ableton.tex) {
+                    const float maxW = cw - 60.0f * S, maxH = ch - 34.0f * S;
+                    float aw = maxW, ah = aw / ableton.aspect;
+                    if (ah > maxH) { ah = maxH; aw = ah * ableton.aspect; }
+                    const float ix = cx - aw * 0.5f, iy = cy0 + (ch - ah) * 0.5f;
+                    dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)ableton.tex), ImVec2(ix, iy), ImVec2(ix + aw, iy + ah), ImVec2(0, 0), ImVec2(1, 1), Col(255, 255, 255, a));
+                }
+            }
         }
 
         else if (page == PAGE_BUILT_WITH) {

@@ -2,7 +2,7 @@
 #define SCENELOGOS_H
 
 // SceneLogos: the screens between the team intro and the title.
-//   1. FMOD logo (required by the FMOD license, shown before the player does anything)
+//   1. FMOD logo (required by the FMOD license, shown before the player does anything), and under it the Ableton Live logo (music remixed with)
 //   2. "Built with": the logos of the software used for the game, all together
 //   3. The notice (student project, trademarks)
 // Each page fades in and out slowly. Space, Enter, Esc or a click skips to the title,
@@ -25,12 +25,13 @@ private:
     enum Page { PAGE_FMOD = 0, PAGE_BUILT_WITH, PAGE_NOTICE, PAGE_COUNT };
 
     // seconds each page stays (including the fades), and the black pause between pages
-    static constexpr float kPageSeconds[PAGE_COUNT] = { 3.2f, 4.8f, 5.2f };
+    static constexpr float kPageSeconds[PAGE_COUNT] = { 4.4f, 4.8f, 5.2f };
     static constexpr float kFadeSeconds = 0.8f;
     static constexpr float kGapSeconds  = 0.3f;
     static constexpr float kNoSkipFmodSeconds = 1.8f;   // the FMOD logo cannot be skipped before it has been on screen this long
 
     Logo   fmod;
+    Logo   ableton;               // black on transparent, drawn on a light card
     Logo   logos[6];              // Visual Studio, C++, CMake, Blender, OpenGL, SDL
     float  t = 0.0f;              // seconds since this scene started
     bool   leaving = false;
