@@ -23,6 +23,7 @@
 #include "Bot02.h"
 #include "Sound.h"
 #include "ShieldBars.h"
+#include "HudAssemble.h"
 #include "FMOD_AudioManager.h"
 
 HUDRenderer::HUDRenderer() :
@@ -57,9 +58,11 @@ void HUDRenderer::PlayHoverSound() {
 
 // HUD
 void HUDRenderer::DrawHUD() {
+    if (pilotFly <= 0.001f && timerFly <= 0.001f) return;     // the panels have not flown in yet
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
 
-    // Game HUD (always visible)
-    ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
+    // Game HUD (always visible). At the start of the level the box slides in from the left, like the rest of the HUD.
+    ImGui::SetNextWindowPos(ImVec2(20.0f - 0.40f * screen.x * HudAssemble::Rest(pilotFly), 20.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(318, 350), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
@@ -248,6 +251,7 @@ void HUDRenderer::DrawHUD() {
     }
 
     ImGui::TextDisabled("ESC  Pause");
+    HudAssemble::Fade(ImGui::GetWindowDrawList(), 0, HudAssemble::Clamp01(pilotFly * 3.3f));   // the whole panel, text and bars
     ImGui::End();
 
     // Level Timer
@@ -260,7 +264,7 @@ void HUDRenderer::DrawHUD() {
         ImGuiIO& io = ImGui::GetIO();
         // Camera debug sits at cx ± 190 (380 px wide, centered).
         // Pin the timer's right edge 10 px left of that panel's left edge.
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 200.0f, 20.0f),
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 200.0f, 20.0f - 0.30f * screen.y * HudAssemble::Rest(timerFly)),
                                 ImGuiCond_Always, ImVec2(1.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.03f, 0.05f, 0.13f, 0.90f));
         ImGui::PushStyleColor(ImGuiCol_Border,   ImVec4(0.15f, 0.55f, 1.0f,  0.55f));
@@ -283,6 +287,7 @@ void HUDRenderer::DrawHUD() {
         ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f,  1.0f), "%02d", ss);
         ImGui::PopFont();
 
+        HudAssemble::Fade(ImGui::GetWindowDrawList(), 0, HudAssemble::Clamp01(timerFly * 3.3f));
         ImGui::End();
         ImGui::PopStyleColor(2);
     }
@@ -452,7 +457,7 @@ void HUDRenderer::DrawPauseMenu() {
         ImGui::SetCursorPosX(btnX);
         if (ImGui::Button("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
             *ctx.gamePaused = false;
-            SceneSwitcher::Request(GameScene::TITLE);
+            SceneSwitcher::Request(GameScene::GAME);
         }
         PlayHoverSound();
 
@@ -524,7 +529,7 @@ void HUDRenderer::DrawGameOver() {
         PlayHoverSound();
         ImGui::SameLine();
         if (ImGui::Button("Title", ImVec2(70, 40)))
-            SceneSwitcher::Request(GameScene::TITLE);
+            SceneSwitcher::Request(GameScene::GAME);
         PlayHoverSound();
         ImGui::SameLine();
         if (ImGui::Button("Exit", ImVec2(70, 40))) {
@@ -684,7 +689,7 @@ void HUDRenderer::DrawSurroundingBars()
     const float scale = ImGuiMainViewPort->Size.x / 1480.0f;   // the same demo pixel scale as the other HUD parts
 
     ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
-                     health, shield, ctx.player->GetHeatLockdown(), scale);
+                     health, shield, ctx.player->GetHeatLockdown(), scale, &healthEndVtx);
 }
 
 // A WARNING at the top of the screen, for one dangerous attack.

@@ -1,7 +1,11 @@
 #include "SceneSwitcher.h"
 
-GameScene SceneSwitcher::pending    = GameScene::TITLE;
+GameScene SceneSwitcher::pending    = GameScene::GAME;
 bool      SceneSwitcher::hasPending = false;
+
+unsigned int SceneSwitcher::handoffTex = 0;
+int          SceneSwitcher::handoffW   = 0;
+int          SceneSwitcher::handoffH   = 0;
 
 bool SceneSwitcher::hasVideoRequest = false;
 bool SceneSwitcher::videoFullscreen = false;

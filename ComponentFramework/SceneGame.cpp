@@ -4,6 +4,7 @@
 //         The other parts are in SceneGame_Input, _Update, _Collisions, _Actions and _Render.
 
 #include "SceneGameShared.h"
+#include "MeshPaths.h"
 
 SceneGame::SceneGame(bool bossTestMode_) :
     levelDirector{ nullptr },
@@ -42,7 +43,6 @@ SceneGame::SceneGame(bool bossTestMode_) :
     sfxExplosion{ nullptr },
     sfxMissileHit{ nullptr },
     sfxShieldHit{ nullptr },
-    bgmMusic{ nullptr },
     musicVolume{ 0.1f },
     sfxVolume{ 0.05f },
     gamePaused{ false },
@@ -73,22 +73,22 @@ bool SceneGame::OnCreate() {
 
     // Player
     player = new Player();
-    if (player->OnCreate("meshes/Temp_AlphaWingEX.obj") == false) {
+    if (player->OnCreate(MeshPath::kPlayerShip) == false) {
         std::cout << "Player failed to load!\n";
         return false;
     }
 
     // Asteroid
     asteroid = new Asteroid();
-    if (asteroid->OnCreate("meshes/Temp_Asteroid.obj") == false) {
+    if (asteroid->OnCreate(MeshPath::kAsteroid) == false) {
         std::cout << "Asteroid failed to load!\n";
         return false;
     }
 
     // Bot01
     bot01 = new Bot01();
-    if (bot01->OnCreate("meshes/Temp_AlphaWing_Enemy_Bot01.obj",
-        "meshes/Temp_Asteroid.obj") == false) {
+    if (bot01->OnCreate(MeshPath::kBot01,
+        MeshPath::kAsteroid) == false) {
         std::cout << "Bot01 failed to load!\n";
         return false;
     }
@@ -96,12 +96,12 @@ bool SceneGame::OnCreate() {
     // Bot02
     bot02 = new Bot02();
     if (bot02->OnCreate(
-        "meshes/Temp_AlphaWingEX_Bot02.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Cockpit.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Fin.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Thrust.obj",
-        "meshes/Temp_Asteroid.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Bullet.obj") == false) {
+        MeshPath::kBot02,
+        MeshPath::kBot02Cockpit,
+        MeshPath::kBot02Fin,
+        MeshPath::kBot02Thrust,
+        MeshPath::kAsteroid,
+        MeshPath::kBot02Bullet) == false) {
         std::cout << "Bot02 failed to load!\n";
         return false;
     }
@@ -109,8 +109,8 @@ bool SceneGame::OnCreate() {
     // Spider boss, its bullets, the steel floor and the gate. They are built in every game, so there is no loading stutter
     // when the boss section starts. The boss does nothing until the encounter activates it.
     bossBullets = new BossBullets();
-    if (bossBullets->OnCreate("meshes/Temp_AlphaWingEX_Bot02_Bullet.obj",
-        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+    if (bossBullets->OnCreate(MeshPath::kBot02Bullet,
+        MeshPath::kPlayerMissile) == false) {
         std::cout << "BossBullets failed to load!\n";
         return false;
     }
@@ -130,13 +130,13 @@ bool SceneGame::OnCreate() {
 
     // Bullet - handles regular bullets and missiles
     bullet = new Bullet();
-    if (bullet->OnCreate("meshes/Temp_AlphaWing_Bullet.obj",
-        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+    if (bullet->OnCreate(MeshPath::kPlayerBullet,
+        MeshPath::kPlayerMissile) == false) {
         std::cout << "Bullet failed to load!\n";
         return false;
     }
     bullet->SetMissileScale(MissileDock::kScale);   // the flying missile is as big as the one on the ship
-    if (missileDock.OnCreate("meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+    if (missileDock.OnCreate(MeshPath::kPlayerMissile) == false) {
         std::cout << "Missile dock failed to load!\n";
         return false;
     }
@@ -151,7 +151,7 @@ bool SceneGame::OnCreate() {
     }
 
     // Shard mesh
-    shardMesh = new Mesh("meshes/Temp_AlphaWing_Bullet.obj");
+    shardMesh = new Mesh(MeshPath::kPlayerBullet);
     if (shardMesh->OnCreate() == false) {
         std::cout << "Shard mesh not found!\n";
         return false;
@@ -198,10 +198,7 @@ bool SceneGame::OnCreate() {
     if (!sfxLaserHitStream) std::cout << "Failed to create laser hit stream\n";
     SDL_SetAudioStreamGain(sfxLaserHitStream, sfxVolume * 2.0f);
 
-    // Music
-    // The old wav music is not played any more: the music is the dynamic FMOD track below.
-    bgmMusic = new Sound("audio/music/deadmou5-gg.wav");
-    bgmMusic->OnCreate();
+    // Music: the game music is the dynamic FMOD track below (no wav file is loaded)
 
     // FMOD: banks, dynamic music and sound events (same as SceneMain)
     FMOD_manager = std::make_unique<FMOD_AudioManager>();
@@ -261,41 +258,10 @@ bool SceneGame::OnCreate() {
     SDL_Log("Music queued bytes: %d", SDL_GetAudioStreamQueued(bgmPlayer));
     SDL_Log("SFX queued bytes: %d", SDL_GetAudioStreamQueued(sfxPlayer));
 
-    // Restore full game state from save (works for both New Game and Load Game)
-    shardCount = SaveData::current.shardCount;
-    score      = SaveData::current.score;
-
-    player->SetHealth  (SaveData::current.health);
-    player->SetLives   (SaveData::current.lives);
-    player->SetPosition(SaveData::current.posX, SaveData::current.posY);
-
-    bot01->SetTotalTime(SaveData::current.waveTime);
-
-    // Shard beacon — satellite marker placed at death position
+    // The shard beacon, then the pilot's saved state goes onto the world (also done again when a pilot is picked on the title)
     shardBeacon = new ShardBeacon();
     if (!shardBeacon->OnCreate()) return false;
-    if (SaveData::current.hasLostShards) {
-        if (SaveData::current.deathLevelTime > 0.0f) {
-            // Beacon is pending — activate when level timeline reaches the death moment
-            beaconTriggerTime = SaveData::current.deathLevelTime;
-        } else {
-            // Beacon was already triggered last session — restore immediately
-            shardBeacon->Place(
-                Vec3(SaveData::current.lostShardPosX,
-                     SaveData::current.lostShardPosY, -10.0f),
-                SaveData::current.lostShardCount);
-        }
-    }
-
-    prevLives = player->GetLives();
-
-    // Apply saved audio preferences
-    SDL_SetAudioStreamGain(bgmPlayer, SaveData::current.musicVolume);
-    SDL_SetAudioStreamGain(sfxPlayer,   SaveData::current.sfxVolume);
-    musicVolume = SaveData::current.musicVolume;
-    sfxVolume   = SaveData::current.sfxVolume;
-    FMOD_manager->SetBGMVolume(SaveData::current.musicVolume);
-    FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
+    ApplySaveToWorld();
 
     // Level director — loads all environment chunk meshes up front, no runtime stutter when events fire
     levelDirector = new LevelDirector();
@@ -368,6 +334,8 @@ bool SceneGame::OnCreate() {
     if (!bossTestMode) {
         titleShot = new TitleShot();
         if (!titleShot->OnCreate()) return false;
+        titleShot->SetMenuSounds([this]() { FMOD_manager->PlaySFXEvent(FxUIClick); },
+                                 [this]() { FMOD_manager->PlaySFXEvent(FxUIClick); });
     }
 
     return true;
@@ -496,9 +464,6 @@ void SceneGame::OnDestroy() {
         uiClickSound = nullptr;
     }
     hoverStream = nullptr; // owned by soundManager, destroyed below
-
-    bgmMusic->OnDestroy();
-    delete bgmMusic;
 
     // Audio — soundManager owns bgmPlayer/sfxPlayer/sfxLaserHitStream/hoverStream
     if (soundManager) {

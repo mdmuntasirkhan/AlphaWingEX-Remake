@@ -7,6 +7,8 @@
 #include <glew.h>
 #include <vector>
 #include "ShardBeacon.h"
+#include "TitleMenu.h"
+#include <functional>
 
 using namespace MATH;
 
@@ -25,7 +27,13 @@ class Shader;
 class TitleShot {
 public:
     enum class State { TITLE, TRANSITION, DONE };
-    enum class Action { NONE, OLD_MENU, QUIT };
+    // What the game scene has to do after the menu was drawn
+    enum class Action {
+        NONE,
+        QUIT,              // EXIT was chosen
+        GAME_STARTED,      // a pilot is ready (SaveData::current), the flight into the game has begun
+        VOLUMES_CHANGED    // a sound slider moved
+    };
 
     static constexpr float kTransitionSeconds = 5.6f;
 
@@ -35,6 +43,9 @@ public:
     bool OnCreate();
     void OnDestroy();
 
+    // The scene gives the two menu sounds (hover and select)
+    void SetMenuSounds(std::function<void()> playHover, std::function<void()> playSelect) { menu.Init(playHover, playSelect); }
+
     // Start again from black (called when the scene is created)
     void Begin();
 
@@ -42,7 +53,8 @@ public:
     // shipFinalX: where the ship ends up (the left quarter of the screen, in world units).
     void Update(float dt, float aspect, float gameFovDeg, float shipFinalX);
 
-    // ImGui: the menu, the black fade in. Call from DrawGui. Starts the transition by itself.
+    // ImGui: the header, the menu, the black fade in. Call from DrawGui.
+    // When a pilot is chosen it starts the transition by itself and returns GAME_STARTED.
     Action DrawMenu();
 
     // OpenGL: nebula and star streaks (drawn first, behind the ship)
@@ -56,6 +68,7 @@ public:
     Vec3  GetShipPos()   const { return shipPos; }
     float GetShipBank()  const { return shipBank; }
     float GetShipPitch() const { return shipPitch; }
+    float GetShipYaw()   const { return shipYaw; }    // degrees, turn around the up axis (0 = nose to the right)
 
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
@@ -63,7 +76,7 @@ public:
     // The normal 2D stars take over near the end of the transition
     bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > kStarsFrom); }
 
-    void StartGame();   // same as pressing START in the menu
+    void StartGame();   // begins the flight from the title into the game
 
 private:
     struct F3 { float x, y, z; };
@@ -71,6 +84,7 @@ private:
     struct Blob { float x, y, z, radius; float r, g, b; };
 
     static constexpr float kStarsFrom = 4.8f;
+    static constexpr float kHandoffSeconds = 1.6f;   // how long the picture of the old scene takes to fade out
 
     // Math helpers
     static float Sm(float x);
@@ -82,7 +96,9 @@ private:
     static float Dot(const F3& a, const F3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
     // The title shot as a function of time
-    F3 ShipTitlePos(float tt) const;
+    F3 ShipRestPos(float tt) const;        // where the ship floats once it has arrived (the camera is built around this)
+    F3 ShipTitlePos(float tt) const;       // the ship on its way in from the far back, then floating
+    float ShipArrival(float tt) const;     // 0 = far away, 1 = arrived
     void TitleCamera(float tt, const F3& ship, F3& pos, F3& dir, float& fov) const;
     F3 BeaconTitlePos(float tt) const;
 
@@ -100,6 +116,12 @@ private:
     float menuAlpha;
     float blackFade;   // 1 = black, 0 = visible
 
+    // The last picture of the scene before this one (the notice), fading out over the title. 0 = none.
+    unsigned int handoffTex;
+    bool         handoffChecked;
+    float        handoffAlpha;
+    void FreeHandoff();
+
     // Camera and ship this frame
     Matrix4 view;
     Matrix4 projection;
@@ -109,6 +131,7 @@ private:
     Vec3  shipPos;
     float shipBank;
     float shipPitch;
+    float shipYaw;
     float streakAlpha;   // the 3D streaks fade out when the 2D stars take over
     float lightAlpha;    // the far blue light and the nebula go away with the camera move
 
@@ -128,8 +151,8 @@ private:
     mutable float drawW;
     mutable float drawH;
 
-    // Menu
-    int  selected;
+    // Menu (NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT)
+    TitleMenu menu;
 };
 
 #endif // TITLESHOT_H

@@ -14,7 +14,7 @@ void SceneGame::Update(const float deltaTime) {
         titleShot->Update(deltaTime, currentAspect, debugCameraFOV, -(GameConst::kWorldBoundX + 0.5f) * 0.5f);
         viewMatrix       = titleShot->GetView();
         projectionMatrix = titleShot->GetProjection();
-        player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime);
+        player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime, titleShot->GetShipYaw());
         if (titleShot->Show2DStars()) environment->Update(deltaTime);
         if (FMOD_manager) FMOD_manager->Update();
         return;
@@ -89,7 +89,10 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     levelDirector->Update(deltaTime);
 
     // Trigger warp animations requested by the level script
-    if (levelDirector->PopWarpEnterRequest()) environment->TriggerWarpEnter(6.0f);
+    if (levelDirector->PopWarpEnterRequest()) {
+        environment->TriggerWarpEnter(6.0f);
+        hudAssemble.Begin();                         // the HUD flies in during the opening jump
+    }
     if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
     if (levelDirector->PopWarpFullRequest())  environment->TriggerWarp(8.0f);
 
@@ -104,6 +107,15 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     } else if (!Q_Held) {
         Q_HoldTimer = 0.0f;
     }
+
+    // The HUD fly-in. The cinematic warp hides the HUD, and it flies in again when that warp ends.
+    // A level that does not start with a jump gets a short fly-in at its start.
+    if (environment->IsFullWarp())          hudAssemble.Hide();
+    else if (!hudAssemble.Started())        hudAssemble.Begin(2.2f);
+    hudAssemble.Update(deltaTime);
+    hudRenderer->SetPanelFly(hudAssemble.Get(HudAssemble::PILOT), hudAssemble.Get(HudAssemble::TIMER));
+    missileDock.SetAssemble(hudAssemble.Get(HudAssemble::MISSILES));
+    targeting->SetAssemble(hudAssemble.Get(HudAssemble::RETICLE));
 
     // During a hyperspace warp the world freezes — enemies and bullets pause
     bool warping = environment->IsWarpActive();
@@ -130,6 +142,14 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
     shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
     missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
+
+    if (warping) {
+        // During a jump nothing can be locked, but the reticle already floats in front of the ship (it flies in with the rest of the HUD).
+        // Locking starts when the jump ends.
+        targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
+        targeting->Update(deltaTime, player->GetPosition(), std::vector<TargetingSystem::Candidate>());
+        bullet->SetLock(false, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 0.0f));
+    }
 
     if (!warping) {
         // The targeting reticle. First list every enemy that can be locked, then give the lock to the bullets.

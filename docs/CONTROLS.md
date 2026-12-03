@@ -1,6 +1,6 @@
-# CONTROLS.md — Key Bindings
+# CONTROLS.md, Key Bindings
 
-> Complete reference for all controls — gameplay, menus, and debug.
+> Complete reference for all controls, gameplay, menus, and debug.
 > Update this file whenever a new key binding is added or changed.
 
 ---
@@ -25,19 +25,20 @@
 
 | Key / Input | Action |
 |-------------|--------|
-| `ESC` (title screen) | Quit game |
-| `Q` (title screen) | Quit game (title only) |
+| `W` `S` or arrow keys (title) | Move the highlight |
+| `Enter` or `Space` (title) | Choose |
+| `Esc` (title, inside a page) | Back to the main list |
 | Mouse | Navigate menus, click buttons |
 
 ---
 
-## Debug Shortcuts (SceneMuntasir only)
+## Debug Shortcuts
 
 | Key | Action | Notes |
 |-----|--------|-------|
-| `F1` | Switch to SceneSTG | Placeholder / teammate test scene |
-| `F2` | Switch to SceneJA | Jacky's test scene |
-| `F3` | Switch to SceneMuntasir | Skips title screen — useful during development |
+| `F1` | Switch to SceneSTG | Placeholder / teammate test scene (to be removed) |
+| `F2` | Switch to SceneJA | Jacky's test scene (to be removed) |
+| `F3` | Switch to SceneGame | The real game, starts on the title |
 | `F9` | Cycle debug overlay | Hidden → Minimal → Detailed → Hidden |
 | `F10` | Toggle camera FOV debug window | Live FOV slider + preset buttons |
 | `F12` | Toggle wireframe rendering | Shows mesh geometry |
@@ -61,7 +62,7 @@ Stats: FPS (green), CPU % (cyan), GPU % (purple via PDH), RAM % (orange).
 
 | Control | Action |
 |---------|--------|
-| FOV slider | Drag 25°–75° — live updates camera, no recompile needed |
+| FOV slider | Drag 25°–75°, live updates camera, no recompile needed |
 | `30deg` button | Preset: near-orthographic, minimal distortion |
 | `40deg` button | Preset: strong telephoto |
 | `48deg` button | Preset: current default (same visible area as old 70°) |
@@ -84,7 +85,7 @@ Once a final FOV is chosen, bake it into `GameConst::kCameraZ` in `GameConstants
 | QUIT GAME | Save and exit application |
 
 Settings panel: audio volume sliders, resolution, fullscreen toggle, vsync mode, frame cap.  
-Changes to video settings require pressing **APPLY** — nothing is applied until then.
+Changes to video settings require pressing **APPLY**, nothing is applied until then.
 
 ---
 

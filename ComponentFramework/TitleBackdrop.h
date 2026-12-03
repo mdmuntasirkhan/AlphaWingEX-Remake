@@ -16,6 +16,7 @@
 // When you like the picture, press "Copy numbers" and send them to me (or type them into the Look block below).
 
 #include "Mesh.h"
+#include "MeshPaths.h"
 #include "Shader.h"
 #include "imgui.h"
 #include <Vector.h>
@@ -57,10 +58,10 @@ public:
     static constexpr float kSwayRoll  = 0.04f;
 
     bool OnCreate(float width, float height) {
-        body       = new Mesh("meshes/Temp_AlphaWingEX.obj");
-        cockpit    = new Mesh("meshes/Temp_AlphaWingEX_Cockpit.obj");
-        attachment = new Mesh("meshes/Temp_AlphaWingEX_Attachment01.obj");
-        thrust     = new Mesh("meshes/Temp_AlphaWing_Thrust.obj");
+        body       = new Mesh(MeshPath::kPlayerShip);
+        cockpit    = new Mesh(MeshPath::kPlayerCockpit);
+        attachment = new Mesh(MeshPath::kPlayerAttachment);
+        thrust     = new Mesh(MeshPath::kPlayerThrust);
         shader     = new Shader("shaders/alphaWingVert.glsl", "shaders/alphaWingFrag.glsl");
 
         const bool meshesOk = body->OnCreate() && cockpit->OnCreate() && attachment->OnCreate() && thrust->OnCreate();

@@ -180,7 +180,7 @@
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="SceneGame.cpp" />
     <ClCompile Include="SceneSwitcher.cpp" />
-    <ClCompile Include="SceneTitle.cpp" />
+    <ClCompile Include="TitleMenu.cpp" />
     <ClCompile Include="SceneIntro.cpp" />
     <ClCompile Include="TitleShot.cpp" />
     <ClCompile Include="SceneGame_Input.cpp" />
@@ -211,13 +211,15 @@
     <ClInclude Include="FMOD_AudioManager.h" />
     <ClInclude Include="Fonts.h" />
     <ClInclude Include="GameConstants.h" />
+    <ClInclude Include="MeshPaths.h" />
     <ClInclude Include="Controls.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
     </ClInclude>
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="SceneMain.h" />
     <ClInclude Include="SceneSwitcher.h" />
-    <ClInclude Include="SceneTitle.h" />
+    <ClInclude Include="TitleMenu.h" />
+    <ClInclude Include="TitleUi.h" />
     <ClInclude Include="SceneIntro.h" />
     <ClInclude Include="TitleShot.h" />
     <ClInclude Include="SceneGameShared.h" />

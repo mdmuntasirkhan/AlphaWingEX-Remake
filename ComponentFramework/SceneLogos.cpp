@@ -88,14 +88,16 @@ float SceneLogos::PageStart(int page) const {
     return s;
 }
 
+// The last page (the notice) does not fade out and has no pause after it: the title is loaded while it is still on the screen,
+// and the title fades it out (SceneSwitcher handoff), so the notice blends into the title.
 float SceneLogos::TotalSeconds() const {
-    return PageStart(PAGE_COUNT - 1) + kPageSeconds[PAGE_COUNT - 1] + kGapSeconds;
+    return PageStart(PAGE_COUNT - 1) + kPageSeconds[PAGE_COUNT - 1];
 }
 
 void SceneLogos::GoToTitle() {
     if (leaving) return;
     leaving = true;
-    SceneSwitcher::Request(GameScene::TITLE);
+    SceneSwitcher::Request(GameScene::GAME);
 }
 
 void SceneLogos::Update(const float deltaTime) {
@@ -131,8 +133,10 @@ void SceneLogos::DrawGui() {
     for (int page = 0; page < PAGE_COUNT; page++) {
         const float local = t - PageStart(page);
         const float dur = kPageSeconds[page];
-        if (local < 0.0f || local > dur) continue;
-        const float a = std::min(Smooth(local / kFadeSeconds), Smooth((dur - local) / kFadeSeconds));
+        const bool lastPage = (page == PAGE_COUNT - 1);
+        if (local < 0.0f || (local > dur && !lastPage)) continue;     // the last page stays until the scene changes
+        const float a = lastPage ? Smooth(local / kFadeSeconds)
+                                 : std::min(Smooth(local / kFadeSeconds), Smooth((dur - local) / kFadeSeconds));
         if (a <= 0.001f) continue;
 
         const ImU32 white = Col(235, 242, 255, a);

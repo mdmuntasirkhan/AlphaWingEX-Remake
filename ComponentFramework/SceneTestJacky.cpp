@@ -1,4 +1,5 @@
 #include <glew.h>
+#include "MeshPaths.h"
 #include <iostream>
 #include <SDL.h>
 #include <SDL3/SDL_events.h>
@@ -32,7 +33,7 @@ bool SceneJA::OnCreate() {
 		std::cout << "Shader failed ... we have a problem\n";
 	}
 
-	testOBJ->setMesh("meshes/Temp_AlphaWingEX.obj");
+	testOBJ->setMesh(MeshPath::kPlayerShip);
 
 	camera = new Camera();
 	camera->OnCreate();

@@ -1,4 +1,5 @@
 #include "SceneIntro.h"
+#include "MeshPaths.h"
 #include "SceneSwitcher.h"
 #include "Fonts.h"
 #include "imgui.h"
@@ -302,9 +303,9 @@ bool SceneIntro::OnCreate() {
 
     // computer, dish, solar panels (the same order as IntroTimeline)
     const char* files[3] = {
-        "meshes/Temp_AlphaWingEX_Satalite_Beacon_ComputerModule.obj",
-        "meshes/Temp_AlphaWingEX_Satalite_Beacon_DishModule.obj",
-        "meshes/Temp_AlphaWingEX_Satalite_Beacon_SolarPowerModule.obj"
+        MeshPath::kBeaconComputer,
+        MeshPath::kBeaconDish,
+        MeshPath::kBeaconSolar
     };
     meshesReady = true;
     for (int k = 0; k < 3; k++) meshesReady = BuildPart(parts[k], files[k]) && meshesReady;

@@ -79,6 +79,10 @@ public:
 
     // The old HEAT LEVEL bar in the top-left panel. A scene that draws its own heat gauge turns it off. Default is on.
     void SetShowHeatBar(bool show) { showHeatBar = show; }
+    // The fly-in at the start of the level (HudAssemble.h): the score and timer panels fade in. 0 hides them, 1 is normal.
+    void SetPanelFly(float pilotP, float timerP) { pilotFly = pilotP; timerFly = timerP; }
+    // The vertex count of the background draw list right after the health bar was drawn (DrawSurroundingBars sets it).
+    int  GetHealthEndVertex() const { return healthEndVtx; }
     void SetShowMissileBars(bool show) { showMissileBars = show; }   // a scene that shows the missiles on the ship turns the bars off
 
     // Where the shield is on the screen, in pixels (set by DrawSurroundingBars, so call that first each frame).
@@ -119,6 +123,9 @@ private:
 
     // HUD-only presentation state (not needed anywhere outside these draw calls)
     bool showHeatBar = true;
+    float pilotFly = 1.0f;     // 0 to 1: how far the pilot box and the timer have flown in
+    float timerFly = 1.0f;
+    int   healthEndVtx = 0;
     bool showMissileBars = true;
     float shieldCx = 0.0f, shieldCy = 0.0f;   // the shield on screen, in pixels (floats here, because this header does not include imgui.h)
     float shieldRx = 0.0f, shieldRy = 0.0f;

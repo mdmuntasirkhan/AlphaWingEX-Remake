@@ -49,7 +49,7 @@
     <ClCompile Include="SceneManager.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
-    <ClCompile Include="SceneTitle.cpp">
+    <ClCompile Include="TitleMenu.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
     <ClCompile Include="SceneIntro.cpp">
@@ -161,6 +161,7 @@
   <ItemGroup>
     <ClInclude Include="DebugOverlay.h" />
     <ClInclude Include="GameConstants.h" />
+    <ClInclude Include="MeshPaths.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Version.h" />
     <ClInclude Include="Debug.h" />
@@ -219,7 +220,10 @@
     <ClInclude Include="SceneManager.h">
       <Filter>Scene</Filter>
     </ClInclude>
-    <ClInclude Include="SceneTitle.h">
+    <ClInclude Include="TitleMenu.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="TitleUi.h">
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="SceneIntro.h">

@@ -32,8 +32,7 @@ private:
     // Internal scene identifiers — used only by BuildNewScene().
     // The public API uses GameScene (SceneSwitcher.h) for requesting switches.
     enum class SceneID {
-        TITLE = 0,
-        JA,
+        JA = 0,
         GAME,
         STG,
         OLI,

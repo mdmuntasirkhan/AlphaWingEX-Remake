@@ -11,6 +11,7 @@
 #include <Matrix.h>
 #include "imgui.h"
 #include "GameConstants.h"
+#include "HudAssemble.h"
 
 using namespace MATH;
 
@@ -28,6 +29,9 @@ using namespace MATH;
 // The enemy lists are plain vectors of positions, so an enemy has no id and its index can change
 // when another enemy dies. To keep following the SAME enemy, we remember where it was last frame
 // and pick the closest candidate of the same kind to that spot. That is the "continuity match".
+//
+// Nothing is drawn until the reticle has been placed (the first Update). SetAssemble(0 to 1) is the fly-in at the start of the level:
+// the four corners come in from outside the screen like magnets and the rest fades in. 1 is the normal full reticle.
 //
 // Header only on purpose, so no change to the Visual Studio project is needed.
 class TargetingSystem {
@@ -98,6 +102,8 @@ public:
     float GetLockHpFrac() const { return targetHpFrac; }
     int   GetLockPhase()  const { return targetPhase; }
     float GetRangeRate()  const { return rangeRate; }   // world units per second, negative = the target is getting closer
+    // The fly-in at the start of the level (see HudAssemble.h). 0 = nothing is drawn, 1 = the normal reticle.
+    void  SetAssemble(float p) { assemble = std::max(0.0f, std::min(1.0f, p)); }
     // The scene tells us about the missiles, only for the text: how many are left and how much of the reload is still to go (0 = ready).
     void  SetMissileInfo(int count, float cooldownLeft) { msCount = count; msCooldown = cooldownLeft; }
     bool  IsManualPick()  const { return hasTarget && manual; }   // the player chose this one with Tab
@@ -281,6 +287,7 @@ public:
 
     // Draws the reticle with ImGui. proj and view are the game camera, used to turn world units into pixels.
     void Draw(ImDrawList* dl, const Matrix4& proj, const Matrix4& view) const {
+        if (!placed || assemble <= 0.001f) return;     // before the first Update the reticle has no place yet, so it draws nothing
         ImGuiViewport* vp = ImGui::GetMainViewport();
         auto toScreen = [&](const Vec3& w) {
             Vec4 clip = proj * view * Vec4(w, 1.0f);
@@ -304,7 +311,9 @@ public:
             if (state == State::LOCKED)  { cr = 110; cg = 255; cb = 150; }     // locked: green
         }
         if (flash > 0.55f) { cr = 232; cg = 255; cb = 240; }                   // a short bright flash at the moment of lock
-        auto col = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
+        const float ga = std::min(1.0f, assemble * 1.6f);                       // the fly-in: everything but the corners fades in over the first part
+        auto colRaw = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
+        auto col = [&](float a) { return colRaw(a * ga); };
 
         // Crisp lines. The reticle moves smoothly, so its points land between pixels, and a thin diagonal-capable line gets smeared
         // over two pixel rows and flickers while it moves. Every line of the reticle is straight up-down or left-right, so each one
@@ -369,11 +378,22 @@ public:
         {
             const float arm   = wh(kBracketLen * u1 * (lk ? 1.5f : (state == State::ACQUIRE) ? 1.0f + 0.5f * u : 1.0f));
             for (int i = 0; i < 4; i++) {
-                const ImVec2 p = sn(toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ)));
                 const float sx = (i & 1) ? 1.0f : -1.0f;      // screen side: left or right
                 const float sy = (i < 2) ? -1.0f : 1.0f;      // screen side: top or bottom
-                hl(p.x, p.x - sx * arm, p.y, col(0.95f));        // the two arms of the L, sharing the corner pixel
-                vl(p.x, p.y, p.y - sy * arm, col(0.95f));
+                ImVec2 p = sn(toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ)));
+                float cornerA = 1.0f;
+                if (assemble < 1.0f) {
+                    // The fly-in: each corner is its own piece. It starts far outside, on its own side, floats in straight and is pulled in one after the other.
+                    const float pc   = std::min(1.0f, std::max(0.0f, (assemble - 0.10f * (float)i) / 0.70f));
+                    const float rest = 1.0f - HudAssemble::Magnet(pc);
+                    const float away = 0.5f * std::max(vp->Size.x, vp->Size.y);    // how far outside it starts
+                    const float relX = (p.x - c.x) + sx * away * rest;
+                    const float relY = (p.y - c.y) + sy * away * rest;
+                    p = sn(ImVec2(c.x + relX, c.y + relY));
+                    cornerA = std::min(1.0f, pc * 3.0f);
+                }
+                hl(p.x, p.x - sx * arm, p.y, colRaw(0.95f * cornerA));        // the two arms of the L, sharing the corner pixel
+                vl(p.x, p.y, p.y - sy * arm, colRaw(0.95f * cornerA));
                 if (lk) {
                     const float dq = wh(2.4f * u1);                                          // solid square just inside the corner point
                     const float qx = floorf(p.x) - sx * dq, qy = floorf(p.y) - sy * dq;
@@ -391,7 +411,8 @@ public:
         // The cut crosshair: just the four end ticks, with an empty centre. They tighten as the lock comes in.
         {
             const float e   = lk ? 1.0f : (state == State::ACQUIRE) ? std::min(1.0f, u * 1.5f) : 0.0f;
-            const float gap = wh((kTickGap + (kTickGapLock - kTickGap) * e) * u1);
+            const float spread = (1.0f - HudAssemble::Magnet(std::min(1.0f, assemble * 1.25f))) * 80.0f * u1;   // the ticks start wide and close in
+            const float gap = wh((kTickGap + (kTickGapLock - kTickGap) * e) * u1 + spread);
             const float len = wh(kTickLen * u1 * (lk ? 1.15f : 1.0f));
             const float a   = (state == State::SEARCH) ? 0.6f : 0.85f;
             const ImVec2 cc = sn(c);
@@ -539,6 +560,7 @@ private:
     float rx, ry, rvx, rvy;     // the reticle: position and velocity
     float ringR;                // half size of the loose box right now, world units
     bool  placed;
+    float assemble = 1.0f;      // the fly-in, 0 to 1 (see SetAssemble)
 
     Vec3  shipPos;
     std::vector<Candidate> cands;

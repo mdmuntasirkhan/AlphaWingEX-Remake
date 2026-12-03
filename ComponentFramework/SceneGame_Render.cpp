@@ -138,11 +138,18 @@ void SceneGame::Render() const {
 void SceneGame::DrawGui() {
     if (showDebugOverlay) debugOverlay->Draw();
 
+    // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
+    // (the title menu, the pause menu, the game over screen and the F10 window).
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug;
+    if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
     // The title menu replaces the HUD while the title is on
     if (TitleOn()) {
         const TitleShot::Action act = titleShot->DrawMenu();
-        if (act == TitleShot::Action::OLD_MENU) {
-            SceneSwitcher::Request(GameScene::TITLE);   // the old menu still has the profiles and the settings
+        if (act == TitleShot::Action::GAME_STARTED) {
+            ApplySaveToWorld();   // the pilot that was picked (new or loaded) goes onto the world
+        } else if (act == TitleShot::Action::VOLUMES_CHANGED) {
+            ApplyAudioPrefs();
         } else if (act == TitleShot::Action::QUIT) {
             SDL_Event quitEvent{};
             quitEvent.type = SDL_EVENT_QUIT;
@@ -214,22 +221,34 @@ void SceneGame::DrawGui() {
     hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
     hudRenderer->SetShowMissileBars(false);                 // the missiles show on the ship now
     hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
+
+    // The pieces around the ship fly in at the start of the level (HudAssemble.h): they are drawn as always,
+    // then everything that was just added to the draw list is moved and faded by how far the piece is.
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const int ringStart = bg->VtxBuffer.Size;
     hudRenderer->DrawSurroundingBars();                     // health and shield bars
-    if (!gameOver) {
-        float sx, sy, srx, sry;
-        if (hudRenderer->GetShieldEllipse(sx, sy, srx, sry))
-            shieldFx.Draw(ImGui::GetBackgroundDrawList(), ImVec2(sx, sy), srx, sry);   // electricity around the shield
+    const int healthEnd = hudRenderer->GetHealthEndVertex();    // the health bar is first, the shield bar comes after it
+    float sx = 0.0f, sy = 0.0f, srx = 0.0f, sry = 0.0f;
+    const bool haveShield = hudRenderer->GetShieldEllipse(sx, sy, srx, sry);
+    if (!gameOver && haveShield)
+        shieldFx.Draw(bg, ImVec2(sx, sy), srx, sry);        // electricity around the shield
+    if (haveShield && healthEnd >= ringStart) {
+        // Two pieces, each flies in on its own: the health bar (first in the list), then the shield bar with its electricity (the rest)
+        HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), HudAssemble::kHealthFly, screen, healthEnd);
+        HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), HudAssemble::kShieldFly, screen);
     }
     hudRenderer->DrawHUD();
     if (!gamePaused && !gameOver)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {
-        float hx, hy, hrx, hry;
-        if (hudRenderer->GetShieldEllipse(hx, hy, hrx, hry))
-            coreHeat.DrawTraceUnder(ImGui::GetBackgroundDrawList(), ImVec2(hx, hy), hry);   // under the bars, close to the ship
+        const int heatStart = bg->VtxBuffer.Size;
+        if (haveShield)
+            coreHeat.DrawTraceUnder(bg, ImVec2(sx, sy), sry);   // under the bars, close to the ship
         else
-            coreHeat.DrawTrace(ImGui::GetBackgroundDrawList());                             // no ship position: the old corner
-        coreHeat.DrawOverlay(ImGui::GetBackgroundDrawList());
+            coreHeat.DrawTrace(bg);                             // no ship position: the old corner
+        coreHeat.DrawOverlay(bg);
+        HudAssemble::Fly(bg, heatStart, hudAssemble.Get(HudAssemble::HEAT), HudAssemble::kHeatFly, screen);
     }
     if (bossSpider && bossSpider->IsOnScreen()) {
         hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),

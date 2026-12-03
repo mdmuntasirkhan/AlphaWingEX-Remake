@@ -1,14 +1,18 @@
 #include "TitleShot.h"
 #include "GameConstants.h"
 #include "Fonts.h"
+#include "TitleUi.h"
+#include "Version.h"
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
+#include "SceneSwitcher.h"
 #include <MMath.h>
 #include "imgui.h"
 #include <SDL3/SDL_events.h>
 #include <glew.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cfloat>
 #include <random>
 
@@ -16,31 +20,7 @@ namespace {
 
 constexpr float kPi = 3.14159265358979f;
 
-float Clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
-
-// Width of a text with letter spacing
-float TrackedWidth(ImFont* font, float size, const char* text, float tracking) {
-    float w = 0.0f;
-    for (const char* p = text; *p; p++) {
-        char s[2] = { *p, 0 };
-        w += font->CalcTextSizeA(size, 10000.0f, 0.0f, s).x + tracking;
-    }
-    return w - tracking;
-}
-
-// Text centered on centerX with letter spacing
-void DrawTracked(ImDrawList* dl, ImFont* font, float size, float centerX, float y, const char* text, ImU32 col, float tracking) {
-    float x = centerX - TrackedWidth(font, size, text, tracking) * 0.5f;
-    for (const char* p = text; *p; p++) {
-        char s[2] = { *p, 0 };
-        dl->AddText(font, size, ImVec2(x, y), col, s);
-        x += font->CalcTextSizeA(size, 10000.0f, 0.0f, s).x + tracking;
-    }
-}
-
-ImU32 Col(int r, int g, int b, float a) {
-    return IM_COL32(r, g, b, (int)(255.0f * Clamp01(a)));
-}
+using namespace TitleUi;   // Clamp01, TrackedWidth, DrawTracked, Col
 
 // One small shader for everything the title draws in 3D space: soft round sprites (nebula, light, dust)
 // and thin streaks (the stars rushing past). Both are quads with a soft edge, added on top of the black.
@@ -98,9 +78,10 @@ TitleShot::TitleShot()
     : state(State::TITLE), time(0.0f), transTime(0.0f), startTime(0.0f), scroll(0.0f),
       aspect(16.0f / 9.0f), gameFov(48.0f), menuAlpha(0.0f), blackFade(1.0f),
       camPos{ 0.0f, 0.0f, 0.0f }, camDir{ 0.0f, 0.0f, -1.0f }, camFov(38.0f),
-      shipPos(-18.0f, 0.0f, -10.0f), shipBank(0.0f), shipPitch(0.0f),
+      shipPos(-34.0f, 2.6f, -62.0f), shipBank(0.0f), shipPitch(0.0f), shipYaw(0.0f),
+      handoffTex(0), handoffChecked(false), handoffAlpha(0.0f),
       streakAlpha(1.0f), lightAlpha(1.0f), beaconReady(false), beaconStart{ 0.0f, 0.0f, -16.0f },
-      program(0), vao(0), vbo(0), drawW(1920.0f), drawH(1080.0f), selected(0) {}
+      program(0), vao(0), vbo(0), drawW(1920.0f), drawH(1080.0f) {}
 
 TitleShot::~TitleShot() {}
 
@@ -151,7 +132,13 @@ bool TitleShot::OnCreate() {
     return true;
 }
 
+void TitleShot::FreeHandoff() {
+    if (handoffTex) { glDeleteTextures(1, &handoffTex); handoffTex = 0; }
+    handoffAlpha = 0.0f;
+}
+
 void TitleShot::OnDestroy() {
+    FreeHandoff();
     if (beaconReady) { beacon.OnDestroy(); beaconReady = false; }
     if (vbo) { glDeleteBuffers(1, &vbo); vbo = 0; }
     if (vao) { glDeleteVertexArrays(1, &vao); vao = 0; }
@@ -166,7 +153,9 @@ void TitleShot::Begin() {
     scroll = 0.0f;
     menuAlpha = 0.0f;
     blackFade = 1.0f;
-    selected = 0;
+    FreeHandoff();
+    handoffChecked = false;     // the picture of the old scene is taken on the first Update (it is saved after the new scene is built)
+    menu.Reset();
 }
 
 void TitleShot::StartGame() {
@@ -181,10 +170,22 @@ void TitleShot::StartGame() {
 // The shot, as functions of time
 // ---------------------------------------------------------------------------------------------
 
-// The ship glides in from the left slowly and then floats. Everything is slow ease-out, nothing repeats.
+// Where the ship floats when it has arrived.
+TitleShot::F3 TitleShot::ShipRestPos(float tt) const {
+    return F3{ -7.4f, 0.06f * sinf(1.1f * tt), -10.0f };
+}
+
+// How far the ship is on its way in: 0 = far away, 1 = arrived. It comes in fast and slows down smoothly (no start-up, it is already moving).
+float TitleShot::ShipArrival(float tt) const {
+    const float k = Clamp01((tt - 0.2f) / 6.3f);
+    return 1.0f - powf(1.0f - k, 3.0f);
+}
+
+// The ship comes in from the very back: far away, behind the stars, small, flying toward us and to the right, and then it settles.
 TitleShot::F3 TitleShot::ShipTitlePos(float tt) const {
-    const float k = 1.0f - powf(1.0f - Seg(tt, 0.6f, 12.0f), 2.4f);
-    return F3{ Lerp(-18.0f, -7.4f, k), 0.06f * sinf(1.1f * tt), -10.0f };
+    const F3 rest = ShipRestPos(tt);
+    const F3 from{ -34.0f, 2.6f, -62.0f };
+    return Lerp3(from, rest, ShipArrival(tt));
 }
 
 // The title camera: close to the ship, a bit above and in front, always drifting a little
@@ -199,7 +200,7 @@ void TitleShot::TitleCamera(float tt, const F3& ship, F3& pos, F3& dir, float& f
 // The satellite enters from the top left, a little in front of the ship, and drifts toward the middle.
 // It is placed relative to the title camera so it always stays well framed, and it never sits under the menu.
 TitleShot::F3 TitleShot::BeaconTitlePos(float tt) const {
-    const F3 ship = ShipTitlePos(tt);
+    const F3 ship = ShipRestPos(tt);
     F3 cp, cd; float cf;
     TitleCamera(tt, ship, cp, cd, cf);
     const F3 right = Norm(Cross(cd, F3{ 0.0f, 1.0f, 0.0f }));
@@ -229,18 +230,25 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     const float k = Seg(trT, 0.3f, 5.2f);              // how far the camera is on its way to the game view
     const float e = Sm(Seg(trT, 0.5f, 5.0f));          // how far the ship is on its way to the left quarter
 
-    // Ship: floats in the title, then eases into the left quarter. The slide has zero speed at the end,
+    // Ship: comes in from the far back, floats in the title, then eases into the left quarter. The slide has zero speed at the end,
     // so the player gets control without any jump.
     const F3 st = ShipTitlePos(tt);
     const F3 fin{ shipFinalX, 0.0f, -10.0f };
     const F3 sp = Lerp3(st, fin, e);
     shipPos = Vec3(sp.x, sp.y, sp.z);
-    shipBank = 4.0f * sinf(0.8f * tt) * (1.0f - e);
+
+    // On the way in the nose points where it flies (toward us and to the right), then it turns to face right and banks into the turn
+    const float arrive = ShipArrival(tt);
+    const float turn = Seg(arrive, 0.35f, 0.97f);                 // 0 = still heading in, 1 = turned
+    constexpr float kHeadingYaw = -63.0f;                         // the nose points mostly toward the camera at the start
+    shipYaw  = kHeadingYaw * (1.0f - turn) * (1.0f - e);
+    shipBank = (4.0f * sinf(0.8f * tt) + 14.0f * sinf(kPi * turn)) * (1.0f - e);
     shipPitch = 2.5f * sinf(0.6f * tt + 1.0f) * (1.0f - e);
 
-    // Camera: from the title view to exactly the gameplay view
+    // Camera: it stays where the title wants it (built around the place the ship will float at), so the ship flies in through the picture.
+    // Then it moves from the title view to exactly the gameplay view.
     F3 cp, cd; float cf;
-    TitleCamera(tt, sp, cp, cd, cf);
+    TitleCamera(tt, Lerp3(ShipRestPos(tt), fin, e), cp, cd, cf);
     const F3 gp{ 0.0f, 0.0f, GameConst::kCameraZ };
     const F3 gd{ 0.0f, 0.0f, -1.0f };
     if (k >= 1.0f) {
@@ -264,8 +272,22 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     streakAlpha = 1.0f - Seg(trT, 4.2f, 5.4f);
     lightAlpha = 1.0f - k;
 
-    menuAlpha = Seg(tt, 4.5f, 6.5f) * (1.0f - Seg(trT, 0.0f, 0.6f));
-    blackFade = 1.0f - Sm(tt / 1.6f);
+    // The menu comes in while the ship is still settling, so the title does not make you wait
+    menuAlpha = Seg(tt, 3.0f, 4.6f) * (1.0f - Seg(trT, 0.0f, 0.6f));
+
+    // Coming from another scene (the notice): its last picture fades out over the title, so one blends into the other.
+    // Without a picture, a short fade from black.
+    if (!handoffChecked) {
+        handoffChecked = true;
+        handoffTex = SceneSwitcher::TakeHandoff();
+    }
+    if (handoffTex) {
+        handoffAlpha = 1.0f - Sm(tt / kHandoffSeconds);
+        blackFade = 0.0f;
+        if (tt >= kHandoffSeconds) FreeHandoff();
+    } else {
+        blackFade = 1.0f - Sm(tt / 0.9f);
+    }
 
     // Beacon
     if (beaconReady) {
@@ -446,7 +468,7 @@ void TitleShot::RenderBeacon(Shader* shader, const Matrix4& proj, const Matrix4&
 }
 
 // ---------------------------------------------------------------------------------------------
-// The menu (ImGui). Bigger than the old one. START begins the transition by itself.
+// The header and the menu (ImGui). The menu itself is TitleMenu, this only places it.
 // ---------------------------------------------------------------------------------------------
 TitleShot::Action TitleShot::DrawMenu() {
     Action result = Action::NONE;
@@ -456,7 +478,6 @@ TitleShot::Action TitleShot::DrawMenu() {
 
     if (menuAlpha > 0.01f) {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
-        ImFont* fItem  = Fonts::large ? Fonts::large : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
         const float a = menuAlpha;
         const float cx = W * 0.80f;
@@ -469,62 +490,28 @@ TitleShot::Action TitleShot::DrawMenu() {
         const float lineY = H * 0.13f + titleSize * 1.25f + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 
-        // Items
-        static const char* labels[3] = { "START", "PROFILES AND SETTINGS", "QUIT" };
-        const float itemSize = H * 0.040f;
-        const float rowH = itemSize * 1.9f;
-        const float rowW = W * 0.28f;
-        const float y0 = H * 0.40f;
+        // The menu. It may take the mouse and the keys only while the title is up and the fade is nearly done.
         const bool canUse = (state == State::TITLE) && menuAlpha > 0.85f;
+        const TitleMenu::Result r = menu.Draw(a, canUse);
+        if (r == TitleMenu::Result::START_GAME) { StartGame(); result = Action::GAME_STARTED; }
+        else if (r == TitleMenu::Result::QUIT)  result = Action::QUIT;
+        else if (r == TitleMenu::Result::VOLUMES_CHANGED) result = Action::VOLUMES_CHANGED;
 
-        if (canUse) {
-            // mouse: hover selects (only when the mouse really moves, so the keyboard keeps working)
-            if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) {
-                for (int i = 0; i < 3; i++) {
-                    const float ry = y0 + i * rowH * 1.25f;
-                    if (io.MousePos.x >= cx - rowW * 0.5f && io.MousePos.x <= cx + rowW * 0.5f &&
-                        io.MousePos.y >= ry && io.MousePos.y <= ry + rowH) selected = i;
-                }
-            }
-            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_S)) selected = (selected + 1) % 3;
-            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)   || ImGui::IsKeyPressed(ImGuiKey_W)) selected = (selected + 2) % 3;
-        }
-
-        bool activate = false;
-        if (canUse) {
-            if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter) || ImGui::IsKeyPressed(ImGuiKey_Space))
-                activate = true;
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                const float ry = y0 + selected * rowH * 1.25f;
-                if (io.MousePos.x >= cx - rowW * 0.5f && io.MousePos.x <= cx + rowW * 0.5f &&
-                    io.MousePos.y >= ry && io.MousePos.y <= ry + rowH) activate = true;
-            }
-        }
-
-        for (int i = 0; i < 3; i++) {
-            const float ry = y0 + i * rowH * 1.25f;
-            const bool sel = (i == selected);
-            if (sel) {
-                dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx + rowW * 0.5f, ry + rowH), Col(40, 110, 200, a * 0.28f));
-                dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx - rowW * 0.5f + H * 0.005f, ry + rowH), Col(120, 220, 255, a));
-            }
-            DrawTracked(dl, fItem, itemSize, cx, ry + (rowH - itemSize) * 0.5f, labels[i],
-                        sel ? Col(240, 248, 255, a) : Col(150, 178, 210, a * 0.85f), itemSize * 0.08f);
-        }
-
-        // Hint
-        const float hintSize = H * 0.022f;
-        DrawTracked(dl, fSmall, hintSize, cx, H * 0.88f, "W S or arrows: choose     ENTER: select",
-                    Col(120, 150, 190, a * 0.8f), hintSize * 0.12f);
-
-        if (activate) {
-            if (selected == 0) StartGame();
-            else if (selected == 1) result = Action::OLD_MENU;
-            else result = Action::QUIT;
-        }
+        // Version, bottom right
+        char ver[64];
+        snprintf(ver, sizeof(ver), "Alpha Engine  v%d.%d.%d  build %d",
+                 AppVersion::kMajor, AppVersion::kMinor, AppVersion::kPatch, AppVersion::kBuild);
+        const float verSize = H * 0.016f;
+        const ImVec2 vs = fSmall->CalcTextSizeA(verSize, 10000.0f, 0.0f, ver);
+        dl->AddText(fSmall, verSize, ImVec2(W - vs.x - W * 0.01f, H - vs.y - H * 0.015f), Col(110, 130, 160, a * 0.7f), ver);
     }
 
     // Fade in from black at the very start
+    if (handoffTex && handoffAlpha > 0.002f) {
+        // the last picture of the scene before the title (OpenGL pictures are upside down, so the v of the image is flipped)
+        dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)handoffTex), ImVec2(0.0f, 0.0f), ImVec2(W, H),
+                     ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32(255, 255, 255, (int)(255.0f * handoffAlpha)));
+    }
     if (blackFade > 0.002f) {
         dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(255.0f * blackFade)));
     }

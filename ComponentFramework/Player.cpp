@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "MeshPaths.h"
 #include "Mesh.h"
 #include "GameConstants.h"
 #include <MMath.h>
@@ -63,35 +64,35 @@ bool Player::OnCreate(const char* meshFile) {
 	}
 
 	// Cockpit mesh
-	cockpitMesh = new Mesh("meshes/Temp_AlphaWingEX_Cockpit.obj");
+	cockpitMesh = new Mesh(MeshPath::kPlayerCockpit);
 	if (cockpitMesh->OnCreate() == false) {
 		std::cout << "Cockpit mesh not found!\n";
 		return false;
 	}
 
 	// Magnet attachment mesh
-	attachmentMesh = new Mesh("meshes/Temp_AlphaWingEX_Attachment01.obj");
+	attachmentMesh = new Mesh(MeshPath::kPlayerAttachment);
 	if (attachmentMesh->OnCreate() == false) {
 		std::cout << "Attachment mesh not found!\n";
 		return false;
 	}
 
 	// Shield Mesh
-	shieldMesh = new Mesh("meshes/Temp_AlphaWing_Shield.obj");
+	shieldMesh = new Mesh(MeshPath::kPlayerShield);
 	if (shieldMesh->OnCreate() == false) {
 		std::cout << "Shield mesh not found!\n";
 		return false;
 	}
 
 	// Thrust Mesh
-	thrustMesh = new Mesh("meshes/Temp_AlphaWing_Thrust.obj");
+	thrustMesh = new Mesh(MeshPath::kPlayerThrust);
 	if (thrustMesh->OnCreate() == false) {
 		std::cout << "Thrust mesh not found!\n";
 		return false;
 	}
 
 	
-	damageFlashMesh = new Mesh("meshes/quad.obj");
+	damageFlashMesh = new Mesh(MeshPath::kQuad);
 	if (damageFlashMesh->OnCreate() == false) {
 		std::cout << "Thrust mesh not found!\n";
 		return false;
@@ -487,13 +488,14 @@ void Player::Reset() {
 }
 
 // Used by the title shot: the ship floats where the title wants it, banked and pitched, with its engine glow alive
-void Player::SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime) {
+void Player::SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime, float yawDeg) {
 	pos = p;
 	velocity = Vec3(0.0f, 0.0f, 0.0f);
 	rollAngle = 0.0f;
 	rollVelocity = 0.0f;
 	thrustTimer += deltaTime;
 	modelMatrix = MMath::translate(pos) *
+				  MMath::rotate(yawDeg,   Vec3(0.0f, 1.0f, 0.0f)) *
 				  MMath::rotate(pitchDeg, Vec3(0.0f, 0.0f, 1.0f)) *
 				  MMath::rotate(bankDeg,  Vec3(1.0f, 0.0f, 0.0f)) *
 				  MMath::scale(0.3f, 0.3f, 0.3f);

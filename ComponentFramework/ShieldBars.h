@@ -150,7 +150,8 @@ inline void DrawBlade(ImDrawList* dl, const Frame& f, float value01, const Color
 }
 
 // Draws both bars. rx and ry are the shield radii in pixels. scale = screen width / 1480.
-inline void Draw(ImDrawList* dl, ImVec2 center, float rx, float ry, float health01, float shield01, bool shieldOffline, float scale) {
+// vtxAfterHealth (optional) gets the vertex count of the draw list right after the health bar, so the caller can tell the two bars apart.
+inline void Draw(ImDrawList* dl, ImVec2 center, float rx, float ry, float health01, float shield01, bool shieldOffline, float scale, int* vtxAfterHealth = nullptr) {
     health01 = std::min(1.0f, std::max(0.0f, health01));
     shield01 = std::min(1.0f, std::max(0.0f, shield01));
     Frame top    = { center, rx, ry, true };
@@ -159,9 +160,11 @@ inline void Draw(ImDrawList* dl, ImVec2 center, float rx, float ry, float health
     const Colors sc = ShieldColors(shieldOffline);
     if (kStyle == 0) {
         DrawPips(dl, top, health01, hc, scale);
+        if (vtxAfterHealth) *vtxAfterHealth = dl->VtxBuffer.Size;
         DrawPips(dl, bottom, shield01, sc, scale);
     } else {
         DrawBlade(dl, top, health01, hc, scale);
+        if (vtxAfterHealth) *vtxAfterHealth = dl->VtxBuffer.Size;
         DrawBlade(dl, bottom, shield01, sc, scale);
     }
 }

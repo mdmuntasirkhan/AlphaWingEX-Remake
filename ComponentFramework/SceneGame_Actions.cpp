@@ -4,6 +4,48 @@
 
 #include "SceneGameShared.h"
 
+// Put the pilot in SaveData::current onto the world. Runs when the scene is built, and again when a pilot is
+// picked on the title (New Game or Load Game).
+void SceneGame::ApplySaveToWorld() {
+    shardCount = SaveData::current.shardCount;
+    score      = SaveData::current.score;
+
+    player->SetHealth  (SaveData::current.health);
+    player->SetLives   (SaveData::current.lives);
+    player->SetPosition(SaveData::current.posX, SaveData::current.posY);
+
+    bot01->SetTotalTime(SaveData::current.waveTime);
+
+    // Shard beacon: satellite marker placed at the death position
+    shardBeacon->Clear();
+    beaconTriggerTime = 0.0f;
+    if (SaveData::current.hasLostShards) {
+        if (SaveData::current.deathLevelTime > 0.0f) {
+            // Beacon is pending: activate when the level timeline reaches the death moment
+            beaconTriggerTime = SaveData::current.deathLevelTime;
+        } else {
+            // Beacon was already triggered last session: restore immediately
+            shardBeacon->Place(
+                Vec3(SaveData::current.lostShardPosX,
+                     SaveData::current.lostShardPosY, -10.0f),
+                SaveData::current.lostShardCount);
+        }
+    }
+
+    prevLives = player->GetLives();
+    ApplyAudioPrefs();
+}
+
+void SceneGame::ApplyAudioPrefs() {
+    SDL_SetAudioStreamGain(bgmPlayer, SaveData::current.musicVolume);
+    SDL_SetAudioStreamGain(sfxPlayer, SaveData::current.sfxVolume);
+    if (hoverStream) SDL_SetAudioStreamGain(hoverStream, SaveData::current.sfxVolume * GameConst::kHoverStreamGain);
+    musicVolume = SaveData::current.musicVolume;
+    sfxVolume   = SaveData::current.sfxVolume;
+    FMOD_manager->SetBGMVolume(SaveData::current.musicVolume);
+    FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
+}
+
 // Pack current full game state into SaveData::current then write to disk
 void SceneGame::SaveGame() {
     SaveData::current.shardCount      = shardCount;

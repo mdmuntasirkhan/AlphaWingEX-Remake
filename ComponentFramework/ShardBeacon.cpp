@@ -1,4 +1,5 @@
 #include "ShardBeacon.h"
+#include "MeshPaths.h"
 #include <glew.h>
 #include <MMath.h>
 #include <cmath>
@@ -17,13 +18,13 @@ ShardBeacon::ShardBeacon()
 ShardBeacon::~ShardBeacon() {}
 
 bool ShardBeacon::OnCreate() {
-    dishMesh = new Mesh("meshes/Temp_AlphaWingEX_Satalite_Beacon_DishModule.obj");
+    dishMesh = new Mesh(MeshPath::kBeaconDish);
     if (!dishMesh->OnCreate()) return false;
 
-    computerMesh = new Mesh("meshes/Temp_AlphaWingEX_Satalite_Beacon_ComputerModule.obj");
+    computerMesh = new Mesh(MeshPath::kBeaconComputer);
     if (!computerMesh->OnCreate()) return false;
 
-    solarMesh = new Mesh("meshes/Temp_AlphaWingEX_Satalite_Beacon_SolarPowerModule.obj");
+    solarMesh = new Mesh(MeshPath::kBeaconSolar);
     if (!solarMesh->OnCreate()) return false;
 
     return true;

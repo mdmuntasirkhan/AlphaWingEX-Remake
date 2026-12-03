@@ -24,6 +24,7 @@
 #include "TargetingSystem.h"
 #include "CoreHeat.h"
 #include "MissileDock.h"
+#include "HudAssemble.h"
 #include "ShieldFx.h"
 #include "ShieldAudio.h"
 #include "SoundManager.h"
@@ -99,6 +100,8 @@ private:
 	void SpawnShards(const Vec3& pos, int count);
 	void ResetBossFight();   // puts the boss section back to the start (Try Again)
 	void SaveGame();
+	void ApplySaveToWorld();   // puts SaveData::current (the pilot) onto the player, the score, the beacon and the sound
+	void ApplyAudioPrefs();    // passes the saved music and sfx volume on to FMOD and the audio streams
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
 	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
 
@@ -127,6 +130,9 @@ private:
 
 	// The three missiles as real meshes under the ship (replaces the missile bars in the left panel)
 	MissileDock missileDock;
+
+	// The HUD fly-in: nothing is on screen at the start, the pieces float in and snap onto the ship during the opening jump
+	HudAssemble hudAssemble;
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
 	ShieldFx shieldFx;
@@ -170,7 +176,6 @@ private:
 	Sound* sfxExplosion;
 	Sound* sfxMissileHit;
 	Sound* sfxShieldHit;
-	Sound* bgmMusic;
 	float musicVolume;
 	float sfxVolume;
 
