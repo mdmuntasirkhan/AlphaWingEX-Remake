@@ -4,6 +4,7 @@
 #include "Scene.h"
 #include "SaveData.h"
 #include "Sound.h"
+#include "TitleBackdrop.h"
 #include <SDL3/SDL.h>
 #include <string>
 #include <vector>
@@ -24,6 +25,9 @@ private:
 
     // Leaderboard cache (sorted by high score descending)
     std::vector<std::pair<std::string, int>> leaderboard;
+
+    // The moving picture behind the menu (hyperspace and the ship). Only the background.
+    TitleBackdrop backdrop;
 
     // Audio
     SDL_AudioStream* bgmStream;     // menu music, looped
@@ -53,6 +57,7 @@ public:
     virtual void Update(const float deltaTime) override;
     virtual void RenderBackground() override;
     virtual void Render() const override;
+    virtual void OnVideoChanged(int w, int h) override;
     virtual void HandleEvents(const SDL_Event& sdlEvent) override;
     virtual void DrawGui() override;
 };

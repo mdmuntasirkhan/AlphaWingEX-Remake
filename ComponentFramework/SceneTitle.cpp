@@ -7,6 +7,7 @@
 #include <SDL3/SDL_events.h>
 #include "imgui.h"
 #include <cstring>
+#include <algorithm>
 
 SceneTitle::SceneTitle()
     : state(TitleState::MAIN)
@@ -71,10 +72,16 @@ bool SceneTitle::OnCreate() {
     }
 
     RefreshProfiles();
+
+    // The picture behind the menu
+    GLint vp[4];
+    glGetIntegerv(GL_VIEWPORT, vp);
+    backdrop.OnCreate((float)vp[2], (float)vp[3]);
     return true;
 }
 
 void SceneTitle::OnDestroy() {
+    backdrop.OnDestroy();
     if (bgmSound) {
         bgmSound->OnDestroy();
         delete bgmSound;
@@ -99,14 +106,18 @@ void SceneTitle::OnDestroy() {
     }
 }
 
-void SceneTitle::Update(const float) {
+void SceneTitle::Update(const float deltaTime) {
+    backdrop.Update(deltaTime);
+
     // Re-queue BGM when the buffer drops below one song's worth — keeps it looping
     if (bgmStream && bgmSound && bgmSound->IsLoaded()) {
         if (SDL_GetAudioStreamQueued(bgmStream) < (int)bgmSound->GetLength())
             bgmSound->Play(bgmStream);
     }
 }
-void SceneTitle::Render() const {}
+void SceneTitle::Render() const { backdrop.Render(); }
+
+void SceneTitle::OnVideoChanged(int w, int h) { backdrop.OnResize((float)w, (float)h); }
 void SceneTitle::HandleEvents(const SDL_Event&) {}
 
 void SceneTitle::RenderBackground() {
@@ -134,13 +145,19 @@ void SceneTitle::RefreshProfiles() {
 }
 
 void SceneTitle::DrawGui() {
+    backdrop.DrawTuner();   // F10: sliders for the picture behind the menu
+
     ImGuiIO& io  = ImGui::GetIO();
     float    cx  = io.DisplaySize.x * 0.5f;
     float    cy  = io.DisplaySize.y * 0.5f;
 
     // title banner
-    ImGui::SetNextWindowPos(ImVec2(cx, cy * 0.32f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(580, 108), ImGuiCond_Always);
+    // The menu is on the left side now. The banner sits above it, same width as the menu.
+    const float menuLeft = io.DisplaySize.x * 0.06f;
+    const float panW     = std::max(460.0f, io.DisplaySize.x * 0.27f);
+    const float mainBtnH = 62.0f;   // the five main buttons (they were 44)
+    ImGui::SetNextWindowPos(ImVec2(menuLeft, io.DisplaySize.y * 0.05f), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(panW, 108), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::Begin("##banner", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -212,12 +229,14 @@ void SceneTitle::DrawGui() {
     // main panel
     bool atCap = (int)profiles.size() >= SaveData::kMaxProfiles;
     float panH = 0.0f;
-    if      (state == TitleState::MAIN)          panH = 280.0f + (showSettings ? 345.0f : 0.0f) + (atCap ? 46.0f : 0.0f);
+    if      (state == TitleState::MAIN)          panH = 280.0f + 5.0f * (mainBtnH - 44.0f) + (showSettings ? 345.0f : 0.0f) + (atCap ? 46.0f : 0.0f);
     else if (state == TitleState::NEW_GAME_NAME) panH = 160.0f;
     else if (state == TitleState::LOAD_SELECT)   panH = 70.0f + (float)profiles.size() * 52.0f + 50.0f;
 
-    float panW = 420.0f;
-    ImGui::SetNextWindowPos(ImVec2(cx, cy * 1.12f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    // left side, under the banner (moves up if the settings are open and the panel is tall)
+    float panY = std::min(io.DisplaySize.y * 0.25f, io.DisplaySize.y - panH - 20.0f);
+    if (panY < 10.0f) panY = 10.0f;
+    ImGui::SetNextWindowPos(ImVec2(menuLeft, panY), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(panW, panH), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::Begin("##menu", nullptr,
@@ -230,10 +249,10 @@ void SceneTitle::DrawGui() {
 
     // MAIN
     if (state == TitleState::MAIN) {
-        ImGui::PushFont(Fonts::medium);
+        ImGui::PushFont(Fonts::large);
         ImGui::SetCursorPosX(btnX);
         if (atCap) ImGui::BeginDisabled();
-        if (ImGui::Button("NEW GAME", ImVec2(btnW, 44))) {
+        if (ImGui::Button("NEW GAME", ImVec2(btnW, mainBtnH))) {
             PlaySelect();
             memset(nameBuf, 0, sizeof(nameBuf));
             state = TitleState::NEW_GAME_NAME;
@@ -253,7 +272,7 @@ void SceneTitle::DrawGui() {
         ImGui::SetCursorPosX(btnX);
         bool hasProfiles = !profiles.empty();
         if (!hasProfiles) ImGui::BeginDisabled();
-        if (ImGui::Button("LOAD GAME", ImVec2(btnW, 44))) {
+        if (ImGui::Button("LOAD GAME", ImVec2(btnW, mainBtnH))) {
             PlaySelect();
             RefreshProfiles();
             state = TitleState::LOAD_SELECT;
@@ -264,7 +283,7 @@ void SceneTitle::DrawGui() {
         ImGui::Spacing();
         ImGui::SetCursorPosX(btnX);
         if (ImGui::Button(showSettings ? "SETTINGS  [hide]" : "SETTINGS  [show]",
-                          ImVec2(btnW, 44))) {
+                          ImVec2(btnW, mainBtnH))) {
             PlaySelect();
             if (!showSettings) {
                 // Sync pending video to current applied settings when panel opens
@@ -355,10 +374,10 @@ void SceneTitle::DrawGui() {
             if (ImGui::IsItemHovered()) PlayHover();
         }
 
-        ImGui::PushFont(Fonts::medium);
+        ImGui::PushFont(Fonts::large);
         ImGui::Spacing();
         ImGui::SetCursorPosX(btnX);
-        if (ImGui::Button("CREDITS", ImVec2(btnW, 44))) {
+        if (ImGui::Button("CREDITS", ImVec2(btnW, mainBtnH))) {
             PlaySelect();
             showCredits = true;
         }
@@ -368,7 +387,7 @@ void SceneTitle::DrawGui() {
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::SetCursorPosX(btnX);
-        if (ImGui::Button("EXIT", ImVec2(btnW, 44))) {
+        if (ImGui::Button("EXIT", ImVec2(btnW, mainBtnH))) {
             PlaySelect();
             SDL_Event e{}; e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
