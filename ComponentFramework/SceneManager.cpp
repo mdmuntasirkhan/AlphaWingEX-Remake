@@ -7,6 +7,8 @@
 #include "SceneMuntasir.h"
 #include "SceneTestOliver.h"
 #include "SceneTitle.h"
+#include "SceneIntro.h"
+#include "SceneLogos.h"
 #include "SceneMain.h"
 #include "SceneSwitcher.h"
 
@@ -82,6 +84,7 @@ bool SceneManager::Initialize(std::string name, int width, int height) {
 			Fonts::medium = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 22.0f);
 			Fonts::large  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 32.0f);
 			Fonts::title  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 40.0f);
+			Fonts::huge   = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 72.0f);
 		}
 	}
 
@@ -106,7 +109,8 @@ bool SceneManager::Initialize(std::string name, int width, int height) {
 	// Adaptive sync (FreeSync / G-Sync) → standard vsync → uncapped
 	ApplyVsync(SaveData::current.vsyncMode);
 
-    BuildNewScene(SceneID::TITLE);
+    // The game opens with the team intro (SceneIntro). It goes to the title when it ends or is skipped.
+    BuildNewScene(IntroSettings::kPlayAtStart ? SceneID::INTRO : SceneID::TITLE);
     return true;
 }
 
@@ -141,6 +145,8 @@ void SceneManager::Run() {
 			case GameScene::OLI:    BuildNewScene(SceneID::OLI);    break;
 			case GameScene::BOSS:   BuildNewScene(SceneID::BOSS);   break;
 			case GameScene::MAIN:	BuildNewScene(SceneID::MAIN);	break;
+			case GameScene::INTRO:  BuildNewScene(SceneID::INTRO);  break;
+			case GameScene::LOGOS:  BuildNewScene(SceneID::LOGOS);  break;
 			}
 		}
 
@@ -265,6 +271,18 @@ bool SceneManager::BuildNewScene(SceneID id) {
 
 	case SceneID::MAIN:
 		currentScene = new SceneMain();
+		status = currentScene->OnCreate();
+		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
+		break;
+
+	case SceneID::INTRO:
+		currentScene = new SceneIntro();
+		status = currentScene->OnCreate();
+		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
+		break;
+
+	case SceneID::LOGOS:
+		currentScene = new SceneLogos();
 		status = currentScene->OnCreate();
 		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
 		break;

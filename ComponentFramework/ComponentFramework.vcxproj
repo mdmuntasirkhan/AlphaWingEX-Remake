@@ -181,6 +181,8 @@
     <ClCompile Include="SceneMuntasir.cpp" />
     <ClCompile Include="SceneSwitcher.cpp" />
     <ClCompile Include="SceneTitle.cpp" />
+    <ClCompile Include="SceneIntro.cpp" />
+    <ClCompile Include="SceneLogos.cpp" />
     <ClCompile Include="SceneTestJacky.cpp" />
     <ClCompile Include="Shader.cpp" />
     <ClCompile Include="Sound.cpp" />
@@ -210,6 +212,10 @@
     <ClInclude Include="SceneMain.h" />
     <ClInclude Include="SceneSwitcher.h" />
     <ClInclude Include="SceneTitle.h" />
+    <ClInclude Include="SceneIntro.h" />
+    <ClInclude Include="SceneLogos.h" />
+    <ClInclude Include="IntroTimeline.h" />
+    <ClInclude Include="IntroPost.h" />
     <ClInclude Include="SceneTestOliver.h" />
     <ClInclude Include="Version.h" />
     <ClInclude Include="Bot02.h" />

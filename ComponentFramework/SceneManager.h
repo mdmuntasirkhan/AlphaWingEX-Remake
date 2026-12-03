@@ -38,7 +38,9 @@ private:
         STG,
         OLI,
         BOSS,
-        MAIN
+        MAIN,
+        INTRO,
+        LOGOS
     };
 
     class Scene*  currentScene;

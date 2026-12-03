@@ -1,0 +1,287 @@
+#pragma once
+// IntroPost.h
+// A small "camera lens" for the intro scenes. The scene is drawn into an off-screen picture first, then this class
+// puts it on the screen with the things a real camera does:
+//   - autofocus: the whole picture can be soft (a gaussian blur) and sharpen again
+//   - glow: bright thin lines (the Tron lines) bleed light around them
+//   - tiny color fringe at the edges, film grain, dark edges (vignette)
+//   - fade to black
+//
+// The engine had no off-screen pictures (framebuffers) before this. Nothing else uses this class, so nothing else changes.
+//
+// How to use (see SceneIntro.cpp):
+//   post.OnCreate();                       once
+//   post.Begin(x, y, w, h, scale);         bind the off-screen picture (scale 1.5 = drawn 1.5x bigger, then shrunk = smoother edges)
+//   ... draw the scene ...
+//   post.End(params);                      blur, glow and put it on the real screen
+//   post.OnDestroy();
+
+#include <glew.h>
+#include <cmath>
+#include <algorithm>
+#include <iostream>
+
+namespace IntroGl {
+
+// Compile and link a small shader program from two strings. Returns 0 when it fails (the reason is printed).
+inline GLuint BuildProgram(const char* vs, const char* fs, const char* name) {
+    GLuint v = glCreateShader(GL_VERTEX_SHADER);
+    glShaderSource(v, 1, &vs, nullptr);
+    glCompileShader(v);
+    GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(f, 1, &fs, nullptr);
+    glCompileShader(f);
+
+    GLint okV = 0, okF = 0;
+    glGetShaderiv(v, GL_COMPILE_STATUS, &okV);
+    glGetShaderiv(f, GL_COMPILE_STATUS, &okF);
+    if (!okV || !okF) {
+        char log[1024] = {};
+        glGetShaderInfoLog(okV ? f : v, 1023, nullptr, log);
+        std::cout << "Intro shader '" << name << "' did not compile: " << log << "\n";
+        glDeleteShader(v);
+        glDeleteShader(f);
+        return 0;
+    }
+
+    GLuint p = glCreateProgram();
+    glAttachShader(p, v);
+    glAttachShader(p, f);
+    glLinkProgram(p);
+    glDeleteShader(v);
+    glDeleteShader(f);
+    GLint ok = 0;
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[1024] = {};
+        glGetProgramInfoLog(p, 1023, nullptr, log);
+        std::cout << "Intro shader '" << name << "' did not link: " << log << "\n";
+        glDeleteProgram(p);
+        return 0;
+    }
+    return p;
+}
+
+}  // namespace IntroGl
+
+class IntroPost {
+public:
+    struct Params {
+        float focusSigma = 0.0f;       // softness of the picture, in screen heights (0.007 = 7 pixels on a 1000 pixel tall screen). 0 = sharp
+        float glow       = 1.0f;       // strength of the glow around bright lines
+        float grain      = 0.06f;      // film grain
+        float vignette   = 0.45f;      // dark edges
+        float fringe     = 0.0035f;    // color fringe at the edges
+        float fade       = 0.0f;       // 0 = normal, 1 = black
+        float time       = 0.0f;       // moves the grain
+        float bloomThreshold = 0.22f;  // only light brighter than this makes glow
+    };
+
+    bool OnCreate() {
+        const char* fsVert =
+            "#version 450 core\n"
+            "out vec2 uv;\n"
+            "void main(){\n"
+            "  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"   // a triangle that covers the whole screen
+            "  uv = p;\n"
+            "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+            "}\n";
+
+        const char* blurFrag =
+            "#version 450 core\n"
+            "in vec2 uv;\n"
+            "out vec4 fragColor;\n"
+            "uniform sampler2D src;\n"
+            "uniform vec2 stepUV;\n"        // distance between two samples, in picture units
+            "uniform float thr;\n"          // only light above this goes in (used for the glow, 0 for the focus blur)
+            "void main(){\n"
+            "  vec3 sum = vec3(0.0);\n"
+            "  float wsum = 0.0;\n"
+            "  for (int i = -4; i <= 4; i++) {\n"
+            "    float w = exp(-float(i * i) / 8.0);\n"   // a gaussian: the outer taps count less
+            "    vec3 c = texture(src, uv + stepUV * float(i)).rgb;\n"
+            "    c = max(c - vec3(thr), vec3(0.0));\n"
+            "    sum += c * w;\n"
+            "    wsum += w;\n"
+            "  }\n"
+            "  fragColor = vec4(sum / wsum, 1.0);\n"
+            "}\n";
+
+        const char* compFrag =
+            "#version 450 core\n"
+            "in vec2 uv;\n"
+            "out vec4 fragColor;\n"
+            "uniform sampler2D scene;\n"
+            "uniform sampler2D focus;\n"
+            "uniform sampler2D bloom;\n"
+            "uniform float focusMix;\n"
+            "uniform float glow;\n"
+            "uniform float grain;\n"
+            "uniform float vig;\n"
+            "uniform float fringe;\n"
+            "uniform float fade;\n"
+            "uniform float time;\n"
+            "uniform vec2 res;\n"
+            "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
+            "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
+            "void main(){\n"
+            "  vec2 c = uv - 0.5;\n"
+            "  vec2 o = c * fringe * (0.3 + 4.0 * dot(c, c));\n"        // red and blue slide apart toward the edges, like a real lens
+            "  vec3 col;\n"
+            "  col.r = pic(uv + o).r;\n"
+            "  col.g = pic(uv).g;\n"
+            "  col.b = pic(uv - o).b;\n"
+            "  col += texture(bloom, uv).rgb * glow;\n"
+            "  float d = length(c * vec2(res.x / res.y, 1.0));\n"
+            "  col *= 1.0 - vig * smoothstep(0.35, 1.0, d);\n"
+            "  col += (hash(uv * res + fract(time) * 91.7) - 0.5) * grain;\n"
+            "  col *= 1.0 - fade;\n"
+            "  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
+            "}\n";
+
+        blurProg = IntroGl::BuildProgram(fsVert, blurFrag, "blur");
+        compProg = IntroGl::BuildProgram(fsVert, compFrag, "composite");
+        glGenVertexArrays(1, &emptyVao);
+        return blurProg != 0 && compProg != 0;
+    }
+
+    void OnDestroy() {
+        FreeTarget(scene);
+        FreeTarget(focusA);
+        FreeTarget(focusB);
+        FreeTarget(bloomA);
+        FreeTarget(bloomB);
+        if (blurProg)  { glDeleteProgram(blurProg);          blurProg = 0; }
+        if (compProg)  { glDeleteProgram(compProg);          compProg = 0; }
+        if (emptyVao)  { glDeleteVertexArrays(1, &emptyVao); emptyVao = 0; }
+    }
+
+    int Width()  const { return scene.w; }
+    int Height() const { return scene.h; }
+
+    // Start drawing into the off-screen picture. (x, y, w, h) is the real viewport, scale is how much bigger the picture is drawn.
+    void Begin(int x, int y, int w, int h, float scale) {
+        vpX = x; vpY = y; vpW = w; vpH = h;
+        const int fw = std::max(2, (int)(w * scale));
+        const int fh = std::max(2, (int)(h * scale));
+        if (fw != scene.w || fh != scene.h) {
+            MakeTarget(scene,  fw, fh, true);
+            MakeTarget(focusA, fw, fh, false);
+            MakeTarget(focusB, fw, fh, false);
+            MakeTarget(bloomA, std::max(2, fw / 2), std::max(2, fh / 2), false);
+            MakeTarget(bloomB, std::max(2, fw / 2), std::max(2, fh / 2), false);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, scene.fbo);
+        glViewport(0, 0, scene.w, scene.h);
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
+
+    // Finish: blur, glow and draw the picture onto the real screen.
+    void End(const Params& p) {
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glBindVertexArray(emptyVao);
+        glUseProgram(blurProg);
+        glUniform1i(glGetUniformLocation(blurProg, "src"), 0);
+
+        // autofocus blur (full size). The sample spacing is half of the blur size, which makes a smooth gaussian with 9 samples.
+        const float sigmaPx = p.focusSigma * (float)scene.h;
+        const bool useFocus = sigmaPx > 0.4f;
+        if (useFocus) {
+            const float step = sigmaPx * 0.5f;
+            Blur(scene.tex, focusA, step / (float)scene.w, 0.0f, 0.0f);
+            Blur(focusA.tex, focusB, 0.0f, step / (float)scene.h, 0.0f);
+        }
+
+        // glow: a tight blur first, then a wide one on top of it
+        const float tight = 0.004f * (float)scene.h * 0.5f;
+        const float wide  = 0.010f * (float)scene.h * 0.5f;
+        Blur(scene.tex, bloomA, tight / (float)scene.w, 0.0f, p.bloomThreshold);
+        Blur(bloomA.tex, bloomB, 0.0f, tight / (float)scene.h, 0.0f);
+        Blur(bloomB.tex, bloomA, wide / (float)scene.w, 0.0f, 0.0f);
+        Blur(bloomA.tex, bloomB, 0.0f, wide / (float)scene.h, 0.0f);
+
+        // onto the real screen
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(vpX, vpY, vpW, vpH);
+        glUseProgram(compProg);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, scene.tex);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, useFocus ? focusB.tex : scene.tex);
+        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, bloomB.tex);
+        glUniform1i(glGetUniformLocation(compProg, "scene"), 0);
+        glUniform1i(glGetUniformLocation(compProg, "focus"), 1);
+        glUniform1i(glGetUniformLocation(compProg, "bloom"), 2);
+        glUniform1f(glGetUniformLocation(compProg, "focusMix"), useFocus ? std::min(1.0f, sigmaPx / 0.8f) : 0.0f);
+        glUniform1f(glGetUniformLocation(compProg, "glow"), p.glow);
+        glUniform1f(glGetUniformLocation(compProg, "grain"), p.grain);
+        glUniform1f(glGetUniformLocation(compProg, "vig"), p.vignette);
+        glUniform1f(glGetUniformLocation(compProg, "fringe"), p.fringe);
+        glUniform1f(glGetUniformLocation(compProg, "fade"), p.fade);
+        glUniform1f(glGetUniformLocation(compProg, "time"), p.time);
+        glUniform2f(glGetUniformLocation(compProg, "res"), (float)vpW, (float)vpH);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0);
+        glBindVertexArray(0);
+        glUseProgram(0);
+        glEnable(GL_DEPTH_TEST);   // the engine's default
+    }
+
+private:
+    struct Target {
+        GLuint fbo = 0, tex = 0, depth = 0;
+        int w = 0, h = 0;
+    };
+
+    Target scene, focusA, focusB, bloomA, bloomB;
+    GLuint blurProg = 0, compProg = 0, emptyVao = 0;
+    int vpX = 0, vpY = 0, vpW = 1, vpH = 1;
+
+    void Blur(GLuint srcTex, const Target& dst, float sx, float sy, float thr) {
+        glBindFramebuffer(GL_FRAMEBUFFER, dst.fbo);
+        glViewport(0, 0, dst.w, dst.h);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, srcTex);
+        glUniform2f(glGetUniformLocation(blurProg, "stepUV"), sx, sy);
+        glUniform1f(glGetUniformLocation(blurProg, "thr"), thr);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+
+    static void FreeTarget(Target& t) {
+        if (t.fbo)   glDeleteFramebuffers(1, &t.fbo);
+        if (t.tex)   glDeleteTextures(1, &t.tex);
+        if (t.depth) glDeleteRenderbuffers(1, &t.depth);
+        t = Target();
+    }
+
+    static void MakeTarget(Target& t, int w, int h, bool withDepth) {
+        FreeTarget(t);
+        t.w = w;
+        t.h = h;
+        glGenTextures(1, &t.tex);
+        glBindTexture(GL_TEXTURE_2D, t.tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);   // 16 bit, so light can go brighter than white (glow)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &t.fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
+        if (withDepth) {
+            glGenRenderbuffers(1, &t.depth);
+            glBindRenderbuffer(GL_RENDERBUFFER, t.depth);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.depth);
+        }
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            std::cout << "IntroPost: off-screen picture " << w << "x" << h << " is not complete\n";
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+};

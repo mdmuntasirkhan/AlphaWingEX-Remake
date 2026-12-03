@@ -52,6 +52,12 @@
     <ClCompile Include="SceneTitle.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClCompile Include="SceneIntro.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneLogos.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Enemy.cpp">
       <Filter>Character\Enemy</Filter>
     </ClCompile>
@@ -196,6 +202,18 @@
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="SceneTitle.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneIntro.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneLogos.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="IntroTimeline.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="IntroPost.h">
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="Enemy.h">

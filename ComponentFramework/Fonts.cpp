@@ -5,4 +5,5 @@ namespace Fonts {
     ImFont* medium = nullptr;
     ImFont* large  = nullptr;
     ImFont* title  = nullptr;
+    ImFont* huge   = nullptr;
 }

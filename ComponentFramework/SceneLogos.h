@@ -1,0 +1,57 @@
+#ifndef SCENELOGOS_H
+#define SCENELOGOS_H
+
+// SceneLogos: the screens between the team intro and the title.
+//   1. FMOD logo (required by the FMOD license, shown before the player does anything)
+//   2. "Built with": the logos of the software used for the game, all together
+//   3. The notice (student project, trademarks)
+// Each page fades in and out slowly. Space, Enter, Esc or a click skips to the title,
+// but not while the FMOD page is still coming in.
+//
+// Everything is drawn with ImGui on a black screen. The logo images are in textures/logos/.
+
+#include "Scene.h"
+#include <glew.h>
+
+union SDL_Event;
+
+class SceneLogos : public Scene {
+private:
+    struct Logo {
+        GLuint tex = 0;
+        float  aspect = 1.0f;     // width / height
+    };
+
+    enum Page { PAGE_FMOD = 0, PAGE_BUILT_WITH, PAGE_NOTICE, PAGE_COUNT };
+
+    // seconds each page stays (including the fades), and the black pause between pages
+    static constexpr float kPageSeconds[PAGE_COUNT] = { 3.2f, 4.8f, 5.2f };
+    static constexpr float kFadeSeconds = 0.8f;
+    static constexpr float kGapSeconds  = 0.3f;
+    static constexpr float kNoSkipFmodSeconds = 1.8f;   // the FMOD logo cannot be skipped before it has been on screen this long
+
+    Logo   fmod;
+    Logo   logos[6];              // Visual Studio, C++, CMake, Blender, OpenGL, SDL
+    float  t = 0.0f;              // seconds since this scene started
+    bool   leaving = false;
+
+    bool   LoadLogo(Logo& logo, const char* path);
+    void   FreeLogo(Logo& logo);
+    float  PageStart(int page) const;
+    float  TotalSeconds() const;
+    void   GoToTitle();
+
+public:
+    SceneLogos();
+    virtual ~SceneLogos();
+
+    virtual bool OnCreate() override;
+    virtual void OnDestroy() override;
+    virtual void Update(const float deltaTime) override;
+    virtual void RenderBackground() override;
+    virtual void Render() const override;
+    virtual void HandleEvents(const SDL_Event& sdlEvent) override;
+    virtual void DrawGui() override;
+};
+
+#endif // SCENELOGOS_H

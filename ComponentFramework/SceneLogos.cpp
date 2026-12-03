@@ -1,0 +1,199 @@
+#include "SceneLogos.h"
+#include "SceneSwitcher.h"
+#include "Fonts.h"
+#include "imgui.h"
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+namespace {
+
+float Smooth(float x) { x = std::max(0.0f, std::min(1.0f, x)); return x * x * (3.0f - 2.0f * x); }
+
+// A line of text, centered on x. Returns nothing, the caller moves y.
+void CenterText(ImDrawList* dl, ImFont* font, float size, float cx, float y, const char* text, ImU32 col) {
+    const ImVec2 sz = font->CalcTextSizeA(size, 100000.0f, 0.0f, text);
+    dl->AddText(font, size, ImVec2(cx - sz.x * 0.5f, y), col, text);
+}
+
+ImU32 Col(int r, int g, int b, float alpha) {
+    return IM_COL32(r, g, b, (int)(255.0f * std::max(0.0f, std::min(1.0f, alpha))));
+}
+
+}  // namespace
+
+constexpr float SceneLogos::kPageSeconds[SceneLogos::PAGE_COUNT];
+
+SceneLogos::SceneLogos() {}
+
+SceneLogos::~SceneLogos() {}
+
+bool SceneLogos::LoadLogo(Logo& logo, const char* path) {
+    SDL_Surface* loaded = IMG_Load(path);
+    if (!loaded) {
+        std::cout << "SceneLogos: could not load " << path << "\n";
+        return false;
+    }
+    SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(loaded);
+    if (!rgba) return false;
+
+    glGenTextures(1, &logo.tex);
+    glBindTexture(GL_TEXTURE_2D, logo.tex);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, rgba->pitch / 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, rgba->w, rgba->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glGenerateMipmap(GL_TEXTURE_2D);                       // smooth when the logo is drawn smaller than the file
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    logo.aspect = (float)rgba->w / (float)rgba->h;
+    SDL_DestroySurface(rgba);
+    return true;
+}
+
+void SceneLogos::FreeLogo(Logo& logo) {
+    if (logo.tex) glDeleteTextures(1, &logo.tex);
+    logo = Logo();
+}
+
+bool SceneLogos::OnCreate() {
+    std::cout << "Loading SceneLogos\n";
+    // A missing logo only means an empty card, it never stops the game.
+    LoadLogo(fmod, "textures/logos/fmod_white.png");
+    const char* files[6] = {
+        "textures/logos/visualstudio.png", "textures/logos/cpp.png", "textures/logos/cmake.png",
+        "textures/logos/blender.png", "textures/logos/opengl.png", "textures/logos/sdl.png"
+    };
+    for (int i = 0; i < 6; i++) LoadLogo(logos[i], files[i]);
+    t = 0.0f;
+    leaving = false;
+    return true;
+}
+
+void SceneLogos::OnDestroy() {
+    FreeLogo(fmod);
+    for (int i = 0; i < 6; i++) FreeLogo(logos[i]);
+}
+
+float SceneLogos::PageStart(int page) const {
+    float s = 0.0f;
+    for (int i = 0; i < page; i++) s += kPageSeconds[i] + kGapSeconds;
+    return s;
+}
+
+float SceneLogos::TotalSeconds() const {
+    return PageStart(PAGE_COUNT - 1) + kPageSeconds[PAGE_COUNT - 1] + kGapSeconds;
+}
+
+void SceneLogos::GoToTitle() {
+    if (leaving) return;
+    leaving = true;
+    SceneSwitcher::Request(GameScene::TITLE);
+}
+
+void SceneLogos::Update(const float deltaTime) {
+    t += std::min(deltaTime, 0.1f);
+    if (t >= TotalSeconds()) GoToTitle();
+}
+
+void SceneLogos::RenderBackground() {
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void SceneLogos::Render() const {}
+
+void SceneLogos::HandleEvents(const SDL_Event& e) {
+    bool pressed = false;
+    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) pressed = true;
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pressed = true;
+    if (!pressed) return;
+    if (t < kNoSkipFmodSeconds) return;       // let the FMOD logo be seen first
+    GoToTitle();
+}
+
+void SceneLogos::DrawGui() {
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const float S = ds.y / 1080.0f;
+    const float cx = ds.x * 0.5f;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* fBody  = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+    ImFont* fTitle = Fonts::title  ? Fonts::title  : ImGui::GetFont();
+
+    for (int page = 0; page < PAGE_COUNT; page++) {
+        const float local = t - PageStart(page);
+        const float dur = kPageSeconds[page];
+        if (local < 0.0f || local > dur) continue;
+        const float a = std::min(Smooth(local / kFadeSeconds), Smooth((dur - local) / kFadeSeconds));
+        if (a <= 0.001f) continue;
+
+        const ImU32 white = Col(235, 242, 255, a);
+        const ImU32 soft  = Col(150, 175, 210, a);
+
+        if (page == PAGE_FMOD) {
+            const float w = 640.0f * S;
+            const float h = w / std::max(0.1f, fmod.aspect);
+            const float y = ds.y * 0.46f - h * 0.5f;
+            if (fmod.tex) dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)fmod.tex), ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), ImVec2(0, 0), ImVec2(1, 1), Col(255, 255, 255, a));
+            CenterText(dl, fBody, 24.0f * S, cx, y + h + 46.0f * S, "FMOD Studio by Firelight Technologies Pty Ltd", soft);
+        }
+
+        else if (page == PAGE_BUILT_WITH) {
+            CenterText(dl, fTitle, 34.0f * S, cx, ds.y * 0.20f, "BUILT WITH", white);
+            dl->AddLine(ImVec2(cx - 60.0f * S, ds.y * 0.20f + 58.0f * S), ImVec2(cx + 60.0f * S, ds.y * 0.20f + 58.0f * S), Col(90, 210, 255, a), 1.5f * S);
+
+            // six light cards, so the dark logos (SDL, CMake) can be read on the black screen
+            const char* names[6] = { "Visual Studio", "C++", "CMake", "Blender", "OpenGL", "SDL3" };
+            const float card = 190.0f * S, gap = 28.0f * S;
+            const float rowW = 6.0f * card + 5.0f * gap;
+            const float x0 = cx - rowW * 0.5f;
+            const float y0 = ds.y * 0.40f;
+            for (int i = 0; i < 6; i++) {
+                const float x = x0 + i * (card + gap);
+                dl->AddRectFilled(ImVec2(x, y0), ImVec2(x + card, y0 + card), Col(236, 241, 248, a * 0.95f), 14.0f * S);
+                if (logos[i].tex) {
+                    const float pad = 30.0f * S;
+                    const float maxW = card - 2.0f * pad, maxH = card - 2.0f * pad;
+                    float w = maxW, h = w / logos[i].aspect;
+                    if (h > maxH) { h = maxH; w = h * logos[i].aspect; }
+                    const float ix = x + (card - w) * 0.5f, iy = y0 + (card - h) * 0.5f;
+                    dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)logos[i].tex), ImVec2(ix, iy), ImVec2(ix + w, iy + h), ImVec2(0, 0), ImVec2(1, 1), Col(255, 255, 255, a));
+                }
+                CenterText(dl, fBody, 22.0f * S, x + card * 0.5f, y0 + card + 16.0f * S, names[i], soft);
+            }
+            CenterText(dl, fBody, 20.0f * S, cx, y0 + card + 90.0f * S, "Also: Dear ImGui and tiny_obj_loader (MIT license), Exo 2 font (SIL Open Font License)", Col(110, 135, 170, a));
+        }
+
+        else if (page == PAGE_NOTICE) {
+            float y = ds.y * 0.24f;
+            CenterText(dl, fTitle, 34.0f * S, cx, y, "NOTICE", white);
+            dl->AddLine(ImVec2(cx - 60.0f * S, y + 58.0f * S), ImVec2(cx + 60.0f * S, y + 58.0f * S), Col(90, 210, 255, a), 1.5f * S);
+            y += 110.0f * S;
+            const float step = 38.0f * S;
+            const char* lines[] = {
+                "Alpha Wing EX Remake is a student project, made at Humber College for learning.",
+                "It is a fan remake of the mobile game Alpha Wing EX.",
+                "It is not for sale and it is not made by the original creators.",
+                "",
+                "All names, logos and trademarks shown belong to their owners.",
+                "They are shown only to say what the game was made with.",
+                "",
+                "This game has flashing lights and fast movement."
+            };
+            for (const char* line : lines) {
+                if (line[0]) CenterText(dl, fBody, 26.0f * S, cx, y, line, white);
+                y += step;
+            }
+        }
+
+        // small hint, only after the FMOD logo had its time
+        if (t >= kNoSkipFmodSeconds && page != PAGE_FMOD)
+            CenterText(dl, fBody, 18.0f * S, cx, ds.y * 0.95f, "Press any key to skip", Col(90, 105, 130, a));
+    }
+}
