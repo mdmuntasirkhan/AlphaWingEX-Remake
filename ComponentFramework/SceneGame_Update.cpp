@@ -15,9 +15,38 @@ void SceneGame::Update(const float deltaTime) {
         viewMatrix       = titleShot->GetView();
         projectionMatrix = titleShot->GetProjection();
         player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime, titleShot->GetShipYaw());
-        if (titleShot->Show2DStars()) environment->Update(deltaTime);
+        if (titleShot->Show2DStars()) {
+            // The 2D stars take over from the title streaks, already at full jump speed, and the one long jump starts here
+            if (!titleWarpStarted) { environment->TriggerWarpEnter(kOpeningWarpSeconds, kOpeningWarpFadeIn); titleWarpStarted = true; }
+            environment->Update(deltaTime);
+        }
         if (FMOD_manager) FMOD_manager->Update();
+
+        // The music: the theme plays on the title and fades out when the pilot starts, and the game music starts from its
+        // beginning at that moment and fades in while the title flies into the game
+        if (titleTheme && titleTheme->IsLoaded() && bgmPlayer &&
+            SDL_GetAudioStreamQueued(bgmPlayer) < (int)titleTheme->GetLength())
+            titleTheme->Play(bgmPlayer);                                       // keeps the theme looping
+        if (!gameMusicStarted && titleShot->GetState() == TitleShot::State::TRANSITION) {
+            FMOD_manager->PlayBGMEvent(FxMainTheme);
+            gameMusicStarted = true;
+        }
+        titleMusicGain = titleShot->TitleMusicGain();
+        gameMusicGain  = titleShot->GameMusicGain();
+        ApplyMusicGains();
         return;
+    }
+
+    // The title is over: the theme is gone and the game music is at full volume
+    if (titleTheme) {
+        if (bgmPlayer) SDL_ClearAudioStream(bgmPlayer);
+        titleTheme->OnDestroy();
+        delete titleTheme;
+        titleTheme = nullptr;
+        titleMusicGain = 0.0f;
+        gameMusicGain  = 1.0f;
+        if (!gameMusicStarted) { FMOD_manager->PlayBGMEvent(FxMainTheme); gameMusicStarted = true; }
+        ApplyMusicGains();
     }
 
     if (gamePaused) return;
@@ -90,8 +119,10 @@ void SceneGame::UpdateWorld(const float deltaTime) {
 
     // Trigger warp animations requested by the level script
     if (levelDirector->PopWarpEnterRequest()) {
-        environment->TriggerWarpEnter(6.0f);
-        hudAssemble.Begin();                         // the HUD flies in during the opening jump
+        // Coming from the title, the jump is already running (it began while the title flew into the game), so it just goes on:
+        // there is only one jump, with no pause and no second start. Without the title (retry, test scenes) it starts here.
+        if (environment->IsWarpActive()) hudAssemble.Begin(0.9f, 1.0f);   // the HUD forms during the rest of the long jump
+        else { environment->TriggerWarpEnter(6.0f); hudAssemble.Begin(); }
     }
     if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
     if (levelDirector->PopWarpFullRequest())  environment->TriggerWarp(8.0f);

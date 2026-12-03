@@ -101,6 +101,7 @@ private:
 	void ResetBossFight();   // puts the boss section back to the start (Try Again)
 	void SaveGame();
 	void ApplySaveToWorld();   // puts SaveData::current (the pilot) onto the player, the score, the beacon and the sound
+	void ApplyMusicGains();     // sets the title theme and the game music volume: the saved music volume times the fade of each
 	void ApplyAudioPrefs();    // passes the saved music and sfx volume on to FMOD and the audio streams
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
 	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
@@ -133,6 +134,7 @@ private:
 
 	// The HUD fly-in: nothing is on screen at the start, the pieces float in and snap onto the ship during the opening jump
 	HudAssemble hudAssemble;
+	bool titleWarpStarted = false;   // the title has started the one long opening jump
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
 	ShieldFx shieldFx;
@@ -169,6 +171,10 @@ private:
 	// Audio — streams are borrowed from soundManager, not owned here
 	SoundManager* soundManager;
 	SDL_AudioStream* bgmPlayer;
+	Sound*           titleTheme = nullptr;   // the Alpha Wing EX theme: plays on the title through bgmPlayer, gone when the game starts
+	float            titleMusicGain = 0.0f;  // 0 to 1, how loud the title theme is (the title sets it)
+	float            gameMusicGain  = 1.0f;  // 0 to 1, how loud the FMOD game music is (1 when there is no title)
+	bool             gameMusicStarted = false;
 	SDL_AudioStream* sfxPlayer;
 	SDL_AudioStream* sfxLaserHitStream;
 	Sound* sfxLaser;

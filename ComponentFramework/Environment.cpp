@@ -1,6 +1,7 @@
 #include "Environment.h"
 #include <cstdlib>
 #include <cmath>
+#include <algorithm>
 
 Environment::Environment() :
     currentType { EnvironmentType::SPACE },
@@ -59,7 +60,8 @@ static inline float smoothstep(float p) {
     return p * p * (3.0f - 2.0f * p);
 }
 
-void Environment::TriggerWarpEnter(float duration) {
+void Environment::TriggerWarpEnter(float duration, float fadeIn) {
+    warpFadeIn   = fadeIn;
     warpMode     = WarpMode::ENTER;
     warpActive   = true;
     warpTimer    = 0.0f;
@@ -153,6 +155,9 @@ void Environment::Render() const {
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
     bool streaking = warpSpeed > 3.0f;  // covers active warp and post-exit deceleration
+    // At the start of an ENTER warp the stars can fade in (the title streaks fade out over them)
+    const float fade = (warpActive && warpMode == WarpMode::ENTER && warpFadeIn > 0.0f) ? std::min(1.0f, warpTimer / warpFadeIn) : 1.0f;
+    const int alpha = (int)(255.0f * fade);
 
     for (int i = 0; i < (int)stars.size(); i++) {
         // the arena floor covers the stars, so skip the ones behind it
@@ -182,7 +187,7 @@ void Environment::Render() const {
             drawList->AddLine(
                 ImVec2(stars[i].x, stars[i].y),
                 ImVec2(stars[i].x + streakLen, stars[i].y),
-                IM_COL32(r, g, b, 255),
+                IM_COL32(r, g, b, alpha),
                 stars[i].size
             );
         } else {

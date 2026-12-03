@@ -79,7 +79,7 @@ public:
 
     // The old HEAT LEVEL bar in the top-left panel. A scene that draws its own heat gauge turns it off. Default is on.
     void SetShowHeatBar(bool show) { showHeatBar = show; }
-    // The fly-in at the start of the level (HudAssemble.h): the score and timer panels fade in. 0 hides them, 1 is normal.
+    // The forming at the start of the level (HudAssemble.h): the pilot box and the timer grow out of the ship. 0 hides them, 1 is normal.
     void SetPanelFly(float pilotP, float timerP) { pilotFly = pilotP; timerFly = timerP; }
     // The vertex count of the background draw list right after the health bar was drawn (DrawSurroundingBars sets it).
     int  GetHealthEndVertex() const { return healthEndVtx; }

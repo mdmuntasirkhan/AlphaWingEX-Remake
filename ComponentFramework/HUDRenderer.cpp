@@ -61,8 +61,11 @@ void HUDRenderer::DrawHUD() {
     if (pilotFly <= 0.001f && timerFly <= 0.001f) return;     // the panels have not flown in yet
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
 
-    // Game HUD (always visible). At the start of the level the box slides in from the left, like the rest of the HUD.
-    ImGui::SetNextWindowPos(ImVec2(20.0f - 0.40f * screen.x * HudAssemble::Rest(pilotFly), 20.0f), ImGuiCond_Always);
+    // Where the HUD grows out of at the start of the level: the middle of the ship
+    const ImVec2 shipCenter = shieldValid ? ImVec2(shieldCx, shieldCy) : ImVec2(screen.x * 0.5f, screen.y * 0.5f);
+
+    // Game HUD (always visible)
+    ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(318, 350), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
@@ -251,7 +254,10 @@ void HUDRenderer::DrawHUD() {
     }
 
     ImGui::TextDisabled("ESC  Pause");
-    HudAssemble::Fade(ImGui::GetWindowDrawList(), 0, HudAssemble::Clamp01(pilotFly * 3.3f));   // the whole panel, text and bars
+    if (pilotFly < 1.0f) {
+        HudAssemble::OpenClip(ImGui::GetWindowDrawList(), screen);                 // so it is not cut off while it grows
+        HudAssemble::Fly(ImGui::GetWindowDrawList(), 0, pilotFly, shipCenter);     // the whole panel, text and bars
+    }
     ImGui::End();
 
     // Level Timer
@@ -264,7 +270,7 @@ void HUDRenderer::DrawHUD() {
         ImGuiIO& io = ImGui::GetIO();
         // Camera debug sits at cx ± 190 (380 px wide, centered).
         // Pin the timer's right edge 10 px left of that panel's left edge.
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 200.0f, 20.0f - 0.30f * screen.y * HudAssemble::Rest(timerFly)),
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 200.0f, 20.0f),
                                 ImGuiCond_Always, ImVec2(1.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.03f, 0.05f, 0.13f, 0.90f));
         ImGui::PushStyleColor(ImGuiCol_Border,   ImVec4(0.15f, 0.55f, 1.0f,  0.55f));
@@ -287,7 +293,10 @@ void HUDRenderer::DrawHUD() {
         ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f,  1.0f), "%02d", ss);
         ImGui::PopFont();
 
-        HudAssemble::Fade(ImGui::GetWindowDrawList(), 0, HudAssemble::Clamp01(timerFly * 3.3f));
+        if (timerFly < 1.0f) {
+            HudAssemble::OpenClip(ImGui::GetWindowDrawList(), screen);
+            HudAssemble::Fly(ImGui::GetWindowDrawList(), 0, timerFly, shipCenter);
+        }
         ImGui::End();
         ImGui::PopStyleColor(2);
     }

@@ -16,6 +16,7 @@
 //    bullet->SpawnHoming(MissileDock::SlotPos(slotIndex, player->GetPosition()), ...);   // the missile leaves from its slot
 #include "Mesh.h"
 #include "Shader.h"
+#include "HudAssemble.h"
 #include <Matrix.h>
 #include <Vector.h>
 #include <MMath.h>
@@ -58,8 +59,8 @@ public:
         return Vec3(ship.x + kSlots[slot].x, ship.y + kSlots[slot].y, ship.z);
     }
 
-    // The fly-in at the start of the level (see HudAssemble.h): 0 = no missile is there, 1 = all three sit in their slots.
-    // Each missile comes in from far away with the same magnet move as a reload, one after the other.
+    // The forming at the start of the level (see HudAssemble.h): 0 = no missile is there, 1 = all three sit in their slots.
+    // Each missile grows out of the middle of the ship into its slot, one after the other.
     void SetAssemble(float p) { assemble = Clamp01(p); }
 
     // Call once per frame. reload is Bullet::GetReloadFraction (0 to 1, restarts after every missile that comes back).
@@ -97,7 +98,7 @@ public:
                     const float a = Clamp01((assemble - 0.22f * (float)i) / 0.56f);   // slot 0 first, slot 2 lands at the very end
                     if (a <= 0.0f) continue;
                     if (a < 1.0f) {
-                        SetModel(shader, ModelFor(i, a, Smooth(Clamp01(a / 0.2f)), 0.0f));   // no spin: it floats in straight
+                        SetModel(shader, ModelGrow(i, HudAssemble::Out(a)));
                         mesh->Render();
                         continue;
                     }
@@ -140,10 +141,19 @@ private:
         glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, m);
     }
 
+    // A missile growing out of the middle of the ship into its slot (the forming at the start of the level). e goes from 0 (inside the ship) to 1.
+    Matrix4 ModelGrow(int i, float e) const {
+        const Slot& sl = kSlots[i];
+        const Vec3 p(ship.x + sl.x * e, ship.y + sl.y * e, ship.z + sl.z * e);
+        return MMath::translate(p) *
+               MMath::rotate(sl.pitch, Vec3(0.0f, 0.0f, 1.0f)) *
+               MMath::rotate(sl.yaw,   Vec3(0.0f, 1.0f, 0.0f)) *
+               MMath::scale(kScale * e, kScale * e, kScale * e);
+    }
+
     // The matrix of one slot. arrive is 0 for a missile that sits in its slot, or 0 to 1 for one that is flying in.
     // sizeMul scales the missile (the grow in, and the flash).
-    // spinMul 0 takes the roll and the turn away (the fly-in at the start of the level).
-    Matrix4 ModelFor(int i, float arrive, float sizeMul, float spinMul = 1.0f) const {
+    Matrix4 ModelFor(int i, float arrive, float sizeMul) const {
         const Slot& sl = kSlots[i];
         const float bob = 0.02f * std::sin(time * 2.2f + 1.7f * (float)i);        // a slow hover
         Vec3 p(ship.x + sl.x, ship.y + sl.y + bob, ship.z + sl.z);
@@ -155,8 +165,8 @@ private:
             p.x += -1.7f * rest;
             p.y += -1.0f * rest + std::sin(3.14159265f * e) * 0.30f;               // the curve
             p.z +=  0.9f * rest;
-            yaw  = sl.yaw + 60.0f * rest * spinMul;
-            spin = 540.0f * rest * spinMul;
+            yaw  = sl.yaw + 60.0f * rest;
+            spin = 540.0f * rest;
         }
         return MMath::translate(p) *
                MMath::rotate(sl.pitch, Vec3(0.0f, 0.0f, 1.0f)) *

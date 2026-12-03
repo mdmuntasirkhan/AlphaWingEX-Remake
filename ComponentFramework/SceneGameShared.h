@@ -23,6 +23,10 @@
 #include "imgui.h"
 #include "FMOD_AudioManager.h"
 
+// The opening hyper jump. It starts while the title flies into the game and goes on into the level: one jump, no pause.
+constexpr float kOpeningWarpSeconds = 9.0f;     // how long the jump takes to slow down from full speed to normal
+constexpr float kOpeningWarpFadeIn  = 0.8f;     // the 2D stars fade in this long when the jump starts, over the fading 3D streaks
+
 // FMOD event names and music pitch settings. Same values as SceneMain.h.
 namespace {
     const std::string FxMainBank      = "MainBank";

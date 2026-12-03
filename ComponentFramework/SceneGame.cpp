@@ -209,9 +209,16 @@ bool SceneGame::OnCreate() {
     FMOD_manager->loadBank(FxMainBank, "audio/bank/AlphaWingEX.bank");
 
     FMOD_manager->loadEvent(FxMainTheme, "event:/BGM/BGM-Dynamic");
-    FMOD_manager->PlayBGMEvent(FxMainTheme);
     FMOD_manager->setMasterPitch(FxNormalPitch);
     FMOD_manager->SetBGMVolume(0.0f);
+    if (bossTestMode) {
+        // no title in the test scene: the game music starts at once (the title starts it when the pilot is ready)
+        FMOD_manager->PlayBGMEvent(FxMainTheme);
+        gameMusicStarted = true;
+        gameMusicGain = 1.0f;
+    } else {
+        gameMusicGain = 0.0f;
+    }
 
     FMOD_manager->loadEvent(FxSFXLaser, "event:/SFX/SFX-LaserShoot");
     FMOD_manager->loadEvent(FxSFXLaserHit, "event:/SFX/SFX-LaserHit");
@@ -336,6 +343,17 @@ bool SceneGame::OnCreate() {
         if (!titleShot->OnCreate()) return false;
         titleShot->SetMenuSounds([this]() { FMOD_manager->PlaySFXEvent(FxUIClick); },
                                  [this]() { FMOD_manager->PlaySFXEvent(FxUIClick); });
+
+        // The title music: the Alpha Wing EX theme on the music stream. Two copies are queued so the loop is seamless
+        // (Update queues another one before they run out). It starts silent and fades up with the title.
+        titleTheme = new Sound("audio/music/AlphaWing-MainTheme.wav");
+        titleTheme->OnCreate();
+        if (bgmPlayer && titleTheme->IsLoaded()) {
+            titleMusicGain = 0.0f;
+            ApplyMusicGains();
+            titleTheme->Play(bgmPlayer);
+            titleTheme->Play(bgmPlayer);
+        }
     }
 
     return true;
@@ -464,6 +482,11 @@ void SceneGame::OnDestroy() {
         uiClickSound = nullptr;
     }
     hoverStream = nullptr; // owned by soundManager, destroyed below
+    if (titleTheme) {
+        titleTheme->OnDestroy();
+        delete titleTheme;
+        titleTheme = nullptr;
+    }
 
     // Audio — soundManager owns bgmPlayer/sfxPlayer/sfxLaserHitStream/hoverStream
     if (soundManager) {

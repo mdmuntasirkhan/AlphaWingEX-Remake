@@ -36,13 +36,18 @@ void SceneGame::ApplySaveToWorld() {
     ApplyAudioPrefs();
 }
 
+// The music volume of the two tracks: the saved music volume times how far each one is faded in (title theme, then the game music)
+void SceneGame::ApplyMusicGains() {
+    if (bgmPlayer) SDL_SetAudioStreamGain(bgmPlayer, musicVolume * titleMusicGain);
+    if (FMOD_manager) FMOD_manager->SetBGMVolume(musicVolume * gameMusicGain);
+}
+
 void SceneGame::ApplyAudioPrefs() {
-    SDL_SetAudioStreamGain(bgmPlayer, SaveData::current.musicVolume);
     SDL_SetAudioStreamGain(sfxPlayer, SaveData::current.sfxVolume);
     if (hoverStream) SDL_SetAudioStreamGain(hoverStream, SaveData::current.sfxVolume * GameConst::kHoverStreamGain);
     musicVolume = SaveData::current.musicVolume;
     sfxVolume   = SaveData::current.sfxVolume;
-    FMOD_manager->SetBGMVolume(SaveData::current.musicVolume);
+    ApplyMusicGains();
     FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
 }
 

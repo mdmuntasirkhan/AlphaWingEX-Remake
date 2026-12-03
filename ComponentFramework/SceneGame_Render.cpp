@@ -222,10 +222,9 @@ void SceneGame::DrawGui() {
     hudRenderer->SetShowMissileBars(false);                 // the missiles show on the ship now
     hudRenderer->SetShowHeatBar(false);                     // the thermal trace replaces the old bar in the top-left panel
 
-    // The pieces around the ship fly in at the start of the level (HudAssemble.h): they are drawn as always,
-    // then everything that was just added to the draw list is moved and faded by how far the piece is.
+    // The pieces around the ship form at the start of the level (HudAssemble.h): they are drawn as always,
+    // then everything that was just added to the draw list is squeezed into the ship and grows out by how far the piece is.
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const int ringStart = bg->VtxBuffer.Size;
     hudRenderer->DrawSurroundingBars();                     // health and shield bars
     const int healthEnd = hudRenderer->GetHealthEndVertex();    // the health bar is first, the shield bar comes after it
@@ -234,9 +233,9 @@ void SceneGame::DrawGui() {
     if (!gameOver && haveShield)
         shieldFx.Draw(bg, ImVec2(sx, sy), srx, sry);        // electricity around the shield
     if (haveShield && healthEnd >= ringStart) {
-        // Two pieces, each flies in on its own: the health bar (first in the list), then the shield bar with its electricity (the rest)
-        HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), HudAssemble::kHealthFly, screen, healthEnd);
-        HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), HudAssemble::kShieldFly, screen);
+        // Two pieces, each grows out of the ship on its own: the health bar (first in the list), then the shield bar with its electricity (the rest)
+        HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), ImVec2(sx, sy), healthEnd);
+        HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), ImVec2(sx, sy));
     }
     hudRenderer->DrawHUD();
     if (!gamePaused && !gameOver)
@@ -248,7 +247,7 @@ void SceneGame::DrawGui() {
         else
             coreHeat.DrawTrace(bg);                             // no ship position: the old corner
         coreHeat.DrawOverlay(bg);
-        HudAssemble::Fly(bg, heatStart, hudAssemble.Get(HudAssemble::HEAT), HudAssemble::kHeatFly, screen);
+        HudAssemble::Fly(bg, heatStart, hudAssemble.Get(HudAssemble::HEAT), haveShield ? ImVec2(sx, sy) : ImGui::GetMainViewport()->GetCenter());
     }
     if (bossSpider && bossSpider->IsOnScreen()) {
         hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),

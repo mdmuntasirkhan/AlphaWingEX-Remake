@@ -73,6 +73,8 @@ bool SceneLogos::OnCreate() {
     for (int i = 0; i < 6; i++) LoadLogo(logos[i], files[i]);
     t = 0.0f;
     leaving = false;
+    skipping = false;
+    skipT = 0.0f;
     return true;
 }
 
@@ -102,6 +104,10 @@ void SceneLogos::GoToTitle() {
 
 void SceneLogos::Update(const float deltaTime) {
     t += std::min(deltaTime, 0.1f);
+    if (skipping && !leaving) {
+        skipT += std::min(deltaTime, 0.1f);
+        if (skipT >= kSkipFadeSeconds) GoToTitle();
+    }
     if (t >= TotalSeconds()) GoToTitle();
 }
 
@@ -119,7 +125,7 @@ void SceneLogos::HandleEvents(const SDL_Event& e) {
     if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pressed = true;
     if (!pressed) return;
     if (t < kNoSkipFmodSeconds) return;       // let the FMOD logo be seen first
-    GoToTitle();
+    skipping = true;                          // fade to black first (see DrawGui), the scene changes after that
 }
 
 void SceneLogos::DrawGui() {
@@ -129,6 +135,14 @@ void SceneLogos::DrawGui() {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* fBody  = Fonts::medium ? Fonts::medium : ImGui::GetFont();
     ImFont* fTitle = Fonts::title  ? Fonts::title  : ImGui::GetFont();
+
+    // The scene is replaced in the middle of this frame, and its logo pictures are deleted with it. A picture still in the draw
+    // list would then be gone or show a wrong image (the cards stayed but the icons were missing). So on the frame that leaves
+    // after a skip nothing with a picture is drawn, only black.
+    if (leaving && skipping) {
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ds, IM_COL32(0, 0, 0, 255));
+        return;
+    }
 
     for (int page = 0; page < PAGE_COUNT; page++) {
         const float local = t - PageStart(page);
@@ -218,5 +232,11 @@ void SceneLogos::DrawGui() {
         // small hint, only after the FMOD logo had its time
         if (t >= kNoSkipFmodSeconds && page != PAGE_FMOD)
             CenterText(dl, fBody, 18.0f * S, cx, ds.y * 0.95f, "Press any key to skip", Col(90, 105, 130, a));
+    }
+
+    // a skip fades the whole screen to black quickly
+    if (skipping) {
+        const float k = std::min(1.0f, skipT / kSkipFadeSeconds);
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ds, IM_COL32(0, 0, 0, (int)(255.0f * k)));
     }
 }

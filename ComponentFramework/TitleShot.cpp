@@ -78,7 +78,7 @@ TitleShot::TitleShot()
     : state(State::TITLE), time(0.0f), transTime(0.0f), startTime(0.0f), scroll(0.0f),
       aspect(16.0f / 9.0f), gameFov(48.0f), menuAlpha(0.0f), blackFade(1.0f),
       camPos{ 0.0f, 0.0f, 0.0f }, camDir{ 0.0f, 0.0f, -1.0f }, camFov(38.0f),
-      shipPos(-34.0f, 2.6f, -62.0f), shipBank(0.0f), shipPitch(0.0f), shipYaw(0.0f),
+      shipPos(-30.0f, 2.2f, -46.0f), shipBank(0.0f), shipPitch(0.0f), shipYaw(0.0f),
       handoffTex(0), handoffChecked(false), handoffAlpha(0.0f),
       streakAlpha(1.0f), lightAlpha(1.0f), beaconReady(false), beaconStart{ 0.0f, 0.0f, -16.0f },
       program(0), vao(0), vbo(0), drawW(1920.0f), drawH(1080.0f) {}
@@ -184,7 +184,7 @@ float TitleShot::ShipArrival(float tt) const {
 // The ship comes in from the very back: far away, behind the stars, small, flying toward us and to the right, and then it settles.
 TitleShot::F3 TitleShot::ShipTitlePos(float tt) const {
     const F3 rest = ShipRestPos(tt);
-    const F3 from{ -34.0f, 2.6f, -62.0f };
+    const F3 from{ -30.0f, 2.2f, -46.0f };
     return Lerp3(from, rest, ShipArrival(tt));
 }
 
@@ -194,7 +194,7 @@ void TitleShot::TitleCamera(float tt, const F3& ship, F3& pos, F3& dir, float& f
     pos = F3{ ship.x + off.x, ship.y + off.y, ship.z + off.z };
     const F3 target{ ship.x + 1.1f, ship.y + 0.05f, ship.z };
     dir = Norm(F3{ target.x - pos.x, target.y - pos.y, target.z - pos.z });
-    fov = 38.0f - 2.0f * Seg(tt, 0.0f, 14.0f);
+    fov = 31.0f - 2.0f * Seg(tt, 0.0f, 14.0f);          // a tight view that pushes in slowly, so the ship and the light read big
 }
 
 // The satellite enters from the top left, a little in front of the ship, and drifts toward the middle.
@@ -205,9 +205,12 @@ TitleShot::F3 TitleShot::BeaconTitlePos(float tt) const {
     TitleCamera(tt, ship, cp, cd, cf);
     const F3 right = Norm(Cross(cd, F3{ 0.0f, 1.0f, 0.0f }));
     const F3 up = Cross(right, cd);
-    const float rx = Lerp(-3.6f, 0.4f, Seg(tt, 6.0f, 20.0f));
-    const float ry = 1.2f;
     const float dist = 6.5f;
+    // placed by how much of the screen it takes (not in world units), so it stays in view whatever the field of view is
+    const float halfH = tanf(cf * 0.5f * 3.14159265f / 180.0f) * dist;
+    const float halfW = halfH * std::max(0.5f, aspect);
+    const float rx = halfW * Lerp(-0.72f, 0.08f, Seg(tt, 6.0f, 20.0f));
+    const float ry = halfH * 0.52f;
     return F3{ cp.x + right.x * rx + up.x * ry + cd.x * dist,
                cp.y + right.y * rx + up.y * ry + cd.y * dist,
                cp.z + right.z * rx + up.z * ry + cd.z * dist };
@@ -282,8 +285,9 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
         handoffTex = SceneSwitcher::TakeHandoff();
     }
     if (handoffTex) {
-        handoffAlpha = 1.0f - Sm(tt / kHandoffSeconds);
-        blackFade = 0.0f;
+        // the notice goes see-through a little after the title starts to come up from black, so you see the title through it
+        handoffAlpha = 1.0f - Sm((tt - 0.3f) / (kHandoffSeconds - 0.3f));
+        blackFade = 1.0f - Sm(tt / (kHandoffSeconds - 0.6f));
         if (tt >= kHandoffSeconds) FreeHandoff();
     } else {
         blackFade = 1.0f - Sm(tt / 0.9f);
@@ -507,13 +511,13 @@ TitleShot::Action TitleShot::DrawMenu() {
     }
 
     // Fade in from black at the very start
+    if (blackFade > 0.002f) {
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(255.0f * blackFade)));
+    }
     if (handoffTex && handoffAlpha > 0.002f) {
         // the last picture of the scene before the title (OpenGL pictures are upside down, so the v of the image is flipped)
         dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)handoffTex), ImVec2(0.0f, 0.0f), ImVec2(W, H),
                      ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32(255, 255, 255, (int)(255.0f * handoffAlpha)));
-    }
-    if (blackFade > 0.002f) {
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(255.0f * blackFade)));
     }
     return result;
 }

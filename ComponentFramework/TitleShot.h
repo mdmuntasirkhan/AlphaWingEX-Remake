@@ -68,7 +68,18 @@ public:
     Vec3  GetShipPos()   const { return shipPos; }
     float GetShipBank()  const { return shipBank; }
     float GetShipPitch() const { return shipPitch; }
-    float GetShipYaw()   const { return shipYaw; }    // degrees, turn around the up axis (0 = nose to the right)
+    float GetShipYaw()   const { return shipYaw; }
+    // The music: the Alpha Wing EX theme plays on the title and fades out when the pilot starts, then the game music fades in.
+    // Both are 0 to 1 and are multiplied by the music volume.
+    float TitleMusicGain() const {
+        if (state == State::DONE) return 0.0f;
+        const float in = Sm(time / 4.0f);
+        return (state == State::TITLE) ? in : std::min(in, 1.0f - Sm(transTime / 3.0f));
+    }
+    float GameMusicGain() const {
+        if (state == State::TITLE) return 0.0f;
+        return (state == State::DONE) ? 1.0f : Sm((transTime - 1.5f) / 3.5f);
+    }    // degrees, turn around the up axis (0 = nose to the right)
 
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
@@ -84,7 +95,7 @@ private:
     struct Blob { float x, y, z, radius; float r, g, b; };
 
     static constexpr float kStarsFrom = 4.8f;
-    static constexpr float kHandoffSeconds = 1.6f;   // how long the picture of the old scene takes to fade out
+    static constexpr float kHandoffSeconds = 3.0f;   // how long the picture of the old scene (the notice) takes to fade out over the title
 
     // Math helpers
     static float Sm(float x);

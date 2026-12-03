@@ -30,8 +30,8 @@ using namespace MATH;
 // when another enemy dies. To keep following the SAME enemy, we remember where it was last frame
 // and pick the closest candidate of the same kind to that spot. That is the "continuity match".
 //
-// Nothing is drawn until the reticle has been placed (the first Update). SetAssemble(0 to 1) is the fly-in at the start of the level:
-// the four corners come in from outside the screen like magnets and the rest fades in. 1 is the normal full reticle.
+// Nothing is drawn until the reticle has been placed (the first Update). SetAssemble(0 to 1) is the forming at the start of the level:
+// the four corners grow out of the ship one after the other into their places and the rest grows out with them. 1 is the normal full reticle.
 //
 // Header only on purpose, so no change to the Visual Studio project is needed.
 class TargetingSystem {
@@ -311,9 +311,10 @@ public:
             if (state == State::LOCKED)  { cr = 110; cg = 255; cb = 150; }     // locked: green
         }
         if (flash > 0.55f) { cr = 232; cg = 255; cb = 240; }                   // a short bright flash at the moment of lock
-        const float ga = std::min(1.0f, assemble * 1.6f);                       // the fly-in: everything but the corners fades in over the first part
-        auto colRaw = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
-        auto col = [&](float a) { return colRaw(a * ga); };
+        auto col = [&](float a) { return IM_COL32(cr, cg, cb, (int)(255.0f * std::min(1.0f, std::max(0.0f, a)))); };
+        // The forming at the start of the level: the pieces grow out of the middle of the ship (see HudAssemble.h)
+        const int vStart = dl->VtxBuffer.Size;
+        const ImVec2 shipC = toScreen(Vec3(shipPos.x, shipPos.y, GameConst::kWorldZ));
 
         // Crisp lines. The reticle moves smoothly, so its points land between pixels, and a thin diagonal-capable line gets smeared
         // over two pixel rows and flickers while it moves. Every line of the reticle is straight up-down or left-right, so each one
@@ -375,25 +376,17 @@ public:
         //   searching  a plain thin L
         //   focusing   the same plain L in orange, its arms grow longer as the focus fills up
         //   locked     a long L with a solid square on the corner point and a faint second L just outside it
+        int vCornersStart = 0, vCornersEnd = 0;
         {
             const float arm   = wh(kBracketLen * u1 * (lk ? 1.5f : (state == State::ACQUIRE) ? 1.0f + 0.5f * u : 1.0f));
+            vCornersStart = dl->VtxBuffer.Size;
             for (int i = 0; i < 4; i++) {
+                const int vCorner = dl->VtxBuffer.Size;
+                const ImVec2 p = sn(toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ)));
                 const float sx = (i & 1) ? 1.0f : -1.0f;      // screen side: left or right
                 const float sy = (i < 2) ? -1.0f : 1.0f;      // screen side: top or bottom
-                ImVec2 p = sn(toScreen(Vec3(cpx[i], cpy[i], GameConst::kWorldZ)));
-                float cornerA = 1.0f;
-                if (assemble < 1.0f) {
-                    // The fly-in: each corner is its own piece. It starts far outside, on its own side, floats in straight and is pulled in one after the other.
-                    const float pc   = std::min(1.0f, std::max(0.0f, (assemble - 0.10f * (float)i) / 0.70f));
-                    const float rest = 1.0f - HudAssemble::Magnet(pc);
-                    const float away = 0.5f * std::max(vp->Size.x, vp->Size.y);    // how far outside it starts
-                    const float relX = (p.x - c.x) + sx * away * rest;
-                    const float relY = (p.y - c.y) + sy * away * rest;
-                    p = sn(ImVec2(c.x + relX, c.y + relY));
-                    cornerA = std::min(1.0f, pc * 3.0f);
-                }
-                hl(p.x, p.x - sx * arm, p.y, colRaw(0.95f * cornerA));        // the two arms of the L, sharing the corner pixel
-                vl(p.x, p.y, p.y - sy * arm, colRaw(0.95f * cornerA));
+                hl(p.x, p.x - sx * arm, p.y, col(0.95f));        // the two arms of the L, sharing the corner pixel
+                vl(p.x, p.y, p.y - sy * arm, col(0.95f));
                 if (lk) {
                     const float dq = wh(2.4f * u1);                                          // solid square just inside the corner point
                     const float qx = floorf(p.x) - sx * dq, qy = floorf(p.y) - sy * dq;
@@ -405,14 +398,16 @@ public:
                     hl(o.x, o.x - sx * a2, o.y, col(0.45f));
                     vl(o.x, o.y, o.y - sy * a2, col(0.45f));
                 }
+                // each corner grows out of the ship on its own, one after the other
+                HudAssemble::Fly(dl, vCorner, std::min(1.0f, std::max(0.0f, (assemble - 0.12f * (float)i) / 0.64f)), shipC);
             }
+            vCornersEnd = dl->VtxBuffer.Size;
         }
 
         // The cut crosshair: just the four end ticks, with an empty centre. They tighten as the lock comes in.
         {
             const float e   = lk ? 1.0f : (state == State::ACQUIRE) ? std::min(1.0f, u * 1.5f) : 0.0f;
-            const float spread = (1.0f - HudAssemble::Magnet(std::min(1.0f, assemble * 1.25f))) * 80.0f * u1;   // the ticks start wide and close in
-            const float gap = wh((kTickGap + (kTickGapLock - kTickGap) * e) * u1 + spread);
+            const float gap = wh((kTickGap + (kTickGapLock - kTickGap) * e) * u1);
             const float len = wh(kTickLen * u1 * (lk ? 1.15f : 1.0f));
             const float a   = (state == State::SEARCH) ? 0.6f : 0.85f;
             const ImVec2 cc = sn(c);
@@ -525,6 +520,11 @@ public:
                 }
             }
         }
+
+        // everything that is not a corner (the scan lines, the ticks, the text) grows out of the ship together
+        const float pAll = std::min(1.0f, assemble * 1.3f);
+        HudAssemble::Fly(dl, vStart, pAll, shipC, vCornersStart);
+        HudAssemble::Fly(dl, vCornersEnd, pAll, shipC);
     }
 
     static const char* KindName(Kind k) {

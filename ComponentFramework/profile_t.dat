@@ -1,4 +1,4 @@
-profile rrrr
+profile t
 shards 0
 highscore 0
 health 100
@@ -6,7 +6,7 @@ lives 3
 score 0
 posx -6.21343
 posy 0
-wavetime 0.616
+wavetime 1.117
 haslostshards 0
 lostshardposx 0
 lostshardposy 0
