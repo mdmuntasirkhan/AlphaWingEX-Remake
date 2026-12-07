@@ -47,7 +47,8 @@ Player::Player() :  mesh { nullptr },
 					prevShieldRecharging { false },
 					shieldPhase01Cooldown   { 0.0f },
 					shieldPhase02Cooldown   { 0.0f },
-					shieldRechargedCooldown { 0.0f }
+					shieldRechargedCooldown { 0.0f },
+					heatRecovery{ 0.1f }
 {
 	// leave Empty
 }

@@ -595,6 +595,9 @@ void SceneMain::HandleEvents(const SDL_Event& sdlEvent) {
                 player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
             }
             break;
+        case SDL_SCANCODE_4:
+            DamagePlayer(200);
+            break;
         default:
             player->HandleEvents(sdlEvent);
             break;
