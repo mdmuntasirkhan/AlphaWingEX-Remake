@@ -51,6 +51,7 @@ private:
     float    warpTimer;
     float    warpDuration;
     float    warpSpeed;         // current star speed multiplier (1.0 = normal)
+    float    warpFadeIn = 0.0f; // seconds the stars take to fade in at the start of an ENTER warp
     float    postWarpSpeed;     // speed at the moment EXIT warp ended
     float    postWarpCooldown;  // seconds remaining in post exit deceleration
 
@@ -85,7 +86,8 @@ public:
     float GetJitterY() const;
 
     // WARP_ENTER
-    void TriggerWarpEnter(float duration = 10.0f);
+    // fadeIn: the stars fade in over this many seconds when the warp starts (0 = at once)
+    void TriggerWarpEnter(float duration = 10.0f, float fadeIn = 0.0f);
     // WARP_EXIT
     void TriggerWarpExit(float duration = 10.0f);
     // WARP_FULL

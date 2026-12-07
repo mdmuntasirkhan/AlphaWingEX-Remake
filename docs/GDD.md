@@ -1,0 +1,139 @@
+# Alpha Wing EX Remake: Game Design Document
+
+Living document. We update it every time something in the game changes.
+Last updated: Dec 3, 2026 (from the code on branch Muntasir, commit 3f0d67f, plus the changes in the change log)
+
+Anything marked TO DECIDE is something Muntasir has not answered yet. Nothing here is a promise until it is crossed off.
+
+---
+
+## 1. What this game is
+
+Alpha Wing EX Remake is a 2.5D side scrolling space shooter. It is a remake of Alpha Wing EX by Microspace, a J2ME phone game I played as a kid. The game world is flat (the ship and enemies live on one plane), but everything is real 3D models seen through a perspective camera, so it has depth and lighting.
+
+It is built from scratch in C++ with SDL3, OpenGL, ImGui for the menus and FMOD for the music. It runs on Windows, built with Visual Studio.
+
+It is my midstone project at Humber College and it will be shown in class in the middle of December 2026.
+
+Where I want it to go after school: a space shooter that slowly turns into a first person ship management game at the end. That is the dream. The class version is the shooter part only.
+
+## 2. The player's fantasy
+
+You are the pilot of the Alpha Wing, a small fast ship, going through a hostile field of asteroids, bots and a boss. You shoot, you dodge, you manage your heat and your shield, and you spend the shards you collect to make the ship better.
+
+The feeling I want: fast, a bit risky, and always one more thing to manage (heat, shield, missiles). Not a bullet hell where you only dodge. You have tools and you have to use them at the right time.
+
+## 3. How the game flows
+
+1. Logos scene (FMOD logo, software logos, notice).
+2. Intro scene.
+3. Title. There is one title only. The notice fades into it (the last logo page stays on screen while the game loads, then fades out over the title). The ship flies in from the far back. When a pilot is ready, the title flies into the game and starts ONE long hyper jump (about 14 seconds in all) that goes on into the level without a pause: the 2D stars take over at full jump speed and slow down to normal while the HUD forms around the ship. It is one continuous camera shot inside the game scene, with the menu on the right: NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT. NEW GAME asks for a pilot name, LOAD GAME lists the saved pilots (and the high scores), SETTINGS has sound and video, CREDITS shows who made the game. When a pilot is ready the camera flows into gameplay, no scene cut. The old title scene was removed.
+4. Level 1, then Level 2 (starts at 180 seconds on the level timeline).
+5. Boss section: warning, gate, spider boss fight, ending.
+6. Game over screen: TRY AGAIN (rewinds the level), TITLE, EXIT.
+
+## 4. Controls
+
+| Input | What it does |
+|---|---|
+| W A S D | Move the ship |
+| Space or left click | Fire laser |
+| Right click | Fire homing missile (limited, reloads on its own) |
+| E | Turn the shield on or off |
+| Q (hold 3 seconds) | Hyperspace warp |
+| Tab (Shift+Tab) | Switch the lock to the next (previous) enemy |
+| 1 / 2 / 3 | Buy upgrades: thrust, max health, health regen |
+| Esc | Pause menu |
+
+Dev keys (not for the final demo): F3 jump to game, F5 boss test, F6 start boss section, F7 kill boss, I gives 9999 shards, F9 debug overlay, F10 camera window, F12 wireframe.
+
+## 5. Core systems
+
+### Ship and movement
+The ship has thrust and friction, not instant movement. It has a speed cap and it stops at the edge of the screen. It rolls a little when you go up or down. The screen edge is worked out from the window aspect ratio so it works on wide and normal screens.
+
+### Health and lives
+100 health to start, 3 lives. When health hits zero you lose a life and health refills. When lives hit zero it is game over. Health can regen slowly after you buy the regen upgrade.
+
+### Weapons
+- Laser: fires fast, small random spread. If you fire while locked on an enemy, the laser curves toward it a little.
+- Missiles: 3 in the dock, one comes back every 3 seconds. They launch straight, slow down and then steer to the target, and speed up for the hit. Right click fires one.
+- Lock on (targeting system): Tab picks a target. Priority for auto picks is Bot02, then Bot01, then asteroids.
+
+### Heat
+Every shot adds heat. Laser with Space is 4.5, click is 3.5, missile is 15. The shield adds heat too (18 per second while it is on). Heat cools by 12 per second. If heat reaches 100 the ship overheats and locks down: no shield, no weapons, the ship flashes red until it cools to zero. This is the main thing that stops you from just holding fire.
+
+### Shield
+10 seconds of shield from a full charge. How fast it recharges depends on how much you used: under 80 percent used is fast, 80 percent and up is slower, 90 percent or running dry is the slowest. Sounds play at the warning points. While the shield is on you take no damage and it can reflect bullets.
+
+### Shards (currency) and upgrades
+Enemies drop shards. Upgrades cost 5 times how many you already bought of that upgrade. Thrust gives 5 percent more power, health gives 50 more max health, regen adds a little more per second.
+
+### Warp
+Hold Q for 3 seconds to trigger a hyperspace warp. It runs for 10 seconds. The level timeline can also trigger warp by itself with events.
+
+## 6. Enemies
+
+- Asteroids: big and small, they spin, break and get knocked back. Spawn rate is set by the level script.
+- Bot01: chases the player with a spring style steer. Comes in waves: standard (one at a time), pincer (top and bottom at once), shielded (hovers at distance, shield goes on and off).
+- Bot02: the mini boss. Shoots gold orbs at you.
+- Spider boss (BossSpider): animated mesh (creep, walk, skitter), has its own arena, bullets and guided missiles, and a second phase under half health.
+
+## 7. Levels and the level director
+
+A level is a list of timed events (a script). The LevelDirector walks that list while the level time runs. Events spawn environment chunks, change phase, spawn bot groups, set the asteroid rate, start warp, or start the boss encounter. When the boss encounter starts the timeline waits (holds) until the boss is done.
+
+Level 1 and Level 2 each have their own script file. Adding a new level means adding a new script and registering it in the game scene.
+
+## 8. Audio
+
+FMOD runs the dynamic music (BGM-Dynamic). The pitch drops when the player gets hit, and it changes for phase 2 of the boss. Sound effects (laser, explosions, missile hits, shield) are played through SDL audio pipes. Jackie owns the audio side.
+
+I am also making my own remixes of the original chords in Ableton. The deadmau5 track that is in the repo is an experiment and has to go before any public release.
+
+## 9. Save system
+
+Profiles are saved as profile_<name>.dat, machine settings (video, volume) are in settings.dat. The game autosaves every 10 seconds and when you lose a life, quit, or go back to the title. Default profile name is "Player".
+
+## 10. Look and feel
+
+- World plane at z = -10, camera at z = 5.7, field of view 48 degrees.
+- Phong lit models, with additive glow for thrust and shield.
+- Red flash on hit, ship flashes red when overheated.
+- HUD in ImGui: health, lives, heat gauge, shield, missile dock, targeting, shard count.
+- The HUD forms around the ship. At the start of a level nothing of the HUD is on screen. During the opening hyper jump every piece starts hidden inside the ship and grows outward from it into its own place, one after the other, with no spinning: the health bar, the shield bar, the heat trace, the three missiles, the four brackets of the autofocus, and last the shard numbers with the three life ships, and the timer. They are all in place before the jump ends. After the cinematic warp (hold Q) the same forming plays again, faster.
+- One cursor. The autofocus reticle is the only cursor while flying. The Windows arrow is hidden in the game and only shows where there is a menu (title, pause, game over). The reticle draws nothing until it has a place in front of the ship, so no stray crosshair shows at the start.
+- Lock on starts when the jump ends. During the jump the reticle floats in front of the ship but cannot lock.
+- Title shot: 3D star streaks, camera flows into the game view, ship eases to the left side of the screen.
+
+## 10b. Credits and who did what
+
+- Muntasir: core game scene, player, heat, shield, targeting, title shot, level system, refactor.
+- Jackie: audio (FMOD) and HUD/UI, door and laser boss.
+- Oliver: gameplay feel, the spider boss and Level 2.
+
+## 11. What is done and what is not
+
+Done and running: ship, laser, missiles, lock on, heat, shield, shards and upgrades, asteroids, Bot01, Bot02, level director with two levels, spider boss, pause menu, settings, save and load, title shot.
+
+Still to do before the class demo: see claude/AUDIT_AND_REFACTOR_PLAN.md and the review notes. The big ones are cleaning the old scenes out, removing cheat and dev keys from the demo build, and deciding where NEW GAME goes.
+
+Later (after class): glow and lens look on the title, shard bag and death with the Echo (lost shard beacon) and rewind, autofocus hints, on-screen key hints (a keyboard layout that appears in the HUD style, with W A S D, the shoot key, the shield key and so on lit up live while the player presses them, used to teach the controls), credits scene, music remixes, logo cleanup, and the first person ship management part.
+
+## 12. Change log
+
+| Date | What changed |
+|---|---|
+| Dec 3, 2026 | First draft of this document. |
+| Dec 2026 | SceneMuntasir renamed to SceneGame and split into 6 files. Title shot added. |
+| Dec 3, 2026 | Mesh files moved into folders, all paths now live in MeshPaths.h. The 88 MB deadmou5 wave is no longer loaded. |
+| Dec 3, 2026 | One title only. Old title scene removed. New menu (TitleMenu) inside the title shot: NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT. Pilot names are limited to letters, numbers, - and _. A new pilot cannot reuse an existing name. |
+| Dec 3, 2026 | HUD fly-in (HudAssemble.h) during the opening jump. The autofocus reticle no longer draws before it is placed (it showed a plus sign in the middle of the screen). Lock on starts after the jump. The Windows arrow is hidden while flying. |
+| Dec 3, 2026 | HUD pieces fly in separately, no rotation. The notice (last logo page) no longer fades to black: it stays while the game loads and the title fades it out (a copy of the last picture is kept when a scene changes). Title menu comes in sooner and the ship flies in from the far back. Long frames are clamped to 0.1 s, so a loading scene no longer jumps the new scene forward. |
+| Dec 3, 2026 | The HUD now forms from inside the ship (grows outward) instead of flying in from the sides. One long opening hyper jump: it starts during the title move and continues into the level (before there were two jumps with a pause between them). The notice page is one second shorter. |
+| Dec 3, 2026 | The notice now goes see-through over about 3 s while the title comes up from black behind it (the title view is tighter and the ship starts closer, so it reads through the notice). Title music: the Alpha Wing EX theme loops on the title menu and fades out when NEW GAME starts, while the game music (FMOD BGM-Dynamic) starts and fades in during the opening jump. Both follow the saved music volume. |
+| Dec 3, 2026 | Fixed the glitch when a logo page is skipped (cards stayed but the icons were missing). The scene was replaced in the middle of a frame and its logo pictures were deleted while the frame still pointed at them. A skip now fades to black first, and the frame that leaves draws only black. |
+| Dec 3, 2026 | Logo pages: each key press goes to the next page (after a quick fade to black), and on the notice it goes on to the title. Before, a key skipped everything. The satellite on the title is now placed by screen fraction, so it stays in view. |
+| Dec 3, 2026 | A key on the notice now works: it fades to black and goes to the title, which comes up from black (no picture of the notice is kept in that case). The title shows only the title and the menu: the bottom key hint on the main menu and the debug windows (F9, F10) are hidden while the title is on. |
+| Dec 3, 2026 | Fixed a one frame flash of the pilot box, timer and missiles when the title ends (their start values said fully shown, and the frame is drawn before the HUD forming starts). They now start hidden. |
+| Dec 3, 2026 | The top-left pilot box (ImGui window) is removed. New left side readouts without windows: all the pictures are the real game meshes, drawn live: three small Alpha Wing ships at the very top for the lives (a lost life is a dark ship), the shard mesh (same as the shards in the level) next to the shard number, and the real satellite beacon (slowly turning, with its glow) next to the lost shard number, only while shards are lost. They grow out of the ship with the rest of the HUD. Gone from the screen with the box: score and high score, pilot name, the beacon text, the warp drive bar and the ESC hint. The top center timer, the top right debug window and the camera window stay. |

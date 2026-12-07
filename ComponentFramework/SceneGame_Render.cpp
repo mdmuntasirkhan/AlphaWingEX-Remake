@@ -1,0 +1,279 @@
+// AlphaWingEX-Remake
+// Author: Muntasir
+// Brief:  SceneGame: drawing (background, 3D, ImGui).
+
+#include "SceneGameShared.h"
+
+// RenderBackground — pure OpenGL nebula drawn before 3D so it can't tint game objects
+void SceneGame::RenderBackground() {
+    // Clear to black
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // Query actual viewport so this isn't hardcoded to 1920x1080
+    GLint vp[4];
+    glGetIntegerv(GL_VIEWPORT, vp);
+    int W = vp[2], H = vp[3];
+
+    // Nebula occupies the top 33% of screen.
+    // GL y=0 is at bottom, so top-33% maps to GL y = H*0.67 .. H
+    int solidBottom = (int)(H * 0.85f); // top 15%: solid blue
+    int gradBottom  = (int)(H * 0.67f); // top 33%: gradient starts here
+
+    glEnable(GL_SCISSOR_TEST);
+
+    // Solid blue band (top 15%)
+    glScissor(0, solidBottom, W, H - solidBottom);
+    glClearColor(10.f/255.f, 30.f/255.f, 120.f/255.f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Gradient band (15%–33%): black at bottom, blue at top
+    int gradH = solidBottom - gradBottom;
+    const int steps = 24;
+    for (int i = 0; i < steps; i++) {
+        int y0 = gradBottom + (i * gradH) / steps;
+        int y1 = gradBottom + ((i + 1) * gradH) / steps;
+        float t = (float)i / (steps - 1); // 0=transparent(bottom), 1=solid(top)
+        glScissor(0, y0, W, y1 - y0);
+        glClearColor(10.f/255.f * t, 30.f/255.f * t, 120.f/255.f * t, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    // The gate and the arena floor are drawn over the nebula and still behind all the 3D objects
+    if (!environment->IsWarpActive()) {
+        if (bossEncounter->IsArenaVisible()) bossArena->RenderBackground();
+        if (bossEncounter->IsGateVisible()) bossEncounter->GetGate().RenderBackground();   // the hull goes on top of the floor
+    }
+}
+
+// Render
+void SceneGame::Render() const {
+    bool anyWarp = environment->IsWarpActive();
+
+    glEnable(GL_DEPTH_TEST);
+    glClear(GL_DEPTH_BUFFER_BIT); // color already set by RenderBackground
+
+    // The title shot: nebula and star streaks first, behind everything
+    if (TitleOn()) titleShot->RenderWorld();
+
+    if (drawInWireMode) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    else                glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+    glUseProgram(shader->GetProgram());
+
+    glUniform3f(shader->GetUniformID("lightPos"), 0.0f, 50.0f, GameConst::kCameraZ);
+    glUniform3f(shader->GetUniformID("viewPos"),  0.0f,  0.0f, GameConst::kCameraZ);
+
+    // The missiles under the ship go first, so the shield glow of the player draws over them
+    if (!TitleOn()) missileDock.Render(shader, projectionMatrix, viewMatrix);
+
+    // Player always visible during any warp
+    player->Render(shader, projectionMatrix, viewMatrix);
+
+    // The satellite the ship is chasing in the title (the real lost-shard beacon is drawn further down)
+    if (TitleOn()) titleShot->RenderBeacon(shader, projectionMatrix, viewMatrix);
+
+    // Enemies, bullets and level geometry hidden during any warp (and during the title)
+    if (!anyWarp && !TitleOn()) {
+        glUniform4f(shader->GetUniformID("color"), 1.0f, 1.0f, 0.0f, 1.0f);
+        bullet->Render(shader, projectionMatrix, viewMatrix);
+
+        levelDirector->Render(shader, projectionMatrix, viewMatrix);
+        asteroid->Render(shader, projectionMatrix, viewMatrix);
+        bot01->Render(shader, projectionMatrix, viewMatrix);
+        bot02->Render(shader, projectionMatrix, viewMatrix);
+        if (bossSpider) bossSpider->Render(shader, projectionMatrix, viewMatrix);
+        if (bossBullets) bossBullets->Render(shader, projectionMatrix, viewMatrix);
+    }
+
+    // Energy shards — additive emissive spinning orbs
+    if (!shards.empty()) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glUniform1f(shader->GetUniformID("emissive"), 1.0f);
+        glUniform4f(shader->GetUniformID("color"), 1.0f, 0.85f, 0.1f, 0.9f);
+        for (int i = 0; i < (int)shards.size(); i++) {
+            Matrix4 m = MMath::translate(shards[i].pos) *
+                        MMath::rotate(shards[i].angle, Vec3(0.0f, 0.0f, 1.0f)) *
+                        MMath::scale(0.12f, 0.12f, 0.12f);
+            glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, m);
+            shardMesh->Render();
+        }
+        glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
+
+    // Shard beacon — satellite marker at death position (manages its own GL state)
+    shardBeacon->Render(shader, projectionMatrix, viewMatrix);
+
+    // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
+    if (!TitleOn() && !environment->IsFullWarp())
+        hudRenderer->RenderCounterMeshes(shader, shardMesh, hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
+
+    glUseProgram(0);
+
+    // The arena floor covers the stars, so only the open space above and below it shows them
+    if (bossArena && bossEncounter->IsArenaVisible() && !anyWarp) {
+        float maskTop, maskBottom, maskLeft, maskRight;
+        bossArena->GetStarMask(maskTop, maskBottom, maskLeft, maskRight);
+        environment->SetStarMask(maskTop, maskBottom, maskLeft, maskRight);
+
+        // the corridor hull covers the whole height of the screen
+        if (bossEncounter->IsGateVisible()) {
+            bossEncounter->GetGate().GetStarMask(maskTop, maskBottom, maskLeft, maskRight);
+            environment->SetStarMask2(maskTop, maskBottom, maskLeft, maskRight);
+        }
+    }
+    else {
+        environment->SetStarMask(0.0f, 0.0f);
+    }
+
+    // Stars — ImGui draws these on top of 3D (fine; they're small background dots)
+    // The title has its own 3D stars, the normal ones take over near the end of the title move
+    if (!TitleOn() || titleShot->Show2DStars()) environment->Render();
+}
+
+void SceneGame::DrawGui() {
+    // the title shows only the title and the menu: no debug window
+    if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
+
+    // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
+    // (the title menu, the pause menu, the game over screen and the F10 window).
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug;
+    if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
+    // The title menu replaces the HUD while the title is on
+    if (TitleOn()) {
+        const TitleShot::Action act = titleShot->DrawMenu();
+        if (act == TitleShot::Action::GAME_STARTED) {
+            ApplySaveToWorld();   // the pilot that was picked (new or loaded) goes onto the world
+        } else if (act == TitleShot::Action::VOLUMES_CHANGED) {
+            ApplyAudioPrefs();
+        } else if (act == TitleShot::Action::QUIT) {
+            SDL_Event quitEvent{};
+            quitEvent.type = SDL_EVENT_QUIT;
+            SDL_PushEvent(&quitEvent);
+        }
+        return;
+    }
+
+    // Camera Debug
+    if (showCameraDebug && !TitleOn()) {
+        ImGuiIO& io = ImGui::GetIO();
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 20.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(380, 0), ImGuiCond_Always);
+        ImGui::SetNextWindowBgAlpha(0.88f);
+        ImGui::Begin("##camdbg", nullptr,
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize   |
+            ImGuiWindowFlags_NoMove     | ImGuiWindowFlags_NoScrollbar |
+            ImGuiWindowFlags_AlwaysAutoResize);
+
+        ImGui::TextColored(ImVec4(0.4f, 0.9f, 1.0f, 1.0f), "CAMERA DEBUG  [F10]");
+        ImGui::Separator();
+
+        bool changed = ImGui::SliderFloat("FOV", &debugCameraFOV, 25.0f, 75.0f, "%.1f deg");
+
+        // Preset buttons
+        ImGui::Spacing();
+        static const char*  presetLabels[] = { "30deg", "40deg", "48deg", "50deg", "60deg", "70deg" };
+        static const float  presetFOVs[]   = {  30.0f,   40.0f,   48.0f,   50.0f,   60.0f,   70.0f };
+        for (int i = 0; i < 6; i++) {
+            if (ImGui::Button(presetLabels[i])) { debugCameraFOV = presetFOVs[i]; changed = true; }
+            ImGui::SameLine();
+        }
+        ImGui::NewLine();
+
+        // Show derived camera Z
+        float halfFov  = debugCameraFOV * GameConst::kPi / 180.0f * 0.5f;
+        float dist     = 7.0f / tanf(halfFov);
+        float camZ     = GameConst::kWorldZ + dist;
+        ImGui::TextDisabled("Camera Z: %.2f   Dist to objects: %.2f", camZ, dist);
+
+        // Dev key reference — collapsed by default, click to expand
+        ImGui::Spacing();
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("DEV KEYS")) {
+            ImGui::TextDisabled("F1   SceneSTG (placeholder)");
+            ImGui::TextDisabled("F2   SceneJA  (Jacky test scene)");
+            ImGui::TextDisabled("F3   SceneGame (skip title)");
+            ImGui::TextDisabled("F5   Spider boss test scene");
+            ImGui::TextDisabled("F6   Start boss section / skip the gate");
+            ImGui::TextDisabled("F7   Kill the spider boss");
+            ImGui::TextDisabled("F9   Debug overlay  (Minimal / Detailed)");
+            ImGui::TextDisabled("F10  This window");
+            ImGui::TextDisabled("Q    Hold 3s — trigger full warp");
+            ImGui::TextDisabled("F12  Wireframe toggle");
+        }
+
+        ImGui::End();
+
+        // Apply live — rebuild matrices whenever slider or button changed
+        if (changed) {
+            viewMatrix       = MMath::lookAt(Vec3(0.0f, 0.0f, camZ), Vec3(0.0f, 0.0f, -1.0f), Vec3(0.0f, 1.0f, 0.0f));
+            projectionMatrix = MMath::perspective(debugCameraFOV, currentAspect, 0.1f, 100.0f);
+            glUseProgram(shader->GetProgram());
+            glUniform3f(shader->GetUniformID("viewPos"), 0.0f, 0.0f, camZ);
+        }
+    }
+
+    if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
+    hudRenderer->SetCamera(viewMatrix, projectionMatrix);   // the ring must use this frame's camera (full screen and resize change it)
+
+    // The pieces around the ship form at the start of the level (HudAssemble.h): they are drawn as always,
+    // then everything that was just added to the draw list is squeezed into the ship and grows out by how far the piece is.
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+    const int ringStart = bg->VtxBuffer.Size;
+    hudRenderer->DrawSurroundingBars();                     // health and shield bars
+    const int healthEnd = hudRenderer->GetHealthEndVertex();    // the health bar is first, the shield bar comes after it
+    float sx = 0.0f, sy = 0.0f, srx = 0.0f, sry = 0.0f;
+    const bool haveShield = hudRenderer->GetShieldEllipse(sx, sy, srx, sry);
+    if (!gameOver && haveShield)
+        shieldFx.Draw(bg, ImVec2(sx, sy), srx, sry);        // electricity around the shield
+    if (haveShield && healthEnd >= ringStart) {
+        // Two pieces, each grows out of the ship on its own: the health bar (first in the list), then the shield bar with its electricity (the rest)
+        HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), ImVec2(sx, sy), healthEnd);
+        HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), ImVec2(sx, sy));
+    }
+    hudRenderer->DrawHUD();                                 // the level timer
+    hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // shards, and the lost shards (the lives are 3D ships, drawn in Render)
+    if (!gamePaused && !gameOver)
+        targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
+    if (!gameOver) {
+        const int heatStart = bg->VtxBuffer.Size;
+        if (haveShield)
+            coreHeat.DrawTraceUnder(bg, ImVec2(sx, sy), sry);   // under the bars, close to the ship
+        else
+            coreHeat.DrawTrace(bg);                             // no ship position: the old corner
+        coreHeat.DrawOverlay(bg);
+        HudAssemble::Fly(bg, heatStart, hudAssemble.Get(HudAssemble::HEAT), haveShield ? ImVec2(sx, sy) : ImGui::GetMainViewport()->GetCenter());
+    }
+    if (bossSpider && bossSpider->IsOnScreen()) {
+        hudRenderer->DrawBossBar("SPIDER BOSS", bossSpider->GetHealthFraction(), bossSpider->GetHealthTrailFraction(),
+            BossSpider::kPhase2At, BossSpider::kPhase3At);
+    }
+
+    // The dash: a red lane and a WARNING at the top while the boss gets ready
+    float laneY, laneX, laneStrength;
+    if (bossSpider && bossSpider->GetDashLane(laneY, laneX, laneStrength)) {
+        hudRenderer->DrawDashLane(laneY, laneX, BossSpider::kDashLaneHalf, laneStrength);
+        hudRenderer->DrawAttackWarning("SPIDER BOSS DASH INCOMING", bossSpider->GetDashWarningTime());
+    }
+
+    // The big WARNING, after the corridor, right before the boss arrives
+    if (bossEncounter->GetStage() == BossEncounter::Stage::WARNING) {
+        hudRenderer->DrawBossWarning(bossEncounter->GetWarningTime());
+    }
+
+    hudRenderer->DrawPauseMenu();
+    hudRenderer->DrawGameOver();
+
+    // The fade and the banner go last, so they cover everything
+    hudRenderer->DrawFade(bossEncounter->GetFade());
+    hudRenderer->DrawBanner("SPIDER BOSS DEFEATED", "CHECKPOINT", bossEncounter->GetBannerAlpha());
+}

@@ -10,6 +10,7 @@ namespace Fonts {
     extern ImFont* medium;  // 22 px — leaderboard header, subtitle
     extern ImFont* large;   // 32 px — timer MM:SS digits
     extern ImFont* title;   // 40 px — "ALPHA WING EX" banner
+    extern ImFont* huge;    // 72 px — big title on the title screen
 }
 
 #endif // FONTS_H

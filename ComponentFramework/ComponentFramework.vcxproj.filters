@@ -46,7 +46,31 @@
     <ClCompile Include="SceneManager.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
-    <ClCompile Include="SceneTitle.cpp">
+    <ClCompile Include="TitleMenu.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneIntro.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="TitleShot.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneGame_Input.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneGame_Update.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneGame_Collisions.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneGame_Actions.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneGame_Render.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="SceneLogos.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
     <ClCompile Include="Enemy.cpp">
@@ -100,7 +124,7 @@
     <ClCompile Include="SceneMain.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
-    <ClCompile Include="SceneMuntasir.cpp">
+    <ClCompile Include="SceneGame.cpp">
       <Filter>Scene\TestScenes</Filter>
     </ClCompile>
     <ClCompile Include="SceneSwitcher.cpp">
@@ -137,6 +161,7 @@
   <ItemGroup>
     <ClInclude Include="DebugOverlay.h" />
     <ClInclude Include="GameConstants.h" />
+    <ClInclude Include="MeshPaths.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Version.h" />
     <ClInclude Include="Debug.h" />
@@ -192,7 +217,28 @@
     <ClInclude Include="SceneManager.h">
       <Filter>Scene</Filter>
     </ClInclude>
-    <ClInclude Include="SceneTitle.h">
+    <ClInclude Include="TitleMenu.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="TitleUi.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneIntro.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="TitleShot.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneGameShared.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="SceneLogos.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="IntroTimeline.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="IntroPost.h">
       <Filter>Scene</Filter>
     </ClInclude>
     <ClInclude Include="Enemy.h">
@@ -255,7 +301,7 @@
     <ClInclude Include="SceneTestOliver.h">
       <Filter>Scene\TestScenes</Filter>
     </ClInclude>
-    <ClInclude Include="SceneMuntasir.h">
+    <ClInclude Include="SceneGame.h">
       <Filter>Scene\TestScenes</Filter>
     </ClInclude>
     <ClInclude Include="SceneTestJacky.h">

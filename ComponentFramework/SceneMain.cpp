@@ -1,4 +1,5 @@
 #include <glew.h>
+#include "MeshPaths.h"
 #include <iostream>
 #include <cstdlib>
 #include <cmath>
@@ -90,22 +91,22 @@ bool SceneMain::OnCreate() {
 
     // Player
     player = new Player();
-    if (player->OnCreate("meshes/Temp_AlphaWingEX.obj") == false) {
+    if (player->OnCreate(MeshPath::kPlayerShip) == false) {
         std::cout << "Player failed to load!\n";
         return false;
     }
 
     // Asteroid
     asteroid = new Asteroid();
-    if (asteroid->OnCreate("meshes/Temp_Asteroid.obj") == false) {
+    if (asteroid->OnCreate(MeshPath::kAsteroid) == false) {
         std::cout << "Asteroid failed to load!\n";
         return false;
     }
 
     // Bot01
     bot01 = new Bot01();
-    if (bot01->OnCreate("meshes/Temp_AlphaWing_Enemy_Bot01.obj",
-        "meshes/Temp_Asteroid.obj") == false) {
+    if (bot01->OnCreate(MeshPath::kBot01,
+        MeshPath::kAsteroid) == false) {
         std::cout << "Bot01 failed to load!\n";
         return false;
     }
@@ -113,12 +114,12 @@ bool SceneMain::OnCreate() {
     // Bot02
     bot02 = new Bot02();
     if (bot02->OnCreate(
-        "meshes/Temp_AlphaWingEX_Bot02.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Cockpit.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Fin.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Thrust.obj",
-        "meshes/Temp_Asteroid.obj",
-        "meshes/Temp_AlphaWingEX_Bot02_Bullet.obj") == false) {
+        MeshPath::kBot02,
+        MeshPath::kBot02Cockpit,
+        MeshPath::kBot02Fin,
+        MeshPath::kBot02Thrust,
+        MeshPath::kAsteroid,
+        MeshPath::kBot02Bullet) == false) {
         std::cout << "Bot02 failed to load!\n";
         return false;
     }
@@ -126,8 +127,8 @@ bool SceneMain::OnCreate() {
     // Spider boss, its bullets, the steel floor and the gate. They are built in every game, so there is no loading stutter
     // when the boss section starts. The boss does nothing until the encounter activates it.
     bossBullets = new BossBullets();
-    if (bossBullets->OnCreate("meshes/Temp_AlphaWingEX_Bot02_Bullet.obj",
-        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+    if (bossBullets->OnCreate(MeshPath::kBot02Bullet,
+        MeshPath::kPlayerMissile) == false) {
         std::cout << "BossBullets failed to load!\n";
         return false;
     }
@@ -148,8 +149,8 @@ bool SceneMain::OnCreate() {
 
     // Bullet - handles regular bullets and missiles
     bullet = new Bullet();
-    if (bullet->OnCreate("meshes/Temp_AlphaWing_Bullet.obj",
-        "meshes/Temp_AlphaWing_PlayerShip_Missile.obj") == false) {
+    if (bullet->OnCreate(MeshPath::kPlayerBullet,
+        MeshPath::kPlayerMissile) == false) {
         std::cout << "Bullet failed to load!\n";
         return false;
     }
@@ -164,7 +165,7 @@ bool SceneMain::OnCreate() {
     }
 
     // Shard mesh (placeholder: bullet OBJ spun tiny — swap later for a real crystal)
-    shardMesh = new Mesh("meshes/Temp_AlphaWing_Bullet.obj");
+    shardMesh = new Mesh(MeshPath::kPlayerBullet);
     if (shardMesh->OnCreate() == false) {
         std::cout << "Shard mesh not found!\n";
         return false;

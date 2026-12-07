@@ -38,6 +38,9 @@ public:
     // Calling Place() again while active replaces the previous pile (same as DS rules).
     void Place(const Vec3& position, int shardCount);
 
+    // Move the beacon without restarting its animation (the title shot flies it around)
+    void MoveTo(const Vec3& position) { pos = position; }
+
     // Deactivate and clear without collection (old beacon replaced by a new death).
     void Clear();
 
@@ -51,6 +54,15 @@ public:
     void Render(Shader* shader,
                 const Matrix4& projection,
                 const Matrix4& view) const;
+
+    // The same satellite with a model matrix of the caller (the HUD draws it small next to the lost shard number).
+    // It does not need to be active. glowTime drives the pulse of the glow, shade 0 to 1 darkens everything.
+    void RenderAt(Shader* shader,
+                  const Matrix4& projection,
+                  const Matrix4& view,
+                  const Matrix4& model,
+                  float glowTime,
+                  float shade = 1.0f) const;
 
     bool IsActive()    const { return active; }
     int  GetCount()    const { return count; }

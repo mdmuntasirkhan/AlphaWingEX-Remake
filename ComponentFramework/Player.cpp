@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "MeshPaths.h"
 #include "Mesh.h"
 #include "GameConstants.h"
 #include <MMath.h>
@@ -64,35 +65,35 @@ bool Player::OnCreate(const char* meshFile) {
 	}
 
 	// Cockpit mesh
-	cockpitMesh = new Mesh("meshes/Temp_AlphaWingEX_Cockpit.obj");
+	cockpitMesh = new Mesh(MeshPath::kPlayerCockpit);
 	if (cockpitMesh->OnCreate() == false) {
 		std::cout << "Cockpit mesh not found!\n";
 		return false;
 	}
 
 	// Magnet attachment mesh
-	attachmentMesh = new Mesh("meshes/Temp_AlphaWingEX_Attachment01.obj");
+	attachmentMesh = new Mesh(MeshPath::kPlayerAttachment);
 	if (attachmentMesh->OnCreate() == false) {
 		std::cout << "Attachment mesh not found!\n";
 		return false;
 	}
 
 	// Shield Mesh
-	shieldMesh = new Mesh("meshes/Temp_AlphaWing_Shield.obj");
+	shieldMesh = new Mesh(MeshPath::kPlayerShield);
 	if (shieldMesh->OnCreate() == false) {
 		std::cout << "Shield mesh not found!\n";
 		return false;
 	}
 
 	// Thrust Mesh
-	thrustMesh = new Mesh("meshes/Temp_AlphaWing_Thrust.obj");
+	thrustMesh = new Mesh(MeshPath::kPlayerThrust);
 	if (thrustMesh->OnCreate() == false) {
 		std::cout << "Thrust mesh not found!\n";
 		return false;
 	}
 
 	
-	damageFlashMesh = new Mesh("meshes/quad.obj");
+	damageFlashMesh = new Mesh(MeshPath::kQuad);
 	if (damageFlashMesh->OnCreate() == false) {
 		std::cout << "Thrust mesh not found!\n";
 		return false;
@@ -307,6 +308,20 @@ void Player::Update(float deltaTime) {
 }
 
 
+void Player::RenderLifeIcon(Shader* shader, const Matrix4& projectionMatrix, const Matrix4& viewMatrix,
+							const Matrix4& model, float shade) const {
+	glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, projectionMatrix);
+	glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, viewMatrix);
+	glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
+	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+	glUniform4f(shader->GetUniformID("color"), 0.72f * shade, 0.76f * shade, 0.82f * shade, 1.0f);
+	mesh->Render();
+	glUniform4f(shader->GetUniformID("color"), 0.10f * shade, 0.45f * shade, 1.0f * shade, 1.0f);
+	cockpitMesh->Render();
+	glUniform4f(shader->GetUniformID("color"), 0.72f * shade, 0.05f * shade, 0.08f * shade, 1.0f);
+	attachmentMesh->Render();
+}
+
 void Player::Render(Shader* shader,
 					const Matrix4& projectionMatrix,
 					const Matrix4& viewMatrix) const {
@@ -485,4 +500,18 @@ void Player::Reset() {
 	shieldTimer        = 0.0f;
 	shieldRechargeRate = rechargeRateBase;
 	thrustTimer = 0.0f;
+}
+
+// Used by the title shot: the ship floats where the title wants it, banked and pitched, with its engine glow alive
+void Player::SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime, float yawDeg) {
+	pos = p;
+	velocity = Vec3(0.0f, 0.0f, 0.0f);
+	rollAngle = 0.0f;
+	rollVelocity = 0.0f;
+	thrustTimer += deltaTime;
+	modelMatrix = MMath::translate(pos) *
+				  MMath::rotate(yawDeg,   Vec3(0.0f, 1.0f, 0.0f)) *
+				  MMath::rotate(pitchDeg, Vec3(0.0f, 0.0f, 1.0f)) *
+				  MMath::rotate(bankDeg,  Vec3(1.0f, 0.0f, 0.0f)) *
+				  MMath::scale(0.3f, 0.3f, 0.3f);
 }

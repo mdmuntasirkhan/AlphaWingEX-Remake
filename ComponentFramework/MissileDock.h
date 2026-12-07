@@ -10,12 +10,13 @@
 // The dock does not own any game state. Every frame it reads the missile count and the reload fraction from Bullet.
 //
 // Usage (SceneMuntasir):
-//    missileDock.OnCreate("meshes/Temp_AlphaWing_PlayerShip_Missile.obj");
+//    missileDock.OnCreate(MeshPath::kPlayerMissile);
 //    missileDock.Update(dt, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());
 //    missileDock.Render(shader, projectionMatrix, viewMatrix);      // BEFORE player->Render, so the shield glow draws over the missiles
 //    bullet->SpawnHoming(MissileDock::SlotPos(slotIndex, player->GetPosition()), ...);   // the missile leaves from its slot
 #include "Mesh.h"
 #include "Shader.h"
+#include "HudAssemble.h"
 #include <Matrix.h>
 #include <Vector.h>
 #include <MMath.h>
@@ -58,6 +59,10 @@ public:
         return Vec3(ship.x + kSlots[slot].x, ship.y + kSlots[slot].y, ship.z);
     }
 
+    // The forming at the start of the level (see HudAssemble.h): 0 = no missile is there, 1 = all three sit in their slots.
+    // Each missile grows out of the middle of the ship into its slot, one after the other.
+    void SetAssemble(float p) { assemble = Clamp01(p); }
+
     // Call once per frame. reload is Bullet::GetReloadFraction (0 to 1, restarts after every missile that comes back).
     void Update(float dt, const Vec3& shipPos, int count, int maxCount, float reload) {
         dt = std::min(dt, 0.05f);
@@ -89,6 +94,15 @@ public:
         glUniform4f(shader->GetUniformID("color"), 1.0f, 1.0f, 0.0f, 1.0f);   // same yellow as the flying missile
         for (int i = 0; i < slots; i++) {
             if (i < ready) {
+                if (assemble < 1.0f) {
+                    const float a = Clamp01((assemble - 0.22f * (float)i) / 0.56f);   // slot 0 first, slot 2 lands at the very end
+                    if (a <= 0.0f) continue;
+                    if (a < 1.0f) {
+                        SetModel(shader, ModelGrow(i, HudAssemble::Out(a)));
+                        mesh->Render();
+                        continue;
+                    }
+                }
                 SetModel(shader, ModelFor(i, 0.0f, 1.0f));
                 mesh->Render();
             } else if (i == ready && arrive > 0.0f) {
@@ -127,6 +141,16 @@ private:
         glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, m);
     }
 
+    // A missile growing out of the middle of the ship into its slot (the forming at the start of the level). e goes from 0 (inside the ship) to 1.
+    Matrix4 ModelGrow(int i, float e) const {
+        const Slot& sl = kSlots[i];
+        const Vec3 p(ship.x + sl.x * e, ship.y + sl.y * e, ship.z + sl.z * e);
+        return MMath::translate(p) *
+               MMath::rotate(sl.pitch, Vec3(0.0f, 0.0f, 1.0f)) *
+               MMath::rotate(sl.yaw,   Vec3(0.0f, 1.0f, 0.0f)) *
+               MMath::scale(kScale * e, kScale * e, kScale * e);
+    }
+
     // The matrix of one slot. arrive is 0 for a missile that sits in its slot, or 0 to 1 for one that is flying in.
     // sizeMul scales the missile (the grow in, and the flash).
     Matrix4 ModelFor(int i, float arrive, float sizeMul) const {
@@ -157,6 +181,7 @@ private:
     int    ready      = 3;
     int    prevReady  = 3;
     bool   started    = false;
+    float  assemble   = 0.0f;     // the fly-in, 0 to 1 (see SetAssemble)
     float  reloadFrac = 0.0f;
     float  time       = 0.0f;
     float  snapT[kMaxSlots] = { 0.0f, 0.0f, 0.0f };

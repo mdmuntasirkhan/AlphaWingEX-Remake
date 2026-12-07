@@ -1,0 +1,127 @@
+// AlphaWingEX-Remake
+// Author: Muntasir
+// Brief:  SceneGame: actions the scene takes (save, boss reset, shards, laser shot, player damage).
+
+#include "SceneGameShared.h"
+
+// Put the pilot in SaveData::current onto the world. Runs when the scene is built, and again when a pilot is
+// picked on the title (New Game or Load Game).
+void SceneGame::ApplySaveToWorld() {
+    shardCount = SaveData::current.shardCount;
+    score      = SaveData::current.score;
+
+    player->SetHealth  (SaveData::current.health);
+    player->SetLives   (SaveData::current.lives);
+    player->SetPosition(SaveData::current.posX, SaveData::current.posY);
+
+    bot01->SetTotalTime(SaveData::current.waveTime);
+
+    // Shard beacon: satellite marker placed at the death position
+    shardBeacon->Clear();
+    beaconTriggerTime = 0.0f;
+    if (SaveData::current.hasLostShards) {
+        if (SaveData::current.deathLevelTime > 0.0f) {
+            // Beacon is pending: activate when the level timeline reaches the death moment
+            beaconTriggerTime = SaveData::current.deathLevelTime;
+        } else {
+            // Beacon was already triggered last session: restore immediately
+            shardBeacon->Place(
+                Vec3(SaveData::current.lostShardPosX,
+                     SaveData::current.lostShardPosY, -10.0f),
+                SaveData::current.lostShardCount);
+        }
+    }
+
+    prevLives = player->GetLives();
+    ApplyAudioPrefs();
+}
+
+// The music volume of the two tracks: the saved music volume times how far each one is faded in (title theme, then the game music)
+void SceneGame::ApplyMusicGains() {
+    if (bgmPlayer) SDL_SetAudioStreamGain(bgmPlayer, musicVolume * titleMusicGain);
+    if (FMOD_manager) FMOD_manager->SetBGMVolume(musicVolume * gameMusicGain);
+}
+
+void SceneGame::ApplyAudioPrefs() {
+    SDL_SetAudioStreamGain(sfxPlayer, SaveData::current.sfxVolume);
+    if (hoverStream) SDL_SetAudioStreamGain(hoverStream, SaveData::current.sfxVolume * GameConst::kHoverStreamGain);
+    musicVolume = SaveData::current.musicVolume;
+    sfxVolume   = SaveData::current.sfxVolume;
+    ApplyMusicGains();
+    FMOD_manager->SetSFXVolume(SaveData::current.sfxVolume);
+}
+
+// Pack current full game state into SaveData::current then write to disk
+void SceneGame::SaveGame() {
+    SaveData::current.shardCount      = shardCount;
+    SaveData::current.score           = score;
+    SaveData::current.health          = player->GetHealth();
+    SaveData::current.lives           = player->GetLives();
+    SaveData::current.posX            = player->GetPosition().x;
+    SaveData::current.posY            = player->GetPosition().y;
+    SaveData::current.waveTime        = bot01->GetTotalTime();
+    if (shardBeacon->IsActive()) {
+        // Beacon is visible — sync from beacon object; reload should show it immediately
+        SaveData::current.hasLostShards  = true;
+        SaveData::current.lostShardPosX  = shardBeacon->GetPosition().x;
+        SaveData::current.lostShardPosY  = shardBeacon->GetPosition().y;
+        SaveData::current.lostShardCount = shardBeacon->GetCount();
+        SaveData::current.deathLevelTime = 0.0f;
+    } else if (beaconTriggerTime > 0.0f) {
+        // Beacon is pending — level hasn't reached the death time yet; keep pos/count as-is
+        SaveData::current.hasLostShards  = true;
+        SaveData::current.deathLevelTime = beaconTriggerTime;
+    } else {
+        SaveData::current.hasLostShards  = false;
+        SaveData::current.lostShardPosX  = 0.0f;
+        SaveData::current.lostShardPosY  = 0.0f;
+        SaveData::current.lostShardCount = 0;
+        SaveData::current.deathLevelTime = 0.0f;
+    }
+    SaveData::current.musicVolume     = musicVolume;
+    SaveData::current.sfxVolume       = sfxVolume;
+    SaveData::current.Save();
+}
+
+// Puts the whole boss section back to the start. Try Again calls this.
+void SceneGame::ResetBossFight() {
+    targeting->Reset();
+    bossEncounter->Reset();
+    bossSpider->Reset();
+    bossBullets->Clear();
+    bossArena->SetExtent(-1000.0f, 1000.0f);
+
+    // in the F5 test scene the section starts by itself
+    if (bossTestMode) bossEncounter->Start(1.0f);
+}
+
+void SceneGame::SpawnShards(const Vec3& pos, int count) {
+    for (int i = 0; i < count; i++) {
+        Shard s;
+        s.pos = pos;
+        float angle = (float)(rand() % 360) * 3.14159f / 180.0f;
+        float spd   = 0.3f + (rand() % 50) * 0.01f;   // 0.30 .. 0.80 units/s drift
+        s.vel       = Vec3(cosf(angle) * spd, sinf(angle) * spd, 0.0f);
+        s.angle     = (float)(rand() % 360);
+        s.spinSpeed = (float)((rand() % 241) - 120);    // -120..+120 deg/s
+        shards.push_back(s);
+    }
+}
+
+// One laser shot. Heat, recoil and the FMOD sound only happen when a laser really leaves the ship.
+void SceneGame::FireLaser(float heat) {
+    if (player->GetHeatLockdown()) return;                       // overheated
+    const size_t before = bullet->GetPositions().size();
+    bullet->Spawn(player->GetPosition());
+    if (bullet->GetPositions().size() == before) return;         // still on cooldown
+    player->IncreaseHeatLevel(heat);
+    player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
+    FMOD_manager->PlaySFXEvent(FxSFXLaser);
+}
+
+// Damage Player: hurts the ship and drops the music pitch for a moment
+void SceneGame::DamagePlayer(float amount) {
+    player->TakeDamage(amount);
+    FMOD_manager->setMasterPitch(FxHitPitch);
+    hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
+}

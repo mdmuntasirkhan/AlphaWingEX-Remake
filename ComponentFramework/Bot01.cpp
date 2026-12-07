@@ -1,4 +1,5 @@
 #include "Bot01.h"
+#include "MeshPaths.h"
 #include "GameConstants.h"
 #include <MMath.h>
 #include <glew.h>
@@ -44,7 +45,7 @@ bool Bot01::OnCreate(const char* meshFile, const char* fragmentMeshFile) {
 		return false;
 	}
 
-	bot01ThrustMesh = new Mesh("meshes/Temp_AlphaWing_Enemy_Bot01_Thrust.obj");
+	bot01ThrustMesh = new Mesh(MeshPath::kBot01Thrust);
 	if (bot01ThrustMesh->OnCreate() == false) {
 		std::cout << "Bot01 thrust mesh not found!\n";
 		return false;
@@ -56,7 +57,7 @@ bool Bot01::OnCreate(const char* meshFile, const char* fragmentMeshFile) {
 		return false;
 	}
 
-	shieldMesh = new Mesh("meshes/Temp_AlphaWing_Shield.obj");
+	shieldMesh = new Mesh(MeshPath::kPlayerShield);
 	if (shieldMesh->OnCreate() == false) {
 		std::cout << "Bot01 shield mesh not found!\n";
 		return false;

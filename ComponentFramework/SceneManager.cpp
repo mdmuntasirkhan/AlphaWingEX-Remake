@@ -4,9 +4,10 @@
 #include "Timer.h"
 #include "Window.h"
 #include "SceneTestJacky.h"
-#include "SceneMuntasir.h"
+#include "SceneGame.h"
 #include "SceneTestOliver.h"
-#include "SceneTitle.h"
+#include "SceneIntro.h"
+#include "SceneLogos.h"
 #include "SceneMain.h"
 #include "SceneSwitcher.h"
 
@@ -17,6 +18,33 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_opengl3.h"
 #include "Fonts.h"
+#include <glew.h>
+#include <algorithm>
+
+// Keeps a copy of what is on the back buffer, as a texture. SceneManager calls it when the scene changes,
+// so the new scene can fade the old picture out (see SceneSwitcher::handoffTex).
+static void CaptureHandoff() {
+	ImDrawData* dd = ImGui::GetDrawData();
+	if (!dd) return;
+	const int w = (int)(dd->DisplaySize.x * dd->FramebufferScale.x);
+	const int h = (int)(dd->DisplaySize.y * dd->FramebufferScale.y);
+	if (w <= 0 || h <= 0) return;
+	if (SceneSwitcher::handoffTex) { glDeleteTextures(1, &SceneSwitcher::handoffTex); SceneSwitcher::handoffTex = 0; }
+	if (SceneSwitcher::noHandoff) { SceneSwitcher::noHandoff = false; return; }     // the old scene left through black
+	GLuint tex = 0;
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_2D, tex);
+	glReadBuffer(GL_BACK);
+	glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, w, h, 0);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	SceneSwitcher::handoffTex = tex;
+	SceneSwitcher::handoffW   = w;
+	SceneSwitcher::handoffH   = h;
+}
 
 
 
@@ -82,6 +110,7 @@ bool SceneManager::Initialize(std::string name, int width, int height) {
 			Fonts::medium = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 22.0f);
 			Fonts::large  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 32.0f);
 			Fonts::title  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 40.0f);
+			Fonts::huge   = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 72.0f);
 		}
 	}
 
@@ -106,7 +135,8 @@ bool SceneManager::Initialize(std::string name, int width, int height) {
 	// Adaptive sync (FreeSync / G-Sync) → standard vsync → uncapped
 	ApplyVsync(SaveData::current.vsyncMode);
 
-    BuildNewScene(SceneID::TITLE);
+    // The game opens with the team intro (SceneIntro). It goes to the title when it ends or is skipped.
+    BuildNewScene(IntroSettings::kPlayAtStart ? SceneID::INTRO : SceneID::GAME);
     return true;
 }
 
@@ -124,23 +154,27 @@ void SceneManager::Run() {
 		ImGui_ImplSDL3_NewFrame();
 		ImGui::NewFrame();
 
-		currentScene->Update(timer->GetDeltaTime());
+		// A long frame (a scene that was just loaded, a window drag) must not push the new scene forward in one jump
+		currentScene->Update(std::min(timer->GetDeltaTime(), 0.1f));
 		currentScene->RenderBackground();
 		currentScene->Render();
 		currentScene->DrawGui();
 
 		// Drain scene-switch request
+		bool sceneChanged = false;
 		if (SceneSwitcher::hasPending) {
+			sceneChanged = true;
 			GameScene gs = SceneSwitcher::pending;
 			SceneSwitcher::hasPending = false;
 			switch (gs) {
-			case GameScene::TITLE: BuildNewScene(SceneID::TITLE); break;
-			case GameScene::MUN:   BuildNewScene(SceneID::MUN);   break;
+			case GameScene::GAME:   BuildNewScene(SceneID::GAME);   break;
 			case GameScene::STG:   BuildNewScene(SceneID::STG);   break;
 			case GameScene::JA:    BuildNewScene(SceneID::JA);    break;
 			case GameScene::OLI:    BuildNewScene(SceneID::OLI);    break;
 			case GameScene::BOSS:   BuildNewScene(SceneID::BOSS);   break;
 			case GameScene::MAIN:	BuildNewScene(SceneID::MAIN);	break;
+			case GameScene::INTRO:  BuildNewScene(SceneID::INTRO);  break;
+			case GameScene::LOGOS:  BuildNewScene(SceneID::LOGOS);  break;
 			}
 		}
 
@@ -164,6 +198,7 @@ void SceneManager::Run() {
 		// Render ImGui
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+		if (sceneChanged) CaptureHandoff();     // the last picture of the old scene, for the new one to fade out
 
 		SDL_GL_SwapWindow(window->getWindow());
 
@@ -207,7 +242,7 @@ void SceneManager::HandleEvents() {
 			switch (sdlEvent.key.scancode) {
 			case SDL_SCANCODE_F1: BuildNewScene(SceneID::STG);   break;
 			case SDL_SCANCODE_F2: BuildNewScene(SceneID::JA);    break;
-			case SDL_SCANCODE_F3: BuildNewScene(SceneID::MUN);   break;
+			case SDL_SCANCODE_F3: BuildNewScene(SceneID::GAME);   break;
 			case SDL_SCANCODE_F4: BuildNewScene(SceneID::OLI);   break;
 			case SDL_SCANCODE_F5: BuildNewScene(SceneID::BOSS);  break;
 			case SDL_SCANCODE_F6: BuildNewScene(SceneID::MAIN);  break;
@@ -233,26 +268,20 @@ bool SceneManager::BuildNewScene(SceneID id) {
     }
 
     switch (id) {
-    case SceneID::TITLE:
-        currentScene = new SceneTitle();
-        status = currentScene->OnCreate();
-        currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
-        break;
-
     case SceneID::JA:
         currentScene = new SceneJA();
         status = currentScene->OnCreate();
         currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
         break;
 
-    case SceneID::MUN:
-        currentScene = new SceneMuntasir();
+    case SceneID::GAME:
+        currentScene = new SceneGame();
         status = currentScene->OnCreate();
         currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
         break;
 
 	case SceneID::BOSS:
-		currentScene = new SceneMuntasir(true);
+		currentScene = new SceneGame(true);
 		status = currentScene->OnCreate();
 		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
 		break;
@@ -265,6 +294,18 @@ bool SceneManager::BuildNewScene(SceneID id) {
 
 	case SceneID::MAIN:
 		currentScene = new SceneMain();
+		status = currentScene->OnCreate();
+		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
+		break;
+
+	case SceneID::INTRO:
+		currentScene = new SceneIntro();
+		status = currentScene->OnCreate();
+		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
+		break;
+
+	case SceneID::LOGOS:
+		currentScene = new SceneLogos();
 		status = currentScene->OnCreate();
 		currentScene->OnVideoChanged(window->getWidth(), window->getHeight());
 		break;

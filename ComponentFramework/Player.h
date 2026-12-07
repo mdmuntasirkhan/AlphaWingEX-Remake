@@ -111,6 +111,8 @@ public:
 	bool OnCreate(const char* meshFile);
 	void OnDestroy();
 	void Update(float deltaTime);
+	// The ship as a small icon (the lives on the HUD): body, cockpit and magnet, no glow and no shield. shade 0 to 1 darkens it.
+	void RenderLifeIcon(Shader* shader, const Matrix4& projectionMatrix, const Matrix4& viewMatrix, const Matrix4& model, float shade) const;
 	void Render(Shader* shader,
 		const Matrix4& projectionMatrix,
 		const Matrix4& viewMatrix) const;
@@ -146,6 +148,9 @@ public:
 	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
 	void SetShieldTimer(float st)		{ shieldTimer = st; }
 	void SetHeatRecovery(float hr)		{ heatRecovery = hr; }
+
+	// The title shot places the ship with a free bank and pitch (degrees), without input or physics
+	void SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime, float yawDeg = 0.0f);
 
 	// Shield
 	void SetSFXStream(SDL_AudioStream* stream) { sfxStream = stream; }

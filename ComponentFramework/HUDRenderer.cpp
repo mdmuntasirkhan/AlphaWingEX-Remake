@@ -1,8 +1,10 @@
 // AlphaWingEX-Remake
 // Brief: HUD, pause menu, and game-over screen drawing — extracted from SceneMuntasir.
 
+#include <glew.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <SDL.h>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
@@ -14,6 +16,8 @@
 #include "Version.h"
 #include "Fonts.h"
 #include "Player.h"
+#include "Shader.h"
+#include <MMath.h>
 #include "Bullet.h"
 #include "Environment.h"
 #include "ShardBeacon.h"
@@ -23,6 +27,7 @@
 #include "Bot02.h"
 #include "Sound.h"
 #include "ShieldBars.h"
+#include "HudAssemble.h"
 #include "FMOD_AudioManager.h"
 
 HUDRenderer::HUDRenderer() :
@@ -57,198 +62,11 @@ void HUDRenderer::PlayHoverSound() {
 
 // HUD
 void HUDRenderer::DrawHUD() {
+    if (timerFly <= 0.001f) return;     // the timer has not flown in yet
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
 
-    // Game HUD (always visible)
-    ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(318, 350), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.75f);
-    ImGui::Begin("##hud", nullptr,
-        ImGuiWindowFlags_NoResize   | ImGuiWindowFlags_NoMove        |
-        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar   |
-        ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-    ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f),
-        "PILOT: %s", SaveData::current.profileName.c_str());
-    ImGui::Text("SCORE: %-8d   HI: %d", *ctx.score, SaveData::current.highScore);
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.1f, 1.0f), "SHARDS: %d", *ctx.shardCount);
-    if (showMissileBars) {
-        // Missile slots — solid colored bars (green=ready, dark=spent) + vertical reload bar
-        ImGui::Text("MISSILES");
-        const ImVec2 slotSize(14.0f, 22.0f);
-        const float  slotGap  = 3.0f;
-        int maxM = ctx.bullet->GetMaxMissiles();
-        int curM = ctx.bullet->GetMissileCount();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        for (int mi = 0; mi < maxM; mi++) {
-            if (mi > 0) ImGui::SameLine(0.0f, slotGap);
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            bool  ready = (mi < curM);
-            ImU32 fill  = ready ? IM_COL32(55, 210, 80, 255) : IM_COL32(28, 28, 28, 220);
-            dl->AddRectFilled(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), fill, 2.0f);
-            dl->AddRect(p, ImVec2(p.x + slotSize.x, p.y + slotSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
-            ImGui::Dummy(slotSize);
-        }
-        // Vertical reload bar — fills from the bottom up while a slot reloads
-        if (curM < maxM) {
-            ImGui::SameLine(0.0f, slotGap * 2.0f);
-            float   frac    = ctx.bullet->GetReloadFraction();
-            ImVec2  p       = ImGui::GetCursorScreenPos();
-            ImVec2  barSize(7.0f, slotSize.y);
-            float   fillH   = barSize.y * frac;
-            dl->AddRectFilled(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(28, 28, 28, 220), 2.0f);
-            dl->AddRectFilled(ImVec2(p.x, p.y + barSize.y - fillH),
-                              ImVec2(p.x + barSize.x, p.y + barSize.y),
-                              IM_COL32(255, 165, 30, 230), 2.0f);
-            dl->AddRect(p, ImVec2(p.x + barSize.x, p.y + barSize.y), IM_COL32(160, 160, 160, 200), 2.0f);
-            ImGui::Dummy(barSize);
-        }
-    }
-
-    // Lives
-    ImGui::Text("LIVES:");
-    for (int i = 0; i < ctx.player->GetLives(); i++) {
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "[*]");
-    }
-
-    // Health bar — green / yellow / red
-    ImGui::Text("HP:");
-    float hp = ctx.player->GetHealth() / ctx.player->GetMaxHealth();
-    ImVec4 hpCol = hp > 0.6f ? ImVec4(0.0f, 1.0f, 0.0f, 1.0f)
-                 : hp > 0.3f ? ImVec4(1.0f, 1.0f, 0.0f, 1.0f)
-                             : ImVec4(1.0f, 0.0f, 0.0f, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, hpCol);
-    ImGui::ProgressBar(hp, ImVec2(-1.0f, 20.0f), "");
-    ImGui::PopStyleColor();
-
-    // Heat level bar, cyan (a scene with its own heat gauge turns this off)
-    if (showHeatBar) {
-        ImGui::Text("HEAT LEVEL:");
-        float heat = ctx.player->GetHeatLevel() / 100.0f;
-        ImVec4 heatCol = ctx.player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
-            : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
-        ImGui::ProgressBar(heat, ImVec2(-1.0f, 20.0f), "");
-        ImGui::PopStyleColor();
-    }
-
-    // Three-chunk shield bar matching the three recharge penalty tiers
-    {
-        float charge = ctx.player->GetShieldChargeFraction();
-
-        if (ctx.player->IsShieldActive()) {
-            ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "SHIELD ACTIVE  [E]");
-        } else if (ctx.player->IsShieldRecharging()) {
-            ImGui::TextColored(ImVec4(0.75f, 0.75f, 0.75f, 1.0f), "SHIELD RECHARGING");
-        } else {
-            ImGui::TextColored(ImVec4(0.0f, 1.0f, 1.0f, 1.0f), "SHIELD READY  [E]");
-        }
-
-        ImDrawList* dl   = ImGui::GetWindowDrawList();
-        ImVec2      pos  = ImGui::GetCursorScreenPos();
-        float       barW = ImGui::GetContentRegionAvail().x;
-        const float barH = 12.0f;
-        const float gap  = 3.0f;
-
-        // Chunk widths — proportional to their charge range
-        float wRed  = barW * 0.10f;
-        float wOrg  = barW * 0.10f;
-        float wCyan = barW * 0.80f - gap * 2.0f;
-
-        float xRed  = pos.x;
-        float xOrg  = xRed  + wRed  + gap;
-        float xCyan = xOrg  + wOrg  + gap;
-        float y0    = pos.y;
-        float y1    = pos.y + barH;
-
-        // Fill fractions — each chunk fills independently for its tier
-        float fRed  = charge <= 0.10f ? charge / 0.10f : 1.0f;
-        float fOrg  = charge <= 0.10f ? 0.0f : charge <= 0.20f ? (charge - 0.10f) / 0.10f : 1.0f;
-        float fCyan = charge <= 0.20f ? 0.0f : (charge - 0.20f) / 0.80f;
-
-        const ImU32 bgCol   = IM_COL32( 25,  25,  45, 210);
-        const ImU32 redCol  = IM_COL32(220,  35,  35, 255);
-        const ImU32 orgCol  = IM_COL32(255, 140,   0, 255);
-        const ImU32 cyanCol = IM_COL32(  0, 185, 255, 255);
-        const ImU32 rimCol  = IM_COL32(255, 255, 255,  35);
-        const float r       = 2.0f;
-
-        // Red chunk
-        dl->AddRectFilled(ImVec2(xRed,  y0), ImVec2(xRed  + wRed,  y1), bgCol,  r);
-        if (fRed  > 0.0f) dl->AddRectFilled(ImVec2(xRed,  y0), ImVec2(xRed  + wRed  * fRed,  y1), redCol,  r);
-        dl->AddRect(      ImVec2(xRed,  y0), ImVec2(xRed  + wRed,  y1), rimCol, r);
-
-        // Orange chunk
-        dl->AddRectFilled(ImVec2(xOrg,  y0), ImVec2(xOrg  + wOrg,  y1), bgCol,  r);
-        if (fOrg  > 0.0f) dl->AddRectFilled(ImVec2(xOrg,  y0), ImVec2(xOrg  + wOrg  * fOrg,  y1), orgCol,  r);
-        dl->AddRect(      ImVec2(xOrg,  y0), ImVec2(xOrg  + wOrg,  y1), rimCol, r);
-
-        // Cyan chunk
-        dl->AddRectFilled(ImVec2(xCyan, y0), ImVec2(xCyan + wCyan, y1), bgCol,  r);
-        if (fCyan > 0.0f) dl->AddRectFilled(ImVec2(xCyan, y0), ImVec2(xCyan + wCyan * fCyan, y1), cyanCol, r);
-        dl->AddRect(      ImVec2(xCyan, y0), ImVec2(xCyan + wCyan, y1), rimCol, r);
-
-        ImGui::Dummy(ImVec2(barW, barH));
-    }
-
-    // Lost shard beacon status
-    if (*ctx.beaconTriggerTime > 0.0f && !ctx.shardBeacon->IsActive()) {
-        float timeLeft = *ctx.beaconTriggerTime - ctx.levelDirector->GetTime();
-        ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.10f, 0.85f),
-            "BEACON IN %.0fs  [%d shards]",
-            timeLeft, SaveData::current.lostShardCount);
-    } else if (ctx.shardBeacon->IsActive()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.05f, 1.0f),
-            ">> RECOVER %d LOST SHARDS", ctx.shardBeacon->GetCount());
-    }
-
-    // Warp Drive charge — always visible in HUD
-    ImGui::Separator();
-    {
-        bool  charging = *ctx.Q_Held && !ctx.environment->IsWarpActive();
-        float progress = charging ? (*ctx.Q_HoldTimer / 3.0f) : 0.0f;
-        float t        = (float)ImGui::GetTime();
-
-        // Label left, hint right-aligned to avoid border clipping
-        ImVec4 labelCol = charging
-            ? ImVec4(0.4f + progress * 0.6f, 0.7f + progress * 0.3f, 1.0f, 1.0f)
-            : ImVec4(0.55f, 0.80f, 1.0f, 0.95f);
-        ImGui::TextColored(labelCol, "WARP DRIVE");
-        const char* hint = charging ? "release to cancel" : "HOLD Q";
-        float hintW = ImGui::CalcTextSize(hint).x;
-        ImGui::SameLine(0, 0);
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - hintW - ImGui::GetStyle().WindowPadding.x);
-        ImGui::TextDisabled("%s", hint);
-
-        // Full-width bar
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.04f, 0.04f, 0.12f, 0.95f));
-        if (charging) {
-            // Charging: dark-blue → bright cyan fill
-            ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
-                ImVec4(progress * 0.15f, 0.35f + progress * 0.65f, 1.0f, 1.0f));
-            ImGui::ProgressBar(progress, ImVec2(-1.0f, 16.0f), "");
-            ImGui::PopStyleColor(2);
-        } else {
-            // Idle: full bar with animated electric-blue → violet gradient
-            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.05f, 0.08f, 0.18f, 1.0f));
-            ImGui::ProgressBar(1.0f, ImVec2(-1.0f, 16.0f), "");
-            ImGui::PopStyleColor(2);
-            float  pulse = 0.70f + 0.30f * sinf(t * 1.4f);
-            int    a     = (int)(248 * pulse);
-            ImVec2 bMin  = ImGui::GetItemRectMin();
-            ImVec2 bMax  = ImGui::GetItemRectMax();
-            ImGui::GetWindowDrawList()->AddRectFilledMultiColor(
-                bMin, bMax,
-                IM_COL32(0,   195, 255, a),   // electric blue (left)
-                IM_COL32(160,  35, 255, a),   // violet (right)
-                IM_COL32(160,  35, 255, a),
-                IM_COL32(0,   195, 255, a)
-            );
-        }
-    }
-
-    ImGui::TextDisabled("ESC  Pause");
-    ImGui::End();
+    // Where the HUD grows out of at the start of the level: the middle of the ship
+    const ImVec2 shipCenter = shieldValid ? ImVec2(shieldCx, shieldCy) : ImVec2(screen.x * 0.5f, screen.y * 0.5f);
 
     // Level Timer
     {
@@ -283,6 +101,10 @@ void HUDRenderer::DrawHUD() {
         ImGui::TextColored(ImVec4(0.65f, 0.25f, 1.0f,  1.0f), "%02d", ss);
         ImGui::PopFont();
 
+        if (timerFly < 1.0f) {
+            HudAssemble::OpenClip(ImGui::GetWindowDrawList(), screen);
+            HudAssemble::Fly(ImGui::GetWindowDrawList(), 0, timerFly, shipCenter);
+        }
         ImGui::End();
         ImGui::PopStyleColor(2);
     }
@@ -303,6 +125,155 @@ void HUDRenderer::DrawHUD() {
             AppVersion::kMajor, AppVersion::kMinor, AppVersion::kPatch, AppVersion::kBuild);
 
         ImGui::End();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The top-left readouts: no windows. The numbers are ImGui text, the pictures are the real game meshes.
+// ---------------------------------------------------------------------------------------------
+namespace {
+    // Layout, in units of a screen that is 1080 pixels high (it scales with the real height)
+    constexpr float kCounterMarginX = 44.0f;     // from the left edge
+    constexpr float kCounterMarginY = 30.0f;     // from the top edge
+    constexpr float kLifeShipW      = 70.0f;     // width of one life ship
+    constexpr float kLifeShipGap    = 16.0f;     // space between the life ships
+    constexpr float kRowGap         = 22.0f;     // space between the rows
+    constexpr float kNumberSize     = 44.0f;     // text size of the numbers
+    constexpr float kIconBox        = 60.0f;     // the room for the shard and the satellite in a row (they sit in the middle of it)
+    constexpr int   kLifeSlots      = 3;         // ships drawn (a lost life stays as a dark ship)
+
+    // Sizes of the meshes (measured from the .obj files, the middle of each is moved to the middle of its icon):
+    // ship Temp_AlphaWingEX.obj: x -2.57 to 2.3, y -1.08 to 1.47
+    constexpr float kShipMeshW = 4.87f, kShipMeshH = 2.55f, kShipMeshCx = -0.13f, kShipMeshCy = 0.2f;
+    // shard Temp_AlphaWing_Bullet.obj: about 0.2 in every direction
+    constexpr float kShardMeshSize = 0.2f, kShardMeshCx = 0.015f;
+    // satellite (the three beacon parts together): y -0.86 to 0.68, x and z within about 1.0 of the middle
+    constexpr float kSatMeshH = 1.54f, kSatMeshCy = -0.09f;
+
+    constexpr float Sat01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+
+    struct Rows {
+        float S, x0, iconCx, textX, numSize, lifeCy, shardCy, lostCy;
+    };
+    Rows MakeRows(float screenH) {
+        Rows r;
+        r.S = screenH / 1080.0f;
+        r.x0 = kCounterMarginX * r.S;
+        r.iconCx = r.x0 + kIconBox * 0.5f * r.S;
+        r.textX = r.x0 + (kIconBox + 14.0f) * r.S;
+        r.numSize = kNumberSize * r.S;
+        const float lifeHalfH = kLifeShipW * (kShipMeshH / kShipMeshW) * 0.5f;
+        r.lifeCy  = (kCounterMarginY + lifeHalfH) * r.S;
+        r.shardCy = r.lifeCy + (lifeHalfH + kRowGap + kNumberSize * 0.5f) * r.S;
+        r.lostCy  = r.shardCy + (kNumberSize + 14.0f) * r.S;
+        return r;
+    }
+}
+
+bool HUDRenderer::LostShards(int& lost) const {
+    const bool beaconOn = ctx.shardBeacon && ctx.shardBeacon->IsActive();
+    const bool pending  = ctx.beaconTriggerTime && *ctx.beaconTriggerTime > 0.0f && !beaconOn;
+    if (!beaconOn && !pending) return false;
+    lost = beaconOn ? ctx.shardBeacon->GetCount() : SaveData::current.lostShardCount;
+    return true;
+}
+
+void HUDRenderer::DrawCounters(float p) {
+    if (p <= 0.001f) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    const Rows R = MakeRows(io.DisplaySize.y);
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* font = Fonts::large ? Fonts::large : ImGui::GetFont();
+    const ImVec2 shipCenter = shieldValid ? ImVec2(shieldCx, shieldCy) : ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+    const int v0 = dl->VtxBuffer.Size;
+
+    auto number = [&](int value, ImU32 col, float cy) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%d", value);
+        const ImVec2 pos(R.textX, cy - R.numSize * 0.5f);
+        dl->AddText(font, R.numSize, ImVec2(pos.x + 2.0f * R.S, pos.y + 2.0f * R.S), IM_COL32(0, 0, 0, 160), buf);   // a soft shadow so it reads on any background
+        dl->AddText(font, R.numSize, pos, col, buf);
+    };
+
+    number(ctx.shardCount ? *ctx.shardCount : 0, IM_COL32(255, 217, 60, 255), R.shardCy);
+    int lost = 0;
+    if (LostShards(lost)) number(lost, IM_COL32(255, 150, 50, 255), R.lostCy);
+
+    HudAssemble::Fly(dl, v0, p, shipCenter);     // the numbers grow out of the ship with the rest of the HUD
+}
+
+void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, float time) const {
+    if (!ctx.player || !shader || p <= 0.001f) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    if (W <= 0.0f || H <= 0.0f) return;
+    const Rows R = MakeRows(H);
+    const ImVec2 shipCenter = shieldValid ? ImVec2(shieldCx, shieldCy) : ImVec2(W * 0.5f, H * 0.5f);
+
+    // A flat view of the screen in pixels (x to the right, y up), so a mesh can be put at an exact spot on the screen
+    using namespace MATH;
+    const Matrix4 proj = MMath::scale(2.0f / W, 2.0f / H, -0.02f) * MMath::translate(-W * 0.5f, -H * 0.5f, 0.0f);
+    const Matrix4 view;                                                      // identity
+
+    glClear(GL_DEPTH_BUFFER_BIT);                                            // the meshes are on top of the world
+    glEnable(GL_DEPTH_TEST);
+    glUniform3f(shader->GetUniformID("lightPos"), W * 0.3f, H + 300.0f, 500.0f);   // light from above and the front, for these meshes
+    glUniform3f(shader->GetUniformID("viewPos"),  W * 0.5f, H * 0.5f, 800.0f);
+
+    // Each piece grows out of the middle of the player ship, one after the other: k is how far it is (0 to 1, a little over at the end)
+    auto place = [&](int index, float targetX, float targetY, float& px, float& py, float& k, float& fade) {
+        const float a = Sat01((p - 0.08f * (float)index) / 0.6f);
+        k = HudAssemble::Out(a);
+        fade = Sat01(a * 5.0f);
+        px = shipCenter.x + (targetX - shipCenter.x) * k;
+        py = shipCenter.y + (targetY - shipCenter.y) * k;
+        return a > 0.001f;
+    };
+
+    // The lives: the real ship, side view as in the game. A lost life is a dark ship.
+    const int lives = ctx.player->GetLives();
+    const int slots = std::max(kLifeSlots, lives);
+    for (int i = 0; i < slots; i++) {
+        float px, py, k, fade;
+        const float tx = R.x0 + (kLifeShipW * 0.5f + (float)i * (kLifeShipW + kLifeShipGap)) * R.S;
+        if (!place(i, tx, R.lifeCy, px, py, k, fade)) continue;
+        const float sc = (kLifeShipW * R.S / kShipMeshW) * k;
+        const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::scale(sc, sc, sc) * MMath::translate(-kShipMeshCx, -kShipMeshCy, 0.0f);
+        ctx.player->RenderLifeIcon(shader, proj, view, model, ((i < lives) ? 1.0f : 0.16f) * fade);
+    }
+
+    // The shards: the same mesh and look as the shards in the level (gold, glowing, turning)
+    if (shardMesh) {
+        float px, py, k, fade;
+        if (place(kLifeSlots, R.iconCx, R.shardCy, px, py, k, fade)) {
+            const float sc = (36.0f * R.S / kShardMeshSize) * k;
+            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(time * 120.0f, Vec3(0.0f, 0.0f, 1.0f)) *
+                                  MMath::scale(sc, sc, sc) * MMath::translate(-kShardMeshCx, 0.0f, 0.0f);
+            glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, proj);
+            glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, view);
+            glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDepthMask(GL_FALSE);
+            glUniform1f(shader->GetUniformID("emissive"), 1.0f);
+            glUniform4f(shader->GetUniformID("color"), 1.0f, 0.85f, 0.1f, 0.9f * fade);
+            shardMesh->Render();
+            glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        }
+    }
+
+    // The lost shards: the real satellite beacon (slowly turning, with its glow), only while shards are lost
+    int lost = 0;
+    if (ctx.shardBeacon && LostShards(lost)) {
+        float px, py, k, fade;
+        if (place(kLifeSlots + 1, R.iconCx, R.lostCy, px, py, k, fade)) {
+            const float sc = (44.0f * R.S / kSatMeshH) * k;
+            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(time * 28.0f, Vec3(0.0f, 1.0f, 0.0f)) *
+                                  MMath::scale(sc, sc, sc) * MMath::translate(0.0f, -kSatMeshCy, 0.0f);
+            ctx.shardBeacon->RenderAt(shader, proj, view, model, time, fade);
+        }
     }
 }
 
@@ -452,7 +423,7 @@ void HUDRenderer::DrawPauseMenu() {
         ImGui::SetCursorPosX(btnX);
         if (ImGui::Button("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
             *ctx.gamePaused = false;
-            SceneSwitcher::Request(GameScene::TITLE);
+            SceneSwitcher::Request(GameScene::GAME);
         }
         PlayHoverSound();
 
@@ -524,7 +495,7 @@ void HUDRenderer::DrawGameOver() {
         PlayHoverSound();
         ImGui::SameLine();
         if (ImGui::Button("Title", ImVec2(70, 40)))
-            SceneSwitcher::Request(GameScene::TITLE);
+            SceneSwitcher::Request(GameScene::GAME);
         PlayHoverSound();
         ImGui::SameLine();
         if (ImGui::Button("Exit", ImVec2(70, 40))) {
@@ -684,7 +655,7 @@ void HUDRenderer::DrawSurroundingBars()
     const float scale = ImGuiMainViewPort->Size.x / 1480.0f;   // the same demo pixel scale as the other HUD parts
 
     ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
-                     health, shield, ctx.player->GetHeatLockdown(), scale);
+                     health, shield, ctx.player->GetHeatLockdown(), scale, &healthEndVtx);
 }
 
 // A WARNING at the top of the screen, for one dangerous attack.
