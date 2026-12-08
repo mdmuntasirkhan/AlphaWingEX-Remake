@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <random>
 #include <glew.h>
 #include <iostream>
 #include <cstdlib>
@@ -152,6 +154,8 @@ bool SceneTestOliver::OnCreate() {
 
     // Upgrade Tree
     upgradeTree = new UpgradeTree();
+
+    RollStartingUpgrades();
 
     // Camera
     viewMatrix = MMath::lookAt(
@@ -1499,12 +1503,12 @@ void SceneTestOliver::DrawHUD() {
 
     // ── Game HUD (always visible) ─────────────────────────────────────────
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(400, 500), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(480, 0), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
-        ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_AlwaysAutoResize);
 
     ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f),
         "PILOT: %s", SaveData::current.profileName.c_str());
@@ -1690,9 +1694,15 @@ void SceneTestOliver::DrawHUD() {
     
     ImGui::Separator();
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader("Upgrades"))
+
+    // Scale up the header and upgrade rows (adjust 1.25f to taste)
+    ImGui::SetWindowFontScale(1.25f);
+
+    if (ImGui::CollapsingHeader("Upgrades", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        // Loop through every upgrade using the COUNT sentinel
+        float buttonWidth = 175.0f;
+        float buttonHeight = 32.0f;
+
         for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i)
         {
             auto id = static_cast<UpgradeTree::Upgrade>(i);
@@ -1703,30 +1713,35 @@ void SceneTestOliver::DrawHUD() {
             bool canAfford = (shardCount >= cost);
             bool canBuy = upgradeTree->canUnlock(id) && canAfford;
 
-            // 1. Display upgrade name and current level on the left
+            // Vertically center the text with the taller button
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("%s (Lvl %d/%d)", node.name.c_str(), node.currentLevel, node.maxLevel);
-            ImGui::SameLine();
 
-            // 2. Gray out the button if locked, maxed, or too expensive
+            // Pin the button to the right edge of the HUD window
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x - buttonWidth + ImGui::GetStyle().WindowPadding.x);
+
             ImGui::BeginDisabled(!canBuy);
 
-            // 3. Format the button label (use "##" + i so ImGui gives every button a unique ID)
             char buttonLabel[64];
             if (isMaxed) {
                 snprintf(buttonLabel, sizeof(buttonLabel), "MAXED##%zu", i);
             }
             else {
-                snprintf(buttonLabel, sizeof(buttonLabel), "Buy (%d Shards)##%zu", cost, i);
+                snprintf(buttonLabel, sizeof(buttonLabel), "Buy (%d)##%zu", cost, i);
             }
 
-            // 4. Render button and trigger purchase on click
-            if (ImGui::Button(buttonLabel)) {
+            // Explicit width and height for a larger, easier-to-click button
+            if (ImGui::Button(buttonLabel, ImVec2(buttonWidth, buttonHeight))) {
                 upgradeTree->purchaseUpgrade(id, shardCount, *player);
             }
 
             ImGui::EndDisabled();
+            ImGui::Spacing();
         }
     }
+
+    // Reset font scale back to normal for "ESC Pause" below
+    ImGui::SetWindowFontScale(1.0f);
 
     ImGui::TextDisabled("ESC  Pause");
     ImGui::End();
@@ -2005,6 +2020,7 @@ void SceneTestOliver::DrawGameOver() {
         delete upgradeTree;
         upgradeTree = new UpgradeTree();
         choosingStartingUpgrade = true;
+        RollStartingUpgrades();
     }
     PlayHoverSound();
     ImGui::SameLine();
@@ -2020,6 +2036,18 @@ void SceneTestOliver::DrawGameOver() {
     ImGui::End();
 }
 
+void SceneTestOliver::RollStartingUpgrades() {
+    std::vector<UpgradeTree::Upgrade> pool;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i) {
+        pool.push_back(static_cast<UpgradeTree::Upgrade>(i));
+    }
+
+    static std::mt19937 rng(std::random_device{}());
+    std::shuffle(pool.begin(), pool.end(), rng);
+
+    startingUpgradeChoices.assign(pool.begin(), pool.begin() + 3);
+}
+
 void SceneTestOliver::DrawStartingUpgradeMenu() {
     if (!choosingStartingUpgrade) return;
 
@@ -2027,7 +2055,7 @@ void SceneTestOliver::DrawStartingUpgradeMenu() {
     ImGui::SetNextWindowPos(
         ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
         ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(420.0f, 380.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(420.0f, 230.0f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.95f);
 
     ImGui::Begin("##startingupgrade", nullptr,
@@ -2050,8 +2078,8 @@ void SceneTestOliver::DrawStartingUpgradeMenu() {
     ImGui::Separator();
     ImGui::Spacing();
 
-    for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i) {
-        auto id = static_cast<UpgradeTree::Upgrade>(i);
+    for (std::size_t i = 0; i < startingUpgradeChoices.size(); ++i) {
+        UpgradeTree::Upgrade id = startingUpgradeChoices[i];
         const auto& node = upgradeTree->getNode(id);
 
         ImGui::SetCursorPosX(btnX);
