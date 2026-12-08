@@ -78,6 +78,9 @@ private:
 	void DrawGameOver();  // game-over screen with Try Again / Title / Exit buttons
 	void PlayHoverSound(); // plays a quiet click when the cursor moves onto a new button
 
+	bool choosingStartingUpgrade;
+	void DrawStartingUpgradeMenu();
+
 	// Auto-save
 	float autoSaveTimer;
 	static constexpr float kAutoSaveInterval = 10.0f;

@@ -84,3 +84,12 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
     }
 }
 
+void UpgradeTree::grantFreeLevels(Upgrade id, int levels, Player& player)
+{
+    UpgradeNode& node = nodes[toIndex(id)];
+    for (int i = 0; i < levels && node.currentLevel < node.maxLevel; ++i)
+    {
+        node.currentLevel++;
+        upgradeStat(id, player);
+    }
+}

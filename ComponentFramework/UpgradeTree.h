@@ -57,7 +57,7 @@ public:
 
 	void upgradeStat(Upgrade id, Player& player);
 
-
+	void grantFreeLevels(Upgrade id, int levels, Player& player);
 
 private:
 

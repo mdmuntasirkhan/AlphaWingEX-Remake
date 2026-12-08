@@ -29,6 +29,7 @@ SceneTestOliver::SceneTestOliver() :
     shader{ nullptr },
     drawInWireMode{ false },
     gameOver{ false },
+    choosingStartingUpgrade{ true },
     score{ 0 },
     shardCount{ 0 },
     shardMesh{ nullptr },
@@ -360,6 +361,11 @@ void SceneTestOliver::OnDestroy() {
     delete environment;
     environment = nullptr;
 
+    if (upgradeTree) {
+        delete upgradeTree;
+        upgradeTree = nullptr;
+    }
+
     // Shader
     shader->OnDestroy();
     delete shader;
@@ -407,7 +413,7 @@ void SceneTestOliver::HandleEvents(const SDL_Event& sdlEvent) {
     case SDL_EVENT_KEY_DOWN:
         switch (sdlEvent.key.scancode) {
         case SDL_SCANCODE_ESCAPE:
-            if (!gameOver) gamePaused = !gamePaused;
+            if (!gameOver && !choosingStartingUpgrade) gamePaused = !gamePaused;
             break;
         case SDL_SCANCODE_F9:
             if (!showDebugOverlay) {
@@ -615,7 +621,7 @@ void SceneTestOliver::Update(const float deltaTime) {
     float currentPlayerHPRegen = player->GetHealthRegen();
     player->SetHealth(currentPlayerHP + currentPlayerHPRegen);
 
-    if (gamePaused) return;
+    if (gamePaused || choosingStartingUpgrade) return;
 
     // Cooldown timers
     if (explosionCooldownTimer > 0.0f)
@@ -1483,6 +1489,7 @@ void SceneTestOliver::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     DrawHUD();
+    DrawStartingUpgradeMenu();
     DrawPauseMenu();
     DrawGameOver();
 }
@@ -1995,6 +2002,9 @@ void SceneTestOliver::DrawGameOver() {
         SaveData::current.waveTime = 0.0f;
         SaveData::current.shardCount = 0;
         SaveData::current.Save();
+        delete upgradeTree;
+        upgradeTree = new UpgradeTree();
+        choosingStartingUpgrade = true;
     }
     PlayHoverSound();
     ImGui::SameLine();
@@ -2007,5 +2017,54 @@ void SceneTestOliver::DrawGameOver() {
         SDL_PushEvent(&e);
     }
     PlayHoverSound();
+    ImGui::End();
+}
+
+void SceneTestOliver::DrawStartingUpgradeMenu() {
+    if (!choosingStartingUpgrade) return;
+
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(
+        ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(420.0f, 380.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.95f);
+
+    ImGui::Begin("##startingupgrade", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+
+    float innerW = ImGui::GetContentRegionAvail().x;
+    float btnW = innerW - 16.0f;
+    float btnX = 8.0f;
+
+    ImGui::SetWindowFontScale(1.5f);
+    ImVec2 titleSz = ImGui::CalcTextSize("CHOOSE STARTING UPGRADE");
+    ImGui::SetCursorPosX((innerW - titleSz.x) * 0.5f);
+    ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "CHOOSE STARTING UPGRADE");
+    ImGui::SetWindowFontScale(1.0f);
+
+    ImGui::SetCursorPosX(btnX);
+    ImGui::TextDisabled("Select one system to start at Level 5:");
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i) {
+        auto id = static_cast<UpgradeTree::Upgrade>(i);
+        const auto& node = upgradeTree->getNode(id);
+
+        ImGui::SetCursorPosX(btnX);
+        char btnLabel[64];
+        snprintf(btnLabel, sizeof(btnLabel), "%s  (+5 Levels)##start_%zu", node.name.c_str(), i);
+
+        if (ImGui::Button(btnLabel, ImVec2(btnW, 34.0f))) {
+            upgradeTree->grantFreeLevels(id, 5, *player);
+            choosingStartingUpgrade = false;
+        }
+        PlayHoverSound();
+        ImGui::Spacing();
+    }
+
     ImGui::End();
 }
