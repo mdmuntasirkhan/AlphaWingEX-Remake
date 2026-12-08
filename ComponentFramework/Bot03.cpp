@@ -540,5 +540,5 @@ void Bot03::DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, 
 }
 
 float Bot03::NextDashInterval() {
-	return 2.0f + (std::rand() % 1001) / 1000.0f;
+	return kMinDashCoolDown + (std::rand() % 1001) / 1000.0f;
 }

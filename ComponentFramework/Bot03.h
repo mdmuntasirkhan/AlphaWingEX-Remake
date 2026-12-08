@@ -81,6 +81,7 @@ private:
 
     static constexpr float kDashSpeed = 15.0f;
     static constexpr float kDashDuration = 0.25f;
+    static constexpr float kMinDashCoolDown = 3.5f;
 
     float NextDashInterval();
 

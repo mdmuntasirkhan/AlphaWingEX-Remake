@@ -40,8 +40,8 @@ namespace {
 
     constexpr float FxNormalPitch   = 0.5f;
     constexpr float FxHitPitch      = 0.25f;
-    constexpr float FxHitDuration   = 0.65f;
-    constexpr float FxHitRecovery   = 0.35f;
+    constexpr float FxHitDuration   = 1.25f;
+    constexpr float FxHitRecovery   = 1.25f;
 
     // Heat added per action. The ship overheats at 100. The plan for the heat gauge:
     // green 0 to 50 (safe to keep firing), yellow 50 to 80 (careful), red 80 to 100 (about to overheat).
