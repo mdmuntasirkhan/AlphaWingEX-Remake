@@ -299,7 +299,7 @@ void Player::Update(float deltaTime) {
 
 	flashTimeRemain -= deltaTime;
 	if (flashTimeRemain < 0.0f) {
-		isGotHit = false;
+		gotHit = false;
 		flashTimeRemain = 0.0f;
 	}
 }
@@ -332,7 +332,7 @@ void Player::Render(Shader* shader,
 		shipBodyG = shipBodyG + (overheatedG - shipBodyG) * t;
 		shipBodyB = shipBodyB + (overheatedB - shipBodyB) * t;
 	}
-	else if (IsHited() && !GetHeatLockdown()) {
+	else if (IsHit() && !GetHeatLockdown()) {
 		float t = flashTimeRemain / flashDuration;
 		shipBodyR = shipBodyR + (overheatedR - shipBodyR) * t;
 		shipBodyG = shipBodyG + (overheatedG - shipBodyG) * t;
@@ -453,7 +453,7 @@ void Player::TakeDamage(float amount) {
 		health = maxHealth;
 	}
 
-	isGotHit = true;
+	gotHit = true;
 	flashTimeRemain = flashDuration;
 }
 

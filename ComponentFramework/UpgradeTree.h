@@ -16,6 +16,7 @@ public:
 		SPEED,
 		HP_REGEN,
 		HEAT_RECOVERY,
+		MAX_SHIELD,
 		COUNT
 	};
 

@@ -83,7 +83,7 @@ private:
 
 	float thrustTimer;
 
-	bool isGotHit;
+	bool gotHit;
 	float flashTimeRemain;
 
 	float damageFlashTimer;
@@ -111,7 +111,8 @@ public:
 	float GetHeatLevel() const { return heatLevel; }
 	float GetHeatRecovery() const { return heatRecovery; }
 	bool GetHeatLockdown() const { return heatLockdown; }
-	bool IsHited() const { return isGotHit; }
+	bool IsHit() const { return gotHit; }
+	float GetMaxShield() const{ return shieldDuration; }
 	float GetShieldTimer() const { return shieldTimer; }
 	bool IsGameOver() const { return lives <= 0; }
 
@@ -128,6 +129,7 @@ public:
 	void SetHealthRegen(float r)		{ regenHealth = r; }
 	void SetLives(int l)				{ lives  = l; }
 	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
+	void SetMaxShield(float maxs)		{ shieldDuration = maxs; }
 	void SetShieldTimer(float st)		{ shieldTimer = st; }
 	void SetHeatRecovery(float hr)		{ heatRecovery = hr; }
 

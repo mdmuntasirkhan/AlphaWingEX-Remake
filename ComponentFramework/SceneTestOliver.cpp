@@ -1494,7 +1494,7 @@ void SceneTestOliver::DrawHUD() {
 
     // ── Game HUD (always visible) ─────────────────────────────────────────
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(318, 700), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(400, 500), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
