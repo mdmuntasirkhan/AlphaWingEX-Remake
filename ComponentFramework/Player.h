@@ -30,6 +30,7 @@ private:
 	float maxHealth;
 	float regenHealth;
 	int lives;
+	float maxHeat;
 	float heatLevel;
 	float heatRecovery;
 	bool heatLockdown;
@@ -109,6 +110,7 @@ public:
 	float GetMaxHealth() const { return maxHealth; }
 	float GetHealthRegen() const { return regenHealth; }
 	int GetLives() const { return lives; }
+	float GetMaxHeat() const { return maxHeat; }
 	float GetHeatLevel() const { return heatLevel; }
 	float GetHeatRecovery() const { return heatRecovery; }
 	bool GetHeatLockdown() const { return heatLockdown; }
@@ -127,13 +129,14 @@ public:
 	// State restore (used by save/load system)
 	void SetHealth(float h) { health = (h > maxHealth ? maxHealth : h); }
 	void SetThrustPower(float tp) { thrustPower = tp; }
-	void SetMaxHealth(float maxh) { maxHealth = maxh; }
+	void SetMaxHealth(float maxhp) { maxHealth = maxhp; }
 	void SetHealthRegen(float r) { regenHealth = r; }
 	void SetLives(int l) { lives  = l; }
 	void SetPosition(float x, float y) { pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
 	void SetMaxShield(float maxs) { shieldDuration = maxs; }
 	void SetShieldTimer(float st) { shieldTimer = st; }
 	void SetShieldRechargeMult(float smult) { shieldRechargeMultiplier = smult; }
+	void SetMaxHeat(float maxh) { maxHeat = maxh; }
 	void SetHeatRecovery(float hr) { heatRecovery = hr; }
 
 	// Shield

@@ -1556,7 +1556,7 @@ void SceneTestOliver::DrawHUD() {
 
     // Heat level bar — cyan
     ImGui::Text("HEAT LEVEL:");
-    float heat = player->GetHeatLevel() / 100.0f;
+    float heat = player->GetHeatLevel() / player->GetMaxHeat();
     ImVec4 heatCol = player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
         : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);

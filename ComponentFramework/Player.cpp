@@ -15,6 +15,7 @@ Player::Player() :  mesh { nullptr },
 					maxHealth { 100 }, 
 					regenHealth {0.0f},
 					lives { 3 },
+					maxHeat { 100.0f },
 					heatLevel { 0.0f },
 					heatRecovery { 0.1f },
 					heatLockdown { false },
@@ -279,10 +280,10 @@ void Player::Update(float deltaTime) {
 		prevShieldRecharging = curRecharging;
 	}
 
-	// heatLevel over 100 = lockdown
-	if (heatLevel >= 100.0f)
+	// heatLevel over max (100) = lockdown
+	if (heatLevel >= maxHeat)
 	{
-		heatLevel = 100.0f;
+		heatLevel = maxHeat;
 		heatLockdown = true;
 	}
 
