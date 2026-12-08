@@ -190,7 +190,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             const Vec3 noVel(0.0f, 0.0f, 0.0f);
             const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
             const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
-            const Vec3 bot03Vel(-bot03->GetBot03Speed(), 0.0f, 0.0f)
+            const Vec3 bot03Vel(-bot03->GetBot03Speed(), 0.0f, 0.0f);
             // hp and maxHp are only for the readout next to the reticle
             for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
                 candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
