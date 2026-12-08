@@ -113,7 +113,7 @@ xcopy /Y /I "$(SolutionDir)FMOD_api\studio\lib\x86\*.dll" "$(TargetDir)"</Comman
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)ComponentFramework\FMOD_api\studio\inc;$(SolutionDir)ComponentFramework\FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)FMOD_api\studio\inc;$(SolutionDir)FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(SolutionDir)FMOD_api\studio\lib\x64;$(SolutionDir)FMOD_api\fsbank\lib\x64;$(SolutionDir)FMOD_api\core\lib\x64;$(SolutionDir)GameDev\SDL3\lib\x64;$(SolutionDir)GameDev\OpenGL\lib\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
