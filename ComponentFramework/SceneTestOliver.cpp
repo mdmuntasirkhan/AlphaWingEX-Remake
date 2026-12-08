@@ -32,8 +32,6 @@ SceneTestOliver::SceneTestOliver() :
     score{ 0 },
     shardCount{ 0 },
     shardMesh{ nullptr },
-    upgradeThrustPowerCount{ 0 },
-    upgradeMaxHealthCount{ 0 },
     shardBeacon{ nullptr },
     beaconTriggerTime{ 0.0f },
     prevLives{ 3 },

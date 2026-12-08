@@ -9,10 +9,9 @@ UpgradeTree::UpgradeTree()
     nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 10, 5, 1.2f, std::nullopt};
     nodes[toIndex(Upgrade::MAX_SHIELD)] = { "Max Shield Duration", 0, 10, 5, 1.2f, std::nullopt };
     nodes[toIndex(Upgrade::SHIELD_RECOVERY)] = { "Shield Recovery Rate", 0, 10, 5, 1.2f, std::nullopt };
-    nodes[toIndex(Upgrade::COUNT)] = { "Counting Sentry (NOT AN UPGRADE)", 0, 0, 0, 1.2f, std::nullopt };
 }
 
-bool UpgradeTree::canUnlock(Upgrade id) // unused at the moment
+bool UpgradeTree::canUnlock(Upgrade id)
 {
     const UpgradeNode& node = getNode(id);
 
@@ -56,7 +55,7 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
 
     else if (id == Upgrade::SPEED)
     {
-        player.SetThrustPower(player.GetThrustPower() * 1.05);
+        player.SetThrustPower(player.GetThrustPower() * 1.05f);
     }
 
     else if (id == Upgrade::HP_REGEN)
@@ -84,3 +83,4 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
         player.SetMaxHeat(player.GetMaxHeat() + 20);
     }
 }
+
