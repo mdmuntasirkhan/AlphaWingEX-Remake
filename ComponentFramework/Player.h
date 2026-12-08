@@ -30,6 +30,7 @@ private:
 	float maxHealth;
 	float regenHealth;
 	int lives;
+	float maxHeat;
 	float heatLevel;
 	float heatRecovery;
 	bool heatLockdown;
@@ -52,6 +53,7 @@ private:
 	static constexpr float kBaseRechargeRate  = 1.0f;
 	static constexpr float kRecharge80Rate    = 0.5f;
 	static constexpr float kRecharge90Rate    = 0.15f;
+	float shieldRechargeMultiplier = 1.0f;
 
 	// A scene can change how fast the shield comes back (a bigger number = a shorter wait). These start at the three numbers above.
 	float rechargeRateBase = kBaseRechargeRate;
@@ -99,7 +101,7 @@ private:
 
 	float thrustTimer;
 
-	bool isGotHit;
+	bool gotHit;
 	float flashTimeRemain;
 
 	float damageFlashTimer;
@@ -126,11 +128,14 @@ public:
 	float GetMaxHealth() const { return maxHealth; }
 	float GetHealthRegen() const { return regenHealth; }
 	int GetLives() const { return lives; }
+	float GetMaxHeat() const { return maxHeat; }
 	float GetHeatLevel() const { return heatLevel; }
 	float GetHeatRecovery() const { return heatRecovery; }
 	bool GetHeatLockdown() const { return heatLockdown; }
-	bool IsHited() const { return isGotHit; }
+	bool IsHit() const { return gotHit; }
+	float GetMaxShield() const{ return shieldDuration; }
 	float GetShieldTimer() const { return shieldTimer; }
+	float GetShieldRechargeMult() const { return shieldRechargeMultiplier; }
 	bool IsGameOver() const { return lives <= 0; }
 
 	// Damage and Reset
@@ -140,14 +145,17 @@ public:
 	void Reset();
 
 	// State restore (used by save/load system)
-	void SetHealth(float h)				{ health = (h > maxHealth ? maxHealth : h); }
-	void SetThrustPower(float tp)		{ thrustPower = tp; }
-	void SetMaxHealth(float maxh)		{ maxHealth = maxh; }
-	void SetHealthRegen(float r)		{ regenHealth = r; }
-	void SetLives(int l)				{ lives  = l; }
-	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
-	void SetShieldTimer(float st)		{ shieldTimer = st; }
-	void SetHeatRecovery(float hr)		{ heatRecovery = hr; }
+	void SetHealth(float h) { health = (h > maxHealth ? maxHealth : h); }
+	void SetThrustPower(float tp) { thrustPower = tp; }
+	void SetMaxHealth(float maxhp) { maxHealth = maxhp; }
+	void SetHealthRegen(float r) { regenHealth = r; }
+	void SetLives(int l) { lives  = l; }
+	void SetPosition(float x, float y) { pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
+	void SetMaxShield(float maxs) { shieldDuration = maxs; }
+	void SetShieldTimer(float st) { shieldTimer = st; }
+	void SetShieldRechargeMult(float smult) { shieldRechargeMultiplier = smult; }
+	void SetMaxHeat(float maxh) { maxHeat = maxh; }
+	void SetHeatRecovery(float hr) { heatRecovery = hr; }
 
 	// The title shot places the ship with a free bank and pitch (degrees), without input or physics
 	void SetPresentationPose(const Vec3& p, float bankDeg, float pitchDeg, float deltaTime, float yawDeg = 0.0f);

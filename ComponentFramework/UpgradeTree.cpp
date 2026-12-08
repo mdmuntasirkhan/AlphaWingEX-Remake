@@ -2,14 +2,16 @@
 
 UpgradeTree::UpgradeTree()
 {
-    nodes[toIndex(Upgrade::MAX_HP)] = { "Max Health",  0, 5, 5, 1.2f, std::nullopt };
-    nodes[toIndex(Upgrade::SPEED)] = { "Movement Speed",  0, 5, 5, 1.2f, std::nullopt };
-    nodes[toIndex(Upgrade::HP_REGEN)] = { "Health Regeneration", 0, 5, 5, 1.2f, std::nullopt};
-    nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 5, 5, 1.2f, std::nullopt};
-    nodes[toIndex(Upgrade::COUNT)] = { "Counting Sentry (NOT AN UPGRADE)", 0, 0, 0, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::MAX_HP)] = { "Max Health",  0, 10, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::SPEED)] = { "Movement Speed",  0, 10, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::HP_REGEN)] = { "Health Regeneration", 0, 10, 5, 1.2f, std::nullopt};
+    nodes[toIndex(Upgrade::MAX_HEAT_CAPACITY)] = { "Max Heat Capacity", 0, 10, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 10, 5, 1.2f, std::nullopt};
+    nodes[toIndex(Upgrade::MAX_SHIELD)] = { "Max Shield Duration", 0, 10, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::SHIELD_RECOVERY)] = { "Shield Recovery Rate", 0, 10, 5, 1.2f, std::nullopt };
 }
 
-bool UpgradeTree::canUnlock(Upgrade id) // unused at the moment
+bool UpgradeTree::canUnlock(Upgrade id)
 {
     const UpgradeNode& node = getNode(id);
 
@@ -53,7 +55,7 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
 
     else if (id == Upgrade::SPEED)
     {
-        player.SetThrustPower(player.GetThrustPower() * 1.05);
+        player.SetThrustPower(player.GetThrustPower() * 1.05f);
     }
 
     else if (id == Upgrade::HP_REGEN)
@@ -64,5 +66,30 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
     else if (id == Upgrade::HEAT_RECOVERY)
     {
         player.SetHeatRecovery(player.GetHeatRecovery() + 0.05f);
+    }
+
+    else if (id == Upgrade::MAX_SHIELD)
+    {
+        player.SetMaxShield(player.GetMaxShield() * 1.1f);
+    }
+
+    else if (id == Upgrade::SHIELD_RECOVERY)
+    {
+        player.SetShieldRechargeMult(player.GetShieldRechargeMult() * 1.1f);
+    }
+
+    else if (id == Upgrade::MAX_HEAT_CAPACITY)
+    {
+        player.SetMaxHeat(player.GetMaxHeat() + 20);
+    }
+}
+
+void UpgradeTree::grantFreeLevels(Upgrade id, int levels, Player& player)
+{
+    UpgradeNode& node = nodes[toIndex(id)];
+    for (int i = 0; i < levels && node.currentLevel < node.maxLevel; ++i)
+    {
+        node.currentLevel++;
+        upgradeStat(id, player);
     }
 }

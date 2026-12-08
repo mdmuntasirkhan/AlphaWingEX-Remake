@@ -18,6 +18,7 @@
 #include "DebugOverlay.h"
 #include "UpgradeTree.h"
 #include <vector>
+#include <algorithm>
 
 using namespace MATH;
 
@@ -61,12 +62,6 @@ private:
 	int   shardCount;
 	Mesh* shardMesh;
 
-	// How many times each stat has been upgraded
-	int upgradeThrustPowerCount;
-	int upgradeMaxHealthCount;
-	int upgradeHealthRegenCount;
-
-
 	// Lost shard beacon — satellite placed at death position, recoverable next run
 	ShardBeacon* shardBeacon;
 	float beaconTriggerTime;  // level time at which beacon activates (0 = inactive or immediate)
@@ -83,6 +78,14 @@ private:
 	void DrawPauseMenu(); // ESC pause panel with audio/video settings
 	void DrawGameOver();  // game-over screen with Try Again / Title / Exit buttons
 	void PlayHoverSound(); // plays a quiet click when the cursor moves onto a new button
+
+	// Starting perk selection
+	bool choosingStartingUpgrade;
+	std::vector<UpgradeTree::Upgrade> startingUpgradeChoices;
+	void RollStartingUpgrades();
+	void DrawStartingUpgradeMenu();
+
+
 
 	// Auto-save
 	float autoSaveTimer;
