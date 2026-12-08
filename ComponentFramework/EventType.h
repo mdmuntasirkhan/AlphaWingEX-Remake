@@ -12,6 +12,7 @@ enum class EventType {
     SPAWN_BOT01_GROUP,    // standard wave   — scale=count, scrollSpeed=spawn interval (s)
     SPAWN_BOT01_SHIELDED, // shielded wave   — scale=count, scrollSpeed=spawn interval (s)
     SPAWN_BOT02,          // spawns top + bottom pair — no extra fields needed
+    SPAWN_BOT03,          // spawns one
     SET_ASTEROID_RATE,    // scale=large interval (s), scrollSpeed=small interval (s)
     BOSS_ENCOUNTER,       
 };

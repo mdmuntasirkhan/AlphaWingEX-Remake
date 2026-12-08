@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iostream>
 
+
 // Wave cycle table — STANDARD (5-bot) → PINCER (top+bottom pair) → SHIELDED (missile-blocker)
 static constexpr Bot01WaveDesc kWaves[] = {
     { Bot01WaveType::STANDARD, 5, 10.0f },
@@ -113,6 +114,7 @@ void Bot01::SpawnBot01(float x, float y, bool hasShield) {
 	bot01ShieldOnCooldown.push_back(false);
 	bot01ShieldTimer.push_back(0.0f);
 	bot01ShieldCooldownTimer.push_back(0.0f);
+	bot01ShieldFx.emplace_back();
 }
 
 void Bot01::Update(float deltaTime, float playerX, float playerY) {
@@ -245,6 +247,8 @@ void Bot01::UpdateShields(float deltaTime, const std::vector<Vec3>& missilePosit
 				}
 			}
 		}
+		const float usage = bot01ShieldTimer[i] / kShieldDuration;
+		bot01ShieldFx[i].Update(deltaTime, usage, bot01ShieldActive[i], false);
 	}
 }
 
@@ -408,4 +412,34 @@ void Bot01::TriggerWave(Bot01WaveType type, int count, float interval) {
 	waveSpawned        = 0;
 	bot01SpawnTimer    = 0.0f;
 	bot01SpawnInterval = interval;
+}
+
+void Bot01::DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, const Matrix4& viewMatrix) {
+	const ImGuiViewport* viewPort = ImGui::GetMainViewport();
+	const Matrix4 vp = projectionMatrix * viewMatrix;
+
+	auto toScreen = [viewPort](const Vec4& clip) {
+		return ImVec2(
+			viewPort->Pos.x + (0.5f + 0.5f * clip.x / clip.w) * viewPort->Size.x,
+			viewPort->Pos.y + (0.5f - 0.5f * clip.y / clip.w) * viewPort->Size.y
+		);
+	};
+
+	// Use the same shiled like player but with the bot01 scale
+	float shieldRadiusX = 3.5f * kScale * 1.06f;
+	float shieldRadiusY = 2.5f * kScale * 1.06f;
+
+	for (size_t i = 0; i < GetCount(); ++i) {
+		if (IsBot01ShieldActive(i)) {
+			Vec4 centerClip = vp * Vec4(bot01Positions[i], 1.0f);
+			if (centerClip.w <= 0.0f) continue;
+
+			ImVec2 center = toScreen(centerClip);
+			ImVec2 right = toScreen(vp * Vec4(bot01Positions[i] + Vec3(shieldRadiusX, 0.0f, 0.0f), 1.0f));
+			ImVec2 top = toScreen(vp * Vec4(bot01Positions[i] + Vec3(0.0f, shieldRadiusY, 0.0f), 1.0f));
+
+			bot01ShieldFx[i].Draw(drawList, center, std::abs(right.x - center.x), std::abs(top.y - center.y));
+			
+		}
+	}
 }

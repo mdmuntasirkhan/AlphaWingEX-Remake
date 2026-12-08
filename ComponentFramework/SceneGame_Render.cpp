@@ -240,6 +240,9 @@ void SceneGame::DrawGui() {
         HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), ImVec2(sx, sy), healthEnd);
         HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), ImVec2(sx, sy));
     }
+    if (!gameOver) { // only for bot with shiled
+        bot01->DrawShieldFx(bg, projectionMatrix, viewMatrix);
+    }
     hudRenderer->DrawHUD();                                 // the level timer
     hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // shards, and the lost shards (the lives are 3D ships, drawn in Render)
     if (!gamePaused && !gameOver)

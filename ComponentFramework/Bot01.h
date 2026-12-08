@@ -3,6 +3,7 @@
 
 #include "Enemy.h"
 #include <vector>
+#include "ShieldFx.h"
 
 enum class Bot01WaveType { STANDARD, PINCER, SHIELDED };
 
@@ -35,6 +36,9 @@ private:
     std::vector<bool>  bot01ShieldOnCooldown;
     std::vector<float> bot01ShieldTimer;
     std::vector<float> bot01ShieldCooldownTimer;
+
+    // shield FX
+    std::vector<ShieldFx> bot01ShieldFx;
 
     // Tuning Constants
     static constexpr int   kHP              = 10;    // health points per bot
@@ -108,6 +112,8 @@ public:
         if (index >= 0 && index < (int)bot01YVelocities.size())
             bot01YVelocities[index] += impulse;
     }
+
+    void DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, const Matrix4& viewMatrix);
 };
 
 #endif // BOT01_H
