@@ -7,6 +7,7 @@ UpgradeTree::UpgradeTree()
     nodes[toIndex(Upgrade::HP_REGEN)] = { "Health Regeneration", 0, 10, 5, 1.2f, std::nullopt};
     nodes[toIndex(Upgrade::HEAT_RECOVERY)] = { "Heat Recovery Rate", 0, 10, 5, 1.2f, std::nullopt};
     nodes[toIndex(Upgrade::MAX_SHIELD)] = { "Max Shield Duration", 0, 10, 5, 1.2f, std::nullopt };
+    nodes[toIndex(Upgrade::SHIELD_RECOVERY)] = { "Shield Recovery Rate", 0, 10, 5, 1.2f, std::nullopt };
     nodes[toIndex(Upgrade::COUNT)] = { "Counting Sentry (NOT AN UPGRADE)", 0, 0, 0, 1.2f, std::nullopt };
 }
 
@@ -70,5 +71,10 @@ void UpgradeTree::upgradeStat(Upgrade id, Player& player)
     else if (id == Upgrade::MAX_SHIELD)
     {
         player.SetMaxShield(player.GetMaxShield() * 1.1f);
+    }
+
+    else if (id == Upgrade::SHIELD_RECOVERY)
+    {
+        player.SetShieldRechargeMult(player.GetShieldRechargeMult() * 1.1f);
     }
 }

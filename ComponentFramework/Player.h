@@ -52,6 +52,7 @@ private:
 	static constexpr float kBaseRechargeRate  = 1.0f;
 	static constexpr float kRecharge80Rate    = 0.5f;
 	static constexpr float kRecharge90Rate    = 0.15f;
+	float shieldRechargeMultiplier = 1.0f;
 
 	float shieldSweepTimer;
 	float shieldSweepPeriod;
@@ -114,6 +115,7 @@ public:
 	bool IsHit() const { return gotHit; }
 	float GetMaxShield() const{ return shieldDuration; }
 	float GetShieldTimer() const { return shieldTimer; }
+	float GetShieldRechargeMult() const { return shieldRechargeMultiplier; }
 	bool IsGameOver() const { return lives <= 0; }
 
 	// Damage and Reset
@@ -123,15 +125,16 @@ public:
 	void Reset();
 
 	// State restore (used by save/load system)
-	void SetHealth(float h)				{ health = (h > maxHealth ? maxHealth : h); }
-	void SetThrustPower(float tp)		{ thrustPower = tp; }
-	void SetMaxHealth(float maxh)		{ maxHealth = maxh; }
-	void SetHealthRegen(float r)		{ regenHealth = r; }
-	void SetLives(int l)				{ lives  = l; }
-	void SetPosition(float x, float y)	{ pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
-	void SetMaxShield(float maxs)		{ shieldDuration = maxs; }
-	void SetShieldTimer(float st)		{ shieldTimer = st; }
-	void SetHeatRecovery(float hr)		{ heatRecovery = hr; }
+	void SetHealth(float h) { health = (h > maxHealth ? maxHealth : h); }
+	void SetThrustPower(float tp) { thrustPower = tp; }
+	void SetMaxHealth(float maxh) { maxHealth = maxh; }
+	void SetHealthRegen(float r) { regenHealth = r; }
+	void SetLives(int l) { lives  = l; }
+	void SetPosition(float x, float y) { pos    = Vec3(x, y, -10.0f); velocity = Vec3(0,0,0); }
+	void SetMaxShield(float maxs) { shieldDuration = maxs; }
+	void SetShieldTimer(float st) { shieldTimer = st; }
+	void SetShieldRechargeMult(float smult) { shieldRechargeMultiplier = smult; }
+	void SetHeatRecovery(float hr) { heatRecovery = hr; }
 
 	// Shield
 	void SetSFXStream(SDL_AudioStream* stream) { sfxStream = stream; }

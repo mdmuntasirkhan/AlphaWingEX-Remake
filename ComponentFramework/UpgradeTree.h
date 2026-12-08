@@ -17,6 +17,7 @@ public:
 		HP_REGEN,
 		HEAT_RECOVERY,
 		MAX_SHIELD,
+		SHIELD_RECOVERY,
 		COUNT
 	};
 
