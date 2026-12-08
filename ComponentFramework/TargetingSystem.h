@@ -36,7 +36,7 @@ using namespace MATH;
 // Header only on purpose, so no change to the Visual Studio project is needed.
 class TargetingSystem {
 public:
-    enum class Kind  { ASTEROID, BOT01, BOT02, BOSS };
+    enum class Kind  { ASTEROID, BOT01, BOT02, BOSS, BOT03 };
     enum class State { SEARCH, ACQUIRE, LOCKED };
 
     struct Candidate {
@@ -533,6 +533,7 @@ public:
             case Kind::BOT01:    return "BOT-01";
             case Kind::BOT02:    return "BOT-02";
             case Kind::BOSS:     return "SPIDER";
+            case Kind::BOT03:    return "BOT-03";
         }
         return "?";
     }

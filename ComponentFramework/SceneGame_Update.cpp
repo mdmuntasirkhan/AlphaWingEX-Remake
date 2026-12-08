@@ -190,6 +190,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             const Vec3 noVel(0.0f, 0.0f, 0.0f);
             const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
             const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
+            const Vec3 bot03Vel(-bot03->GetBot03Speed(), 0.0f, 0.0f)
             // hp and maxHp are only for the readout next to the reticle
             for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
                 candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
@@ -197,6 +198,9 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
                 candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.28f, TargetingSystem::Kind::BOT01,
                                        bot01->GetHP(i), Bot01::GetMaxHP() });
+            for (int i = 0; i < (int)bot03->GetBot03Positions().size(); i++)
+                candidates.push_back({ bot03->GetBot03Positions()[i], bot03Vel, 0.28f, TargetingSystem::Kind::BOT03,
+                                       bot03->GetHP(i), Bot03::GetMaxHP() });
             for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
                 candidates.push_back({ bot02->GetPositions()[i], noVel, 0.38f, TargetingSystem::Kind::BOT02,
                                        bot02->GetHP(i), Bot02::GetMaxHP() });
@@ -219,9 +223,11 @@ void SceneGame::UpdateWorld(const float deltaTime) {
         bullet->Update(deltaTime,
             asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
-            bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));
+            bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f),
+            bot03->GetBot03Positions(),       Vec3(-bot03->GetBot03Speed(), 0.0f, 0.0f));
         asteroid->Update(deltaTime);
         bot01->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
+        bot03->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
         bot01->UpdateShields(deltaTime, bullet->GetMissilePositions());
         bot02->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
 

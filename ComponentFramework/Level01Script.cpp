@@ -60,6 +60,13 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
         { 140.0f, EventType::PHASE_CHANGE, {}, nullptr, {}, 0.0f, 0.0f, 4 }, // resume Bot01+asteroids
 
         // ============================================================
+        //  BOT03
+        //  SPAWN_BOT03 — spawns a Bot03 at the given time.
+        // ============================================================
+
+        { 100.0f, EventType::SPAWN_BOT03, {}, nullptr, {}, 1.0f, 0.0f, 0},
+
+        // ============================================================
         //  ENVIRONMENT GEOMETRY
         //  SPAWN_ENV_CHUNK — a Blender OBJ mesh that scrolls left through the scene.
         //  position.y  = vertical spawn position (±6 = top/bottom of screen)

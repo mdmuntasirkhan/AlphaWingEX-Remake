@@ -25,6 +25,7 @@
 #include "Asteroid.h"
 #include "Bot01.h"
 #include "Bot02.h"
+#include "Bot03.h"
 #include "Sound.h"
 #include "ShieldBars.h"
 #include "HudAssemble.h"
@@ -480,6 +481,7 @@ void HUDRenderer::DrawGameOver() {
             ctx.asteroid->Reset();
             ctx.bot01->Reset();
             ctx.bot02->Reset();
+            if(ctx.bot03) ctx.bot03->Reset();
             ctx.levelDirector->Reset();
             if (ctx.resetBoss) ctx.resetBoss();
             *ctx.prevLives = ctx.player->GetLives();

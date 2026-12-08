@@ -85,6 +85,7 @@ void SceneGame::Render() const {
         levelDirector->Render(shader, projectionMatrix, viewMatrix);
         asteroid->Render(shader, projectionMatrix, viewMatrix);
         bot01->Render(shader, projectionMatrix, viewMatrix);
+        bot03->Render(shader, projectionMatrix, viewMatrix);
         bot02->Render(shader, projectionMatrix, viewMatrix);
         if (bossSpider) bossSpider->Render(shader, projectionMatrix, viewMatrix);
         if (bossBullets) bossBullets->Render(shader, projectionMatrix, viewMatrix);

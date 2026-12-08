@@ -12,6 +12,7 @@ SceneGame::SceneGame(bool bossTestMode_) :
     asteroid{ nullptr },
     bot01{ nullptr },
     bot02{ nullptr },
+    bot03{ nullptr },
     bossSpider{ nullptr },
     bossBullets{ nullptr },
     bossArena{ nullptr },
@@ -90,6 +91,13 @@ bool SceneGame::OnCreate() {
     if (bot01->OnCreate(MeshPath::kBot01,
         MeshPath::kAsteroid) == false) {
         std::cout << "Bot01 failed to load!\n";
+        return false;
+    }
+
+    bot03 = new Bot03();
+    if (bot03->OnCreate(MeshPath::kBot01, // use same mesh as bot01
+        MeshPath::kAsteroid) == false) {
+        std::cout << "Bot03 failed to load!\n";
         return false;
     }
 
@@ -281,6 +289,9 @@ bool SceneGame::OnCreate() {
         if (bot02->GetCount() == 0)
             bot02->Spawn(player->GetPosition().y);
     });
+    levelDirector->SetBot03Callback([this]() {
+        bot03->TriggerWave(Bot03WaveType::DASH, 1, 0.0f);
+    });
     levelDirector->SetAsteroidCallback([this](float largeInterval, float smallInterval) {
         asteroid->SetSpawnRates(largeInterval, smallInterval);
     });
@@ -311,6 +322,7 @@ bool SceneGame::OnCreate() {
     hudCtx.asteroid          = asteroid;
     hudCtx.bot01             = bot01;
     hudCtx.bot02             = bot02;
+    hudCtx.bot03             = bot03;
     hudCtx.bgmPlayer         = bgmPlayer;
     hudCtx.sfxPlayer         = sfxPlayer;
     hudCtx.sfxLaserHitStream = sfxLaserHitStream;
@@ -425,6 +437,12 @@ void SceneGame::OnDestroy() {
     delete bot02;
     bot02 = nullptr;
 
+    if (bot03) {
+        bot03->OnDestroy();
+        delete bot03;
+        bot03 = nullptr;
+    }
+    
     if (bossSpider) {
         bossSpider->OnDestroy();
         delete bossSpider;

@@ -107,6 +107,7 @@ bool Bullet::FindNearestTarget(const Vec3& fromPosition,
 	const std::vector<Vec3>& asteroidPositions,
 	const std::vector<Vec3>& bot01Positions,
 	const std::vector<Vec3>& bot02Positions,
+	const std::vector<Vec3>& bot03Positions,
 	MissileTargetType& outType, int& outIndex) const {
 
 	// Priority: Bot02 (mini-boss) > Bot01 > Asteroid.
@@ -130,6 +131,7 @@ bool Bullet::FindNearestTarget(const Vec3& fromPosition,
 	};
 
 	if (pickNearest(bot02Positions,    MissileTargetType::BOT02))    return true;
+	if (pickNearest(bot03Positions,	   MissileTargetType::BOT03))    return true;
 	if (pickNearest(bot01Positions,    MissileTargetType::BOT01))    return true;
 	if (pickNearest(asteroidPositions, MissileTargetType::ASTEROID)) return true;
 	return false;
@@ -138,7 +140,8 @@ bool Bullet::FindNearestTarget(const Vec3& fromPosition,
 void Bullet::Update(float deltaTime,
 	const std::vector<Vec3>& asteroidPositions, const Vec3& asteroidVelocity,
 	const std::vector<Vec3>& bot01Positions,   const Vec3& bot01Velocity,
-	const std::vector<Vec3>& bot02Positions,   const Vec3& bot02Velocity) {
+	const std::vector<Vec3>& bot02Positions,   const Vec3& bot02Velocity,
+	const std::vector<Vec3>& bot03Positions, const Vec3& bot03Velocity) {
 	// Fire rate cooldown
 	if (fireCooldownTimer > 0.0f) fireCooldownTimer -= deltaTime;
 
@@ -216,6 +219,8 @@ void Bullet::Update(float deltaTime,
 		switch (missileTargetTypes[i]) {
 			case MissileTargetType::BOT02:
 				freshIdx = pickNearest(bot02Positions);   break;
+			case MissileTargetType::BOT03:
+				freshIdx = pickNearest(bot03Positions);   break;
 			case MissileTargetType::BOT01:
 				freshIdx = pickNearest(bot01Positions);   break;
 			case MissileTargetType::ASTEROID:
@@ -230,7 +235,7 @@ void Bullet::Update(float deltaTime,
 			// Entire locked type is gone — re-acquire to highest available tier
 			MissileTargetType newType;
 			int newIndex;
-			if (FindNearestTarget(missilePositions[i], asteroidPositions, bot01Positions, bot02Positions, newType, newIndex)) {
+			if (FindNearestTarget(missilePositions[i], asteroidPositions, bot01Positions, bot02Positions, bot03Positions, newType, newIndex)) {
 				missileTargetTypes[i]   = newType;
 				missileTargetIndices[i] = newIndex;
 				hasTarget = true;
@@ -251,6 +256,10 @@ void Bullet::Update(float deltaTime,
 		else if (hasTarget && missileTargetTypes[i] == MissileTargetType::BOT02) {
 			targetPos = &bot02Positions[missileTargetIndices[i]];
 			targetVel = bot02Velocity;
+		}
+		else if (hasTarget && missileTargetTypes[i] == MissileTargetType::BOT03) {
+			targetPos = &bot03Positions[missileTargetIndices[i]];
+			targetVel = bot03Velocity;
 		}
 
 		// A missile fired during a lock chases the locked enemy, as long as the lock lasts.

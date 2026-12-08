@@ -9,6 +9,7 @@
 #include "Asteroid.h"
 #include "Bot01.h"
 #include "Bot02.h"
+#include "Bot03.h"
 #include "BossSpider.h"
 #include "BossBullets.h"
 #include "BossArena.h"
@@ -51,6 +52,7 @@ private:
 	Asteroid* asteroid;
 	Bot01* bot01;
 	Bot02* bot02;
+	Bot03* bot03;
 	BossSpider* bossSpider;
 	BossBullets* bossBullets;
 	BossArena* bossArena;

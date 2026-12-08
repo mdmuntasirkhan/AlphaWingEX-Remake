@@ -101,7 +101,7 @@ private:
 
 	float thrustTimer;
 
-	bool gotHit;
+	bool isGotHit;
 	float flashTimeRemain;
 
 	float damageFlashTimer;
@@ -132,7 +132,7 @@ public:
 	float GetHeatLevel() const { return heatLevel; }
 	float GetHeatRecovery() const { return heatRecovery; }
 	bool GetHeatLockdown() const { return heatLockdown; }
-	bool IsHit() const { return gotHit; }
+	bool IsHit() const { return isGotHit; }
 	float GetMaxShield() const{ return shieldDuration; }
 	float GetShieldTimer() const { return shieldTimer; }
 	float GetShieldRechargeMult() const { return shieldRechargeMultiplier; }

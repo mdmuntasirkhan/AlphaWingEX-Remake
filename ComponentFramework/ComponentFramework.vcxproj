@@ -146,6 +146,7 @@
     <ClCompile Include="BossEncounter.cpp" />
     <ClCompile Include="BossGate.cpp" />
     <ClCompile Include="BossSpider.cpp" />
+    <ClCompile Include="Bot03.cpp" />
     <ClCompile Include="DebugOverlay.cpp" />
     <ClCompile Include="Bot01.cpp" />
     <ClCompile Include="Bot02.cpp" />
@@ -208,6 +209,7 @@
     <ClInclude Include="BossGate.h" />
     <ClInclude Include="BossSpider.h" />
     <ClInclude Include="Bot01.h" />
+    <ClInclude Include="Bot03.h" />
     <ClInclude Include="DebugOverlay.h" />
     <ClInclude Include="FMOD_AudioManager.h" />
     <ClInclude Include="Fonts.h" />
