@@ -29,7 +29,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
@@ -71,13 +71,16 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <IncludePath>$(SolutionDir)FMOD_api\studio\inc;$(SolutionDir)FMOD_api\fsbank\inc;$(SolutionDir)FMOD_api\core\inc;$(SolutionDir)GameDev;$(SolutionDir)GameDev\SDL3\include;$(SolutionDir)GameDev\MathLibrary\include;$(SolutionDir)GameDev\OpenGL\include;$(IncludePath)</IncludePath>
+    <IncludePath>$(SolutionDir)GameDev\SDL3\include\;$(SolutionDir)GameDev\OpenGL\include;$(SolutionDir)GameDev\MathLibrary\include;$(SolutionDir)GameDev\SDL3\include\SDL3_image;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>C:\GameDev\SDL3\include\;C:\GameDev\OpenGL\include;C:\GameDev\MathLibrary\include;C:\GameDev\SDL3\include\SDL3_image;$(IncludePath)</IncludePath>
+    <IncludePath>$(SolutionDir)GameDev\SDL3\include\;$(SolutionDir)GameDev\OpenGL\include;$(SolutionDir)GameDev\MathLibrary\include;$(SolutionDir)GameDev\SDL3\include\SDL3_image;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <IncludePath>C:\GameDev\OpenGL\include;C:\GameDev\MathLibrary\include;C:\GameDev\SDL3\include;C:\GameDev;$(IncludePath)</IncludePath>
+    <IncludePath>$(SolutionDir)GameDev\SDL3\include\;$(SolutionDir)GameDev\OpenGL\include;$(SolutionDir)GameDev\MathLibrary\include;$(SolutionDir)GameDev\SDL3\include\SDL3_image;$(IncludePath)</IncludePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <IncludePath>$(SolutionDir)GameDev\SDL3\include\;$(SolutionDir)GameDev\OpenGL\include;$(SolutionDir)GameDev\MathLibrary\include;$(SolutionDir)GameDev\SDL3\include\SDL3_image;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Label="Vcpkg">
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
@@ -89,12 +92,19 @@
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)ComponentFramework\FMOD_api\studio\inc;$(SolutionDir)ComponentFramework\FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(SolutionDir)FMOD_api\studio\lib\x86;$(SolutionDir)FMOD_api\fsbank\lib\x86;$(SolutionDir)FMOD_api\core\lib\x86;$(SolutionDir)GameDev\SDL3\lib\x86;$(SolutionDir)GameDev\OpenGL\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>SDL3.lib;SDL3_image.lib;glew32.lib;glew32s.lib;opengl32.lib;fmodstudio_vc.lib;fmodstudioL_vc.lib;fsbank_vc.lib;fmod_vc.lib;fmodL_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <SubSystem>Console</SubSystem>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)GameDev\OpenGL\dll\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)GameDev\SDL3\dll\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\core\lib\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\studio\lib\x86\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
@@ -102,11 +112,19 @@
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)ComponentFramework\FMOD_api\studio\inc;$(SolutionDir)ComponentFramework\FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalLibraryDirectories>C:\GameDev\SDL3\lib\x64;C:\GameDev\OpenGL\lib\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>SDL3.lib;SDL3_image.lib;glew32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)FMOD_api\studio\lib\x64;$(SolutionDir)FMOD_api\fsbank\lib\x64;$(SolutionDir)FMOD_api\core\lib\x64;$(SolutionDir)GameDev\SDL3\lib\x64;$(SolutionDir)GameDev\OpenGL\lib\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>SDL3.lib;SDL3_image.lib;glew32.lib;glew32s.lib;opengl32.lib;fmodstudio_vc.lib;fmodstudioL_vc.lib;fsbank_vc.lib;fmod_vc.lib;fmodL_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)GameDev\OpenGL\dll\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)GameDev\SDL3\dll\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\core\lib\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\studio\lib\x64\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
@@ -116,12 +134,21 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)ComponentFramework\FMOD_api\studio\inc;$(SolutionDir)ComponentFramework\FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>C:\GameDev\SDL3\lib\x86;C:\GameDev\OpenGL\lib;</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(SolutionDir)FMOD_api\studio\lib\x86;$(SolutionDir)FMOD_api\fsbank\lib\x86;$(SolutionDir)FMOD_api\core\lib\x86;$(SolutionDir)GameDev\SDL3\lib\x86;$(SolutionDir)GameDev\OpenGL\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>SDL3.lib;SDL3_image.lib;glew32.lib;glew32s.lib;opengl32.lib;fmodstudio_vc.lib;fmodstudioL_vc.lib;fsbank_vc.lib;fmod_vc.lib;fmodL_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)GameDev\OpenGL\dll\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)GameDev\SDL3\dll\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\core\lib\x86\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\studio\lib\x86\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -131,11 +158,21 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalIncludeDirectories>$(SolutionDir)ComponentFramework\FMOD_api\studio\inc;$(SolutionDir)ComponentFramework\FMOD_api\core\inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalLibraryDirectories>$(SolutionDir)FMOD_api\studio\lib\x64;$(SolutionDir)FMOD_api\fsbank\lib\x64;$(SolutionDir)FMOD_api\core\lib\x64;$(SolutionDir)GameDev\SDL3\lib\x64;$(SolutionDir)GameDev\OpenGL\lib\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>SDL3.lib;SDL3_image.lib;glew32.lib;glew32s.lib;opengl32.lib;fmodstudio_vc.lib;fmodstudioL_vc.lib;fsbank_vc.lib;fmod_vc.lib;fmodL_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>xcopy /Y /I "$(SolutionDir)GameDev\OpenGL\dll\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)GameDev\SDL3\dll\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\core\lib\x64\*.dll" "$(TargetDir)"
+xcopy /Y /I "$(SolutionDir)FMOD_api\studio\lib\x64\*.dll" "$(TargetDir)"</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="AnimatedMesh.cpp" />

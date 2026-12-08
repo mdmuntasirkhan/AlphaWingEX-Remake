@@ -79,3 +79,6 @@ ipch/
 .idea/.idea.ComponentFramework/.idea/vcs.xml
 ComponentFramework/profile_Player.dat
 ComponentFramework/profile_aaa.dat
+
+# vcpkg
+[Vv]cpkg_installed/
