@@ -64,6 +64,7 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
         //  SPAWN_BOT03 — spawns a Bot03 at the given time.
         // ============================================================
 
+        { 75.0f, EventType::SPAWN_BOT03, {}, nullptr, {}, 1.0f, 0.0f, 0},
         { 100.0f, EventType::SPAWN_BOT03, {}, nullptr, {}, 1.0f, 0.0f, 0},
 
         // ============================================================

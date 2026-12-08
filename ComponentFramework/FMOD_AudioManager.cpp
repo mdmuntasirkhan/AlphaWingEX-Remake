@@ -379,3 +379,8 @@ bool FMOD_AudioManager::setMasterPitch(const float newPitch)
 	CHECK(studioAudioSystem->setParameterByName("PitchLevel", newPitch));
 	return true;
 }
+
+void FMOD_AudioManager::AttachBGMFFT()
+{
+
+}
