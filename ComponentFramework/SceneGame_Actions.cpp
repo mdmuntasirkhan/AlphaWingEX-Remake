@@ -137,12 +137,13 @@ void SceneGame::AddShake(float amount) {
 void SceneGame::FireLaser(float heat) {
     if (player->GetHeatLockdown()) return;                       // overheated
     const size_t before = bullet->GetPositions().size();
-    bullet->Spawn(player->GetPosition());
+    const Vec3 p = player->GetPosition();
+    const Vec3 nose(p.x + kGunX, p.y + kGunY, p.z);              // the gun port: under the nose, behind the magnet tip
+    bullet->Spawn(nose);                                         // the shot leaves from the gun, so it is seen leaving it
     if (bullet->GetPositions().size() == before) return;         // still on cooldown
     player->IncreaseHeatLevel(heat);
     player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
-    const Vec3 p = player->GetPosition();
-    particles.MuzzleFlash(Vec3(p.x + 0.72f, p.y, p.z));          // at the nose (the ship mesh ends 2.3 * 0.3 in front of its middle)
+    particles.MuzzleFlash(nose);                                 // at the tip
     FMOD_manager->PlaySFXEvent(FxSFXLaser);
 }
 

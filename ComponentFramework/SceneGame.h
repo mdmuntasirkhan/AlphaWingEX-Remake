@@ -106,6 +106,8 @@ private:
 	void ApplyMusicGains();     // sets the title theme and the game music volume: the saved music volume times the fade of each
 	void ApplyAudioPrefs();    // passes the saved music and sfx volume on to FMOD and the audio streams
 	void Boom(const Vec3& pos, int shardCount);   // an explosion sized by the shards it drops, with a screen shake and a tiny pause
+	// The laser gun port, from the middle of the ship: under the nose, behind the red magnet tip (the nose ends at 0.6, the magnet at 0.69)
+	static constexpr float kGunX = 0.42f, kGunY = -0.06f;
 	void MissileHit(const Vec3& pos);              // a missile hits something: its own heavy impact, a stronger shake and pause
 	void AddShake(float amount);                    // amount in parts of the screen (0.006 = a normal kill)
 	void DrawLookTuner();                           // F8: sliders for the glow, grain, shake and particles (to tune by eye)

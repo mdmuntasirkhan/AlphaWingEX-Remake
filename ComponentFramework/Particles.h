@@ -169,10 +169,10 @@ public:
     // A laser leaves the gun: a quick small blue-white flash at the nose and a few tiny sparks thrown forward.
     // Gone in under a tenth of a second, so fast fire looks like a flickering gun, not a light that stays on.
     void MuzzleFlash(const MATH::Vec3& at) {
-        Add(at, MATH::Vec3(), 3.0f, 3.6f, 4.2f, 0.5f, 1.0f, 2.0f, 0.60f, 0.25f, 0.09f, 0.0f);
-        for (int i = 0; i < 4; i++) {
-            const MATH::Vec3 v(Rand(4.0f, 8.0f), Rand(-1.6f, 1.6f), 0.0f);
-            Add(at, v, 2.0f, 2.8f, 3.6f, 0.1f, 0.3f, 1.0f, 0.04f, 0.01f, Rand(0.05f, 0.09f), 8.0f);
+        Add(at, MATH::Vec3(), 3.0f, 3.6f, 4.2f, 0.5f, 1.0f, 2.0f, 0.30f, 0.12f, 0.07f, 0.0f);   // about half the old size
+        for (int i = 0; i < 3; i++) {
+            const MATH::Vec3 v(Rand(3.0f, 6.0f), Rand(-1.2f, 1.2f), 0.0f);
+            Add(at, v, 2.0f, 2.8f, 3.6f, 0.1f, 0.3f, 1.0f, 0.03f, 0.01f, Rand(0.04f, 0.07f), 8.0f);
         }
     }
 
