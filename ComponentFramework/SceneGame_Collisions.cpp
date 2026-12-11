@@ -93,6 +93,7 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetMissilePositions()[m].y - bot01->GetBot01Positions()[e].y;
             if ((dx*dx)/(0.65f*0.65f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 if (bot01->IsBot01ShieldActive(e)) {
+                    MissileHit(bullet->GetMissilePositions()[m]);
                     bullet->RemoveMissileAt(m);
                     break;
                 }
@@ -106,6 +107,7 @@ void SceneGame::CollideShotsWithEnemies() {
                 float iDirY  = (mSpd > 0.001f) ? mVel.y / mSpd : 0.0f;
                 bot01->PushX(e, iDirX * 3.0f); // backward push proportional to X angle
                 bot01->PushY(e, iDirY * 5.5f); // Y push proportional to actual curve angle
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (bot01->DamageBot01(e, 4)) {
                     SpawnShards(deathPos, 7);
@@ -137,6 +139,7 @@ void SceneGame::CollideShotsWithEnemies() {
                 float iDirAX = (mSpdA > 0.001f) ? mVelA.x / mSpdA : 1.0f;
                 float iDirAY = (mSpdA > 0.001f) ? mVelA.y / mSpdA : 0.0f;
                 asteroid->PushAsteroid(a, iDirAX * 2.5f, iDirAY * 1.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (asteroid->DamageAsteroid(a, 3)) {
                     SpawnShards(deathPos, 5);
@@ -168,6 +171,7 @@ void SceneGame::CollideShotsWithEnemies() {
                 float iDirSX = (mSpdS > 0.001f) ? mVelS.x / mSpdS : 1.0f;
                 float iDirSY = (mSpdS > 0.001f) ? mVelS.y / mSpdS : 0.0f;
                 asteroid->PushSmallAsteroid(a, iDirSX * 4.0f, iDirSY * 2.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (asteroid->DamageSmallAsteroid(a, 3)) {
                     SpawnShards(deathPos, 3);
@@ -537,6 +541,7 @@ void SceneGame::CollideBot02() {
                 float iDirX2 = (mSpd2 > 0.001f) ? mVel2.x / mSpd2 : 1.0f;
                 float iDirY2 = (mSpd2 > 0.001f) ? mVel2.y / mSpd2 : 0.0f;
                 bot02->PushBot02(e, iDirX2 * 2.0f, iDirY2 * 3.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (bot02->DamageBot02(e, 4)) {
                     SpawnShards(deathPos, 10);
@@ -624,6 +629,7 @@ void SceneGame::CollideBoss() {
 
         for (int m = (int)bullet->GetMissilePositions().size() - 1; m >= 0 && bossSpider->IsAlive(); m--) {
             if (bossSpider->IsHit(bullet->GetMissilePositions()[m], kMissileHitRadius)) {
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 bool killed = bossSpider->TakeDamage(BossSpider::kMissileDamage);
                 SpawnShards(bossSpider->GetPosition(), 3);

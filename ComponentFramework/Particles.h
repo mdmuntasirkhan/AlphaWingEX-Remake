@@ -165,6 +165,50 @@ public:
         Add(at, MATH::Vec3(), 3.5f, 0.8f, 0.6f, 0.8f, 0.0f, 0.0f, 1.2f, 1.8f, 0.12f, 0.0f);
     }
 
+    // A flying missile, every frame. nozzle is the back of the missile now, prevNozzle where it was last frame,
+    // dir the flight direction. The flame is a bright glow with a short hot tongue, the vapor is soft gray-blue puffs
+    // placed all along the path of this frame, so the trail is one smooth line that follows the curve.
+    void MissileExhaust(const MATH::Vec3& nozzle, const MATH::Vec3& prevNozzle, const MATH::Vec3& dir, float dt) {
+        if (dt <= 0.0f) return;
+        Add(nozzle, MATH::Vec3(), 5.0f, 3.6f, 1.8f, 3.0f, 1.2f, 0.3f, 0.30f, 0.22f, dt * 1.2f, 0.0f);   // the glow, lives one frame
+        flameCarry += 240.0f * dt;
+        while (flameCarry >= 1.0f) {
+            flameCarry -= 1.0f;
+            const MATH::Vec3 v(-dir.x * 3.0f + Rand(-0.3f, 0.3f), -dir.y * 3.0f + Rand(-0.3f, 0.3f), 0.0f);
+            Add(nozzle, v, 4.0f, 2.4f, 0.8f, 1.5f, 0.4f, 0.05f, 0.16f, 0.04f, Rand(0.05f, 0.09f), 3.0f);
+        }
+        vaporCarry += 260.0f * dt;
+        const int n = (int)vaporCarry;
+        vaporCarry -= (float)n;
+        for (int i = 0; i < n; i++) {
+            const float f = ((float)i + Rand(0.0f, 1.0f)) / (float)n;
+            const MATH::Vec3 at(prevNozzle.x + (nozzle.x - prevNozzle.x) * f, prevNozzle.y + (nozzle.y - prevNozzle.y) * f, nozzle.z);
+            Add(at, MATH::Vec3(Rand(-0.12f, 0.12f), Rand(-0.12f, 0.12f), 0.0f),
+                0.30f, 0.34f, 0.45f, 0.05f, 0.06f, 0.10f, 0.10f, 0.42f, Rand(0.8f, 1.1f), 1.5f);
+        }
+    }
+
+    // A missile leaves the ship: a small flash and a puff of vapor
+    void MissileLaunch(const MATH::Vec3& at) {
+        Add(at, MATH::Vec3(), 3.0f, 2.6f, 2.0f, 0.5f, 0.3f, 0.1f, 0.5f, 0.7f, 0.1f, 0.0f);
+        for (int i = 0; i < 16; i++) {
+            const MATH::Vec3 d = RandDir2D();
+            Add(at, MATH::Vec3(d.x * 1.2f - 1.0f, d.y * 1.2f, 0.0f), 0.6f, 0.65f, 0.8f, 0.1f, 0.1f, 0.15f, 0.08f, 0.28f, Rand(0.4f, 0.7f), 3.0f);
+        }
+    }
+
+    // A missile hits: on top of the normal explosion, a fast white shock ring and heavy hot debris (the missile's own signature)
+    void MissileImpact(const MATH::Vec3& at) {
+        for (int i = 0; i < 48; i++) {
+            const float a = (float)i / 48.0f * 6.2831853f;
+            Add(at, MATH::Vec3(std::cos(a) * 11.0f, std::sin(a) * 11.0f, 0.0f), 3.0f, 3.0f, 3.0f, 0.8f, 0.5f, 0.2f, 0.09f, 0.02f, 0.28f, 4.0f);
+        }
+        for (int i = 0; i < 14; i++) {
+            const MATH::Vec3 v = RandDir2D() * Rand(4.0f, 8.0f);
+            Add(at, v, 4.0f, 2.0f, 0.6f, 0.6f, 0.1f, 0.0f, 0.12f, 0.05f, Rand(0.6f, 1.0f), 2.0f);
+        }
+    }
+
     // A shard is picked up: a small gold twinkle
     void ShardPickup(const MATH::Vec3& at) {
         for (int i = 0; i < 6; i++) {
@@ -236,6 +280,7 @@ private:
     static constexpr int kFloats = 8;     // x y z, r g b a, size
 
     std::vector<P>     list;
+    float flameCarry = 0.0f, vaporCarry = 0.0f;   // parts of a particle left over from the last frame (so the rate is exact)
     std::vector<float> upload;
     GLuint prog = 0, vao = 0, vbo = 0;
 

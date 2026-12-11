@@ -168,6 +168,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
                 // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
                 // Before this, every click added heat and recoil even when no missile was fired.
                 if (bullet->GetMissileCount() < missilesBefore) {
+                    particles.MissileLaunch(muzzle);                    // a small flash and a puff of vapor
                     player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
                     player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
                 }

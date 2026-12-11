@@ -123,6 +123,12 @@ void SceneGame::Boom(const Vec3& pos, int shardCount) {
     if (size >= 0.8f) hitStopTimer = std::max(hitStopTimer, (size > 3.0f ? 0.18f : 0.035f) * look.hitStop);
 }
 
+void SceneGame::MissileHit(const Vec3& pos) {
+    particles.MissileImpact(pos);
+    AddShake(0.012f);
+    hitStopTimer = std::max(hitStopTimer, 0.05f * look.hitStop);
+}
+
 void SceneGame::AddShake(float amount) {
     shakeAmount = std::min(0.03f, std::max(shakeAmount, amount * look.shake));
 }

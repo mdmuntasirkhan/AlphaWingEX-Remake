@@ -102,6 +102,21 @@ void SceneGame::Update(const float deltaTime) {
     }
     particles.Update(worldDt);
 
+    // The missiles in flight: an engine flame and a vapor trail that follows the curve (warp hides them, so no trail then)
+    if (worldDt > 0.0f && !environment->IsWarpActive() && !TitleOn()) {
+        const std::vector<Vec3>& mp = bullet->GetMissilePositions();
+        const std::vector<Vec3>& mv = bullet->GetMissileVelocities();
+        const float back = 0.62f * MissileDock::kScale;          // from the middle of the missile to its back (mesh x -0.62)
+        for (int i = 0; i < (int)mp.size(); i++) {
+            const float spd = sqrtf(mv[i].x * mv[i].x + mv[i].y * mv[i].y);
+            if (spd < 0.001f) continue;
+            const Vec3 dir(mv[i].x / spd, mv[i].y / spd, 0.0f);
+            const Vec3 nozzle(mp[i].x - dir.x * back, mp[i].y - dir.y * back, mp[i].z);
+            const Vec3 prev(nozzle.x - mv[i].x * worldDt, nozzle.y - mv[i].y * worldDt, nozzle.z);   // where it was last frame
+            particles.MissileExhaust(nozzle, prev, dir, worldDt);
+        }
+    }
+
     if (gameOver) return;
 
     UpdateWorld(worldDt);                // level timeline, player, enemies, bullets, boss, stars

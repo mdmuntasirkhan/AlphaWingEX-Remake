@@ -106,6 +106,7 @@ private:
 	void ApplyMusicGains();     // sets the title theme and the game music volume: the saved music volume times the fade of each
 	void ApplyAudioPrefs();    // passes the saved music and sfx volume on to FMOD and the audio streams
 	void Boom(const Vec3& pos, int shardCount);   // an explosion sized by the shards it drops, with a screen shake and a tiny pause
+	void MissileHit(const Vec3& pos);              // a missile hits something: its own heavy impact, a stronger shake and pause
 	void AddShake(float amount);                    // amount in parts of the screen (0.006 = a normal kill)
 	void DrawLookTuner();                           // F8: sliders for the glow, grain, shake and particles (to tune by eye)
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
