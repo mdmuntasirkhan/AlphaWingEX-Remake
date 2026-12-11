@@ -166,6 +166,16 @@ public:
         Add(at, MATH::Vec3(), 3.5f, 0.8f, 0.6f, 0.8f, 0.0f, 0.0f, 1.2f, 1.8f, 0.12f, 0.0f);
     }
 
+    // A laser leaves the gun: a quick small blue-white flash at the nose and a few tiny sparks thrown forward.
+    // Gone in a few hundredths of a second, so fast fire looks like a flickering gun, not a light that stays on.
+    void MuzzleFlash(const MATH::Vec3& at) {
+        Add(at, MATH::Vec3(), 3.0f, 3.6f, 4.2f, 0.5f, 1.0f, 2.0f, 0.42f, 0.18f, 0.05f, 0.0f);
+        for (int i = 0; i < 4; i++) {
+            const MATH::Vec3 v(Rand(4.0f, 8.0f), Rand(-1.6f, 1.6f), 0.0f);
+            Add(at, v, 2.0f, 2.8f, 3.6f, 0.1f, 0.3f, 1.0f, 0.04f, 0.01f, Rand(0.05f, 0.09f), 8.0f);
+        }
+    }
+
     // A flying missile, every frame. nozzle is the back of the missile now, prevNozzle where it was last frame,
     // dir the flight direction. The flame is a bright glow with a short hot tongue, the vapor is soft gray-blue puffs
     // placed all along the path of this frame, so the trail is one smooth line that follows the curve.

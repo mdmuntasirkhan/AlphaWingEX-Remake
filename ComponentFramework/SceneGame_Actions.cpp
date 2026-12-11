@@ -141,6 +141,8 @@ void SceneGame::FireLaser(float heat) {
     if (bullet->GetPositions().size() == before) return;         // still on cooldown
     player->IncreaseHeatLevel(heat);
     player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
+    const Vec3 p = player->GetPosition();
+    particles.MuzzleFlash(Vec3(p.x + 0.72f, p.y, p.z));          // at the nose (the ship mesh ends 2.3 * 0.3 in front of its middle)
     FMOD_manager->PlaySFXEvent(FxSFXLaser);
 }
 
