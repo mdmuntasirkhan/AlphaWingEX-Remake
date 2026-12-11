@@ -159,12 +159,19 @@ private:
 		float shake     = 1.0f;     // how strong the screen shake is (0 = off)
 		float hitStop   = 1.0f;     // how long the tiny pause on a kill is (0 = off)
 		float particles = 1.0f;     // brightness of the particles
-		// Pixel art (P key): the world is drawn small, then blown up with sharp square pixels. The HUD stays sharp.
-		bool  pixel      = true;    // on or off
+		// The look of the world (P key cycles it): 0 = smooth, 1 = pixel art, 2 = ASCII art. The HUD stays sharp in all of them.
+		int   style      = 1;
+		// Pixel art: the world is drawn small, then blown up with sharp square pixels.
 		int   pixelSize  = 3;       // how many screen pixels one big pixel covers (2 = fine, 6 = very chunky)
 		float colorSteps = 8.0f;    // shades per color (8 = like an old console). 0 = all colors
 		float dither     = 0.5f;    // checker pattern between two shades (keeps the glass shield and faint glow visible)
+		// ASCII art: every small box of the screen becomes a letter (brightness picks the letter, edges get | / _ \)
+		int   asciiSize  = 1;       // 1 = small sharp letters, 2 = big letters
+		float asciiEdge  = 0.22f;   // lower = more outline letters
+		float asciiWind  = 1.0f;    // how much the letters keep moving (waves, flicker, space dust)
 	} look;
+	double lookBadgeTime = -100.0;  // when P was last pressed (ImGui time), the look badge shows for a moment after that
+	void DrawLookBadge();           // the small "SMOOTH  PIXEL  ASCII" bar at the top that shows which look is on
 	bool  showLookTuner = false;
 	float shakeAmount = 0.0f;       // how strong the shake is right now (it fades out by itself)
 	float shakeX = 0.0f, shakeY = 0.0f;

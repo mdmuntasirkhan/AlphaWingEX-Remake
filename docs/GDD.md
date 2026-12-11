@@ -44,7 +44,7 @@ The feeling I want: fast, a bit risky, and always one more thing to manage (heat
 | Tab (Shift+Tab) | Switch the lock to the next (previous) enemy |
 | 1 / 2 / 3 | Buy upgrades: thrust, max health, health regen |
 | Esc | Pause menu |
-| P | Pixel art look on or off |
+| P | Change the look: smooth, pixel art, ASCII art |
 
 Dev keys (not for the final demo): F3 jump to game, F5 boss test, F6 start boss section, F7 kill boss, I gives 9999 shards, F9 debug overlay, F10 camera window, F12 wireframe.
 
@@ -151,3 +151,4 @@ Later (after class): glow and lens look on the title, shard bag and death with t
 | Dec 11, 2026 | The burning pieces fall: gravity pulls the pieces and chips down while they burn (with air drag they settle at about 3.7 units a second), so they arc out of the break and fall like burning meteors with their flames trailing up. The pieces also shrink to 55 percent right after the break (covered by the flash). |
 | Dec 11, 2026 | The laser gun port moved under the nose, behind the red magnet tip (0.42 in front of the ship's middle, a little below it: SceneGame::kGunX, kGunY). The muzzle flash is about half its old size. |
 | Dec 11, 2026 | Pixel art look, step 1: the game world is drawn at a third of the screen size and blown up with sharp square pixels (IntroPost pixel mode), with 8 shades per color and a fixed checker dither so faint light like the glass shield stays visible. The HUD and text stay sharp. P toggles it, the F8 Look tuner has Pixel size, Color shades and Dither. |
+| Dec 11, 2026 | ASCII art look: a third look on the P key (smooth, pixel, ASCII). The world picture is cut into 6 x 12 pixel boxes and every box becomes a letter in its own color: brightness picks the letter ( . : - = + * % # @ ) and boxes on the edge of a shape get a line letter that follows the edge ( | / _ \ ), so the ship keeps its outline. The letters never stand still: soft waves and flickers run through them and specks of space dust blow past. The 14 letters are drawn by hand in code (IntroPost::MakeGlyphs), no font file. A badge at the top shows which look is on for 2 seconds after P. F8 has Letter size, Letter outlines and Letter wind. |

@@ -12,7 +12,7 @@ void SceneGame::RenderBackground() {
         GLint v[4];
         glGetIntegerv(GL_VIEWPORT, v);
         // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
-        const float scale = look.pixel ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;
+        const float scale = look.style == 1 ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;   // ASCII reads the full size picture
         post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
@@ -144,9 +144,13 @@ void SceneGame::Render() const {
         p.shakeX         = shakeX;
         p.shakeY         = shakeY;
         p.zoom           = 0.0f;     // no zoom: the HUD rings are drawn for the normal picture, a zoom would move the ship away from them
-        p.pixel          = look.pixel ? 1.0f : 0.0f;
-        p.colorSteps     = look.pixel ? look.colorSteps : 0.0f;
+        p.pixel          = look.style == 1 ? 1.0f : 0.0f;
+        p.colorSteps     = look.style == 1 ? look.colorSteps : 0.0f;
         p.dither         = look.dither;
+        p.ascii          = look.style == 2 ? 1.0f : 0.0f;
+        p.asciiSize      = (float)look.asciiSize;
+        p.asciiEdge      = look.asciiEdge;
+        p.asciiWind      = look.asciiWind;
         post.End(p);
     }
     glUseProgram(shader->GetProgram());
@@ -190,10 +194,16 @@ void SceneGame::DrawLookTuner() {
     ImGui::SliderFloat("Dark edges", &look.vignette, 0.0f, 1.0f);
     ImGui::SliderFloat("Color fringe", &look.fringe, 0.0f, 0.01f, "%.4f");
     ImGui::Separator();
-    ImGui::Checkbox("Pixel art (P)", &look.pixel);
+    ImGui::Text("Look (P):");
+    ImGui::SameLine(); if (ImGui::RadioButton("Smooth", look.style == 0)) look.style = 0;
+    ImGui::SameLine(); if (ImGui::RadioButton("Pixel",  look.style == 1)) look.style = 1;
+    ImGui::SameLine(); if (ImGui::RadioButton("ASCII",  look.style == 2)) look.style = 2;
     ImGui::SliderInt("Pixel size", &look.pixelSize, 2, 6);
     ImGui::SliderFloat("Color shades", &look.colorSteps, 0.0f, 16.0f, "%.0f");
     ImGui::SliderFloat("Dither", &look.dither, 0.0f, 1.0f);
+    ImGui::SliderInt("Letter size", &look.asciiSize, 1, 2);
+    ImGui::SliderFloat("Letter outlines", &look.asciiEdge, 0.05f, 0.6f);
+    ImGui::SliderFloat("Letter wind", &look.asciiWind, 0.0f, 1.0f);
     ImGui::Separator();
     ImGui::SliderFloat("Shake", &look.shake, 0.0f, 3.0f);
     ImGui::SliderFloat("Kill pause", &look.hitStop, 0.0f, 3.0f);
@@ -207,8 +217,49 @@ void SceneGame::DrawLookTuner() {
     ImGui::End();
 }
 
+// The look badge: after P is pressed, a small bar at the top shows the three looks with the one that is on lit up.
+// It stays 2 seconds, then fades out in half a second.
+void SceneGame::DrawLookBadge() {
+    const float age = (float)(ImGui::GetTime() - lookBadgeTime);
+    if (age < 0.0f || age > 2.5f) return;
+    const float alpha = age < 2.0f ? 1.0f : 1.0f - (age - 2.0f) / 0.5f;
+
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* font = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+    const float size = font->LegacySize;
+    const char* names[3] = { "SMOOTH", "PIXEL", "ASCII" };
+    const float gap = size * 1.4f;
+
+    float widths[3], total = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        widths[i] = font->CalcTextSizeA(size, FLT_MAX, 0.0f, names[i]).x;
+        total += widths[i] + (i < 2 ? gap : 0.0f);
+    }
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float padX = size * 0.9f, padY = size * 0.5f;
+    const ImVec2 boxMin(screen.x * 0.5f - total * 0.5f - padX, screen.y * 0.08f);
+    const ImVec2 boxMax(screen.x * 0.5f + total * 0.5f + padX, boxMin.y + size + padY * 2.0f + size * 0.75f);
+    dl->AddRectFilled(boxMin, boxMax, IM_COL32(5, 10, 25, (int)(200 * alpha)), 6.0f);
+    dl->AddRect(boxMin, boxMax, IM_COL32(90, 200, 255, (int)(160 * alpha)), 6.0f, 0, 1.5f);
+
+    float x = boxMin.x + padX;
+    const float y = boxMin.y + padY;
+    for (int i = 0; i < 3; i++) {
+        const bool on = (i == look.style);
+        const ImU32 col = on ? IM_COL32(120, 230, 255, (int)(255 * alpha)) : IM_COL32(110, 120, 140, (int)(170 * alpha));
+        dl->AddText(font, size, ImVec2(x, y), col, names[i]);
+        if (on) dl->AddRectFilled(ImVec2(x, y + size + 3.0f), ImVec2(x + widths[i], y + size + 6.0f), col);   // a bar under the look that is on
+        x += widths[i] + gap;
+    }
+    const char* hint = "P: change look";
+    const float hs = size * 0.6f;
+    const float hw = font->CalcTextSizeA(hs, FLT_MAX, 0.0f, hint).x;
+    dl->AddText(font, hs, ImVec2(screen.x * 0.5f - hw * 0.5f, y + size + 9.0f), IM_COL32(150, 160, 180, (int)(200 * alpha)), hint);
+}
+
 void SceneGame::DrawGui() {
     if (showLookTuner) DrawLookTuner();
+    DrawLookBadge();
     // the title shows only the title and the menu: no debug window
     if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
 

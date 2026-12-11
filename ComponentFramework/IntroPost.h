@@ -82,6 +82,12 @@ public:
         float pixel      = 0.0f;       // 0 = smooth (the intro scenes), 1 = big sharp pixels: no smoothing when the picture is blown up
         float colorSteps = 0.0f;       // shades per color (8 = 8 reds x 8 greens x 8 blues, like an old console). 0 = all colors
         float dither     = 0.0f;       // 0..1, a fixed checker pattern between two shades, so faint light (the glass shield) does not vanish
+        // ASCII art. The picture is turned into letters: each small box of the screen becomes one letter, picked by how bright
+        // the box is (. : - = + * % # @), or a line letter (| / _ \) when the box sits on the edge of a shape. Begin() with scale 1.
+        float ascii      = 0.0f;       // 0 = off, 1 = on
+        float asciiSize  = 1.0f;       // 1 = small letters (6 x 12 screen pixels), 2 = twice as big
+        float asciiEdge  = 0.22f;      // how strong an edge must be to get a line letter (lower = more outlines)
+        float asciiWind  = 1.0f;       // 0..1, the letters keep moving: waves run through them and specks of space dust blow past
     };
 
     bool OnCreate() {
@@ -135,10 +141,57 @@ public:
             "uniform float steps;\n"
             "uniform float dither;\n"
             "uniform vec2 srcRes;\n"        // size of the off-screen picture, in its own pixels
+            "uniform float ascii;\n"
+            "uniform float asciiSize;\n"
+            "uniform float asciiEdge;\n"
+            "uniform float asciiWind;\n"
+            "uniform sampler2D glyphs;\n"   // the letters, side by side, 6 x 12 pixels each (made in MakeGlyphs)
             "const float bayer[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0);\n"
             "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
             "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
+            "float bright(vec3 c){ return max(c.r, max(c.g, c.b)); }\n"
+            // the average color of one letter box (9 samples), with a little of the glow so bright things get bigger
+            "vec3 box9(vec2 p, vec2 b){ vec3 a = vec3(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) a += texture(scene, p + vec2(i, j) * b * 0.33).rgb; return a / 9.0 + texture(bloom, p).rgb * glow * 0.5; }\n"
+            "float box4(vec2 p, vec2 b){ return bright(texture(scene, p + b * vec2(-0.25, -0.25)).rgb + texture(scene, p + b * vec2(0.25, -0.25)).rgb + texture(scene, p + b * vec2(-0.25, 0.25)).rgb + texture(scene, p + b * vec2(0.25, 0.25)).rgb) * 0.25; }\n"
+            "vec3 asciiArt(){\n"
+            "  vec2 cellPx = vec2(6.0, 12.0) * asciiSize;\n"            // one letter box, in screen pixels
+            "  vec2 fc = uv * res;\n"
+            "  vec2 id = floor(fc / cellPx);\n"                          // which letter box this pixel is in
+            "  vec2 b  = cellPx / res;\n"                                // the box size in picture units
+            "  vec2 cc = (id + 0.5) * b;\n"
+            "  vec2 s  = 0.5 + (cc - 0.5) * (1.0 - zoom) + shake;\n"     // the shake moves the picture under the letters
+            "  vec3 avg = box9(s, b);\n"
+            "  float L = bright(avg);\n"
+            // the edge: how much brighter the next box is, left to right and down to up
+            "  float gx = box4(s + vec2(b.x, 0.0), b) - box4(s - vec2(b.x, 0.0), b);\n"
+            "  float gy = box4(s + vec2(0.0, b.y), b) - box4(s - vec2(0.0, b.y), b);\n"
+            "  float t = clamp((L - 0.1) / 0.9, 0.0, 1.0);\n"
+            // the wind: soft waves run through the lit letters, and now and then a letter flickers to its neighbour
+            "  float wave = sin(id.x * 0.35 + id.y * 0.18 - time * 4.0) * 0.5 + sin(id.x * 0.11 - id.y * 0.27 - time * 2.3) * 0.5;\n"
+            "  float flick = hash(id + floor(time * 7.0)) > 0.93 ? 0.12 : 0.0;\n"
+            "  float tw = t + (wave * 0.08 + flick) * asciiWind * step(0.001, t);\n"
+            "  int g = int(min(sqrt(clamp(tw, 0.0, 1.0)) * 13.0, 9.0));\n"
+            "  if (length(vec2(gx, gy)) > asciiEdge && L > 0.15) {\n"   // on an edge: a line letter along the edge
+            "    float a = mod(degrees(atan(gy, gx)) + 180.0, 180.0);\n"
+            "    g = 10 + int(mod(a + 22.5, 180.0) / 45.0);\n"         // | then \ then _ then /
+            "  }\n"
+            "  vec3 hue = avg / max(L, 0.001);\n"
+            "  float k = min(1.0, 0.5 + L * 1.5);\n"
+            // space dust: dim specks that blow from right to left through the empty space
+            "  if (g == 0 && asciiWind > 0.0) {\n"
+            "    float lane = hash(vec2(id.y, 7.0));\n"                   // every row has its own speed
+            "    float x = id.x + floor(time * (6.0 + lane * 14.0));\n"
+            "    if (hash(vec2(x, id.y)) > 0.996) { g = 1 + int(lane * 2.0); hue = vec3(0.45, 0.55, 0.9); k = 0.55 * asciiWind; }\n"
+            "  }\n"
+            "  ivec2 lp = ivec2(mod(fc, cellPx) / asciiSize);\n"         // the pixel inside the letter
+            "  float ink = texelFetch(glyphs, ivec2(g * 6 + lp.x, lp.y), 0).r;\n"
+            "  vec3 col = ink * hue * k;\n"
+            "  vec2 c = cc - 0.5;\n"
+            "  col *= 1.0 - vig * smoothstep(0.35, 1.0, length(c * vec2(res.x / res.y, 1.0)));\n"
+            "  return col * (1.0 - fade);\n"
+            "}\n"
             "void main(){\n"
+            "  if (ascii > 0.5) { fragColor = vec4(clamp(asciiArt(), 0.0, 1.0), 1.0); return; }\n"
             "  vec2 c = uv - 0.5;\n"
             "  vec2 s = 0.5 + c * (1.0 - zoom) + shake;\n"              // where to read the picture (shake and zoom)
             "  vec2 cell = floor(s * srcRes);\n"                         // which big pixel we are in
@@ -162,6 +215,7 @@ public:
             "  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
             "}\n";
 
+        MakeGlyphs();
         blurProg = IntroGl::BuildProgram(fsVert, blurFrag, "blur");
         compProg = IntroGl::BuildProgram(fsVert, compFrag, "composite");
         glGenVertexArrays(1, &emptyVao);
@@ -174,6 +228,7 @@ public:
         FreeTarget(focusB);
         FreeTarget(bloomA);
         FreeTarget(bloomB);
+        if (glyphTex)  { glDeleteTextures(1, &glyphTex);     glyphTex = 0; }
         if (blurProg)  { glDeleteProgram(blurProg);          blurProg = 0; }
         if (compProg)  { glDeleteProgram(compProg);          compProg = 0; }
         if (emptyVao)  { glDeleteVertexArrays(1, &emptyVao); emptyVao = 0; }
@@ -251,6 +306,12 @@ public:
         glUniform1f(glGetUniformLocation(compProg, "steps"), p.colorSteps);
         glUniform1f(glGetUniformLocation(compProg, "dither"), p.dither);
         glUniform2f(glGetUniformLocation(compProg, "srcRes"), (float)scene.w, (float)scene.h);
+        glUniform1f(glGetUniformLocation(compProg, "ascii"), p.ascii);
+        glUniform1f(glGetUniformLocation(compProg, "asciiSize"), std::max(1.0f, std::floor(p.asciiSize)));
+        glUniform1f(glGetUniformLocation(compProg, "asciiEdge"), p.asciiEdge);
+        glUniform1f(glGetUniformLocation(compProg, "asciiWind"), p.asciiWind);
+        glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, glyphTex);
+        glUniform1i(glGetUniformLocation(compProg, "glyphs"), 3);
         // pixel art: blow the small picture up with hard edges (no smoothing between pixels)
         const GLint filter = p.pixel > 0.5f ? GL_NEAREST : GL_LINEAR;
         glActiveTexture(GL_TEXTURE0);
@@ -262,6 +323,7 @@ public:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         }
 
+        glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0);
@@ -278,6 +340,42 @@ private:
 
     Target scene, focusA, focusB, bloomA, bloomB;
     GLuint blurProg = 0, compProg = 0, emptyVao = 0;
+    GLuint glyphTex = 0;   // the ASCII letters
+
+    // The 14 ASCII letters, drawn by hand as tiny 6 x 12 pixel pictures (no font file needed).
+    // One number per row, bottom row first, the 6 bits are the 6 pixels (left pixel = 0x20).
+    // Order: the brightness ramp " .:-=+*%#@", then the edge letters | \ _ /
+    void MakeGlyphs() {
+        static const unsigned char rows[14 * 12] = {
+        0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,   // ' '
+        0x00,0x00,0x0C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,   // '.'
+        0x00,0x00,0x0C,0x00,0x00,0x00,0x00,0x0C,0x00,0x00,0x00,0x00,   // ':'
+        0x00,0x00,0x00,0x00,0x00,0x1E,0x00,0x00,0x00,0x00,0x00,0x00,   // '-'
+        0x00,0x00,0x00,0x1E,0x00,0x00,0x1E,0x00,0x00,0x00,0x00,0x00,   // '='
+        0x00,0x00,0x00,0x0C,0x0C,0x3F,0x0C,0x0C,0x00,0x00,0x00,0x00,   // '+'
+        0x00,0x00,0x00,0x2D,0x1E,0x3F,0x1E,0x2D,0x00,0x00,0x00,0x00,   // '*'
+        0x00,0x00,0x00,0x23,0x13,0x08,0x08,0x04,0x32,0x31,0x00,0x00,   // '%'
+        0x00,0x00,0x12,0x3F,0x3F,0x12,0x12,0x3F,0x3F,0x12,0x00,0x00,   // '#'
+        0x00,0x00,0x1E,0x20,0x2F,0x2D,0x2B,0x2D,0x21,0x1E,0x00,0x00,   // '@'
+        0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,0x0C,   // '|'
+        0x01,0x01,0x03,0x03,0x06,0x06,0x0C,0x0C,0x18,0x18,0x30,0x30,   // '\\'
+        0x00,0x00,0x00,0x00,0x00,0x3F,0x00,0x00,0x00,0x00,0x00,0x00,   // '_'
+        0x20,0x20,0x30,0x30,0x18,0x18,0x0C,0x0C,0x06,0x06,0x03,0x03,   // '/'
+        };
+        unsigned char pixels[14 * 6 * 12];
+        for (int g = 0; g < 14; g++)
+            for (int y = 0; y < 12; y++)
+                for (int x = 0; x < 6; x++)
+                    pixels[y * 84 + g * 6 + x] = (rows[g * 12 + y] & (0x20 >> x)) ? 255 : 0;
+        glGenTextures(1, &glyphTex);
+        glBindTexture(GL_TEXTURE_2D, glyphTex);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 84, 12, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     int vpX = 0, vpY = 0, vpW = 1, vpH = 1;
 
     void Blur(GLuint srcTex, const Target& dst, float sx, float sy, float thr) {
