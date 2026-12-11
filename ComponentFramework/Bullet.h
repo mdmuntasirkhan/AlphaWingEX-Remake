@@ -6,6 +6,7 @@
 #include <Matrix.h>
 #include <Vector.h>
 #include <vector>
+#include "LaserBolts.h"
 
 using namespace MATH;
 
@@ -19,6 +20,7 @@ enum class MissileTargetType {
 
 class Bullet {
 private:
+	mutable LaserBolts bolts;   // draws the laser shots as crescent bolts (falls back to the sphere mesh if its shader fails)
 	// Regular bullet
 	Mesh* mesh;
 	std::vector<Vec3>  positions;

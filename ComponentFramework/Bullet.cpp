@@ -52,10 +52,14 @@ bool Bullet::OnCreate(const char* bulletMeshFile,
 		std::cout << "Missile mesh not found!\n";
 		return false;
 	}
+
+	// The crescent laser bolts. If its shader can not be made the shots are drawn with the sphere mesh as before.
+	if (!bolts.OnCreate()) std::cout << "Laser bolt shader failed, the lasers are drawn as spheres\n";
 	return true;
 }
 
 void Bullet::OnDestroy() {
+	bolts.OnDestroy();
 	if (mesh) {
 		mesh->OnDestroy();
 		delete mesh;
@@ -348,8 +352,8 @@ void Bullet::Render(Shader* shader,
 	glUniformMatrix4fv(shader->GetUniformID("viewMatrix"),
 		1, GL_FALSE, viewMatrix);
 
-	// Draw regular bullets
-	for (int i = 0; i < (int)positions.size(); i++) {
+	// Draw regular bullets (only when the crescent bolts could not be made, the bolts are drawn below)
+	for (int i = 0; i < (int)positions.size() && !bolts.Ready(); i++) {
 		// A homing laser is turned to face where it flies. A straight one stays at about 0 degrees.
 		float laserAngle = atan2f(bulletVelocities[i].y, bulletVelocities[i].x) * (180.0f / 3.14159265f);
 		Matrix4 bulletMatrix = MMath::translate(positions[i]) *
@@ -374,6 +378,9 @@ void Bullet::Render(Shader* shader,
 			1, GL_FALSE, missileMatrix);
 		missileMesh->Render();
 	}
+
+	// The lasers as crescent bolts (LaserBolts.h). Drawn last, they add light on top.
+	bolts.Render(projectionMatrix, viewMatrix, positions, bulletVelocities, bulletLifetimers);
 }
 
 void Bullet::RemoveAt(int index) {
