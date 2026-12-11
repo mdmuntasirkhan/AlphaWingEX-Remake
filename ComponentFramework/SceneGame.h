@@ -29,6 +29,8 @@
 #include "ShieldAudio.h"
 #include "SoundManager.h"
 #include "TitleShot.h"
+#include "IntroPost.h"
+#include "Particles.h"
 #include <vector>
 #include <memory>
 
@@ -103,6 +105,9 @@ private:
 	void ApplySaveToWorld();   // puts SaveData::current (the pilot) onto the player, the score, the beacon and the sound
 	void ApplyMusicGains();     // sets the title theme and the game music volume: the saved music volume times the fade of each
 	void ApplyAudioPrefs();    // passes the saved music and sfx volume on to FMOD and the audio streams
+	void Boom(const Vec3& pos, int shardCount);   // an explosion sized by the shards it drops, with a screen shake and a tiny pause
+	void AddShake(float amount);                    // amount in parts of the screen (0.006 = a normal kill)
+	void DrawLookTuner();                           // F8: sliders for the glow, grain, shake and particles (to tune by eye)
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
 	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
 
@@ -135,6 +140,28 @@ private:
 	// The HUD fly-in: nothing is on screen at the start, the pieces float in and snap onto the ship during the opening jump
 	HudAssemble hudAssemble;
 	bool titleWarpStarted = false;   // the title has started the one long opening jump
+
+	// The look of the game: the whole picture goes through a camera lens (glow, grain, dark edges, the shake),
+	// and the effects are glowing particles (Particles.h)
+	mutable IntroPost post;
+	bool  postReady = false;
+	mutable Particles particles;
+	struct Look {
+		bool  on        = true;     // the lens on or off (F8 tuner), to compare
+		float glow      = 0.85f;    // how strong the glow is
+		float threshold = 0.55f;    // only light brighter than this glows (lower = more things glow)
+		float grain     = 0.025f;   // film grain
+		float vignette  = 0.35f;    // dark edges
+		float fringe    = 0.0f;     // color fringe at the edges (off: it made red and blue ghost edges on the ship)
+		float shake     = 1.0f;     // how strong the screen shake is (0 = off)
+		float hitStop   = 1.0f;     // how long the tiny pause on a kill is (0 = off)
+		float particles = 1.0f;     // brightness of the particles
+	} look;
+	bool  showLookTuner = false;
+	float shakeAmount = 0.0f;       // how strong the shake is right now (it fades out by itself)
+	float shakeX = 0.0f, shakeY = 0.0f;
+	float hitStopTimer = 0.0f;      // while above 0 the world stands still (a kill feels heavy)
+	float lookTime = 0.0f;          // seconds, moves the grain
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
 	ShieldFx shieldFx;

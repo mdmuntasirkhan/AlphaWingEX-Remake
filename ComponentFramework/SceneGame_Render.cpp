@@ -6,6 +6,14 @@
 
 // RenderBackground — pure OpenGL nebula drawn before 3D so it can't tint game objects
 void SceneGame::RenderBackground() {
+    // The whole game picture is drawn into the lens first (IntroPost). It is put on the screen at the end of Render(),
+    // with the glow, the grain and the shake. Everything below draws into it as before.
+    if (postReady && look.on) {
+        GLint v[4];
+        glGetIntegerv(GL_VIEWPORT, v);
+        post.Begin(v[0], v[1], v[2], v[3], 1.0f);
+    }
+
     // Clear to black
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -112,6 +120,32 @@ void SceneGame::Render() const {
     // Shard beacon — satellite marker at death position (manages its own GL state)
     shardBeacon->Render(shader, projectionMatrix, viewMatrix);
 
+    // The particles (explosions, sparks, shard twinkles): glowing dots on top of the world
+    {
+        GLint v[4];
+        glGetIntegerv(GL_VIEWPORT, v);
+        particles.brightness = look.particles;
+        particles.Render(projectionMatrix, viewMatrix, (float)v[3]);
+    }
+
+    // The lens: the picture goes onto the real screen with the glow, grain, dark edges and the shake.
+    // The HUD (the ships, numbers, rings) is drawn after this, so it does not shake or blur.
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);        // the wire mode (debug) must not reach the lens or the HUD
+    if (postReady && look.on) {
+        IntroPost::Params p;
+        p.glow           = look.glow;
+        p.bloomThreshold = look.threshold;
+        p.grain          = look.grain;
+        p.vignette       = look.vignette;
+        p.fringe         = look.fringe;
+        p.time           = lookTime;
+        p.shakeX         = shakeX;
+        p.shakeY         = shakeY;
+        p.zoom           = 0.0f;     // no zoom: the HUD rings are drawn for the normal picture, a zoom would move the ship away from them
+        post.End(p);
+    }
+    glUseProgram(shader->GetProgram());
+
     // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
     if (!TitleOn() && !environment->IsFullWarp())
         hudRenderer->RenderCounterMeshes(shader, shardMesh, hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
@@ -139,13 +173,38 @@ void SceneGame::Render() const {
     if (!TitleOn() || titleShot->Show2DStars()) environment->Render();
 }
 
+// F8: the look tuner. Move the sliders while playing, then send the numbers so they become the defaults.
+void SceneGame::DrawLookTuner() {
+    ImGui::SetNextWindowPos(ImVec2(20.0f, 120.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Look (F8)", &showLookTuner)) { ImGui::End(); return; }
+    ImGui::Checkbox("Lens on (glow, grain, shake)", &look.on);
+    ImGui::SliderFloat("Glow", &look.glow, 0.0f, 3.0f);
+    ImGui::SliderFloat("Glow threshold", &look.threshold, 0.0f, 1.5f);
+    ImGui::SliderFloat("Grain", &look.grain, 0.0f, 0.15f);
+    ImGui::SliderFloat("Dark edges", &look.vignette, 0.0f, 1.0f);
+    ImGui::SliderFloat("Color fringe", &look.fringe, 0.0f, 0.01f, "%.4f");
+    ImGui::Separator();
+    ImGui::SliderFloat("Shake", &look.shake, 0.0f, 3.0f);
+    ImGui::SliderFloat("Kill pause", &look.hitStop, 0.0f, 3.0f);
+    ImGui::SliderFloat("Particles", &look.particles, 0.0f, 3.0f);
+    ImGui::Separator();
+    if (ImGui::Button("Test explosion")) Boom(Vec3(player->GetPosition().x + 4.0f, player->GetPosition().y, GameConst::kWorldZ), 5);
+    ImGui::SameLine();
+    if (ImGui::Button("Boss explosion")) Boom(Vec3(player->GetPosition().x + 5.0f, player->GetPosition().y, GameConst::kWorldZ), 40);
+    ImGui::Text("Particles alive: %d", particles.Count());
+    ImGui::TextWrapped("Send me these numbers when it looks right.");
+    ImGui::End();
+}
+
 void SceneGame::DrawGui() {
+    if (showLookTuner) DrawLookTuner();
     // the title shows only the title and the menu: no debug window
     if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
 
     // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
     // (the title menu, the pause menu, the game over screen and the F10 window).
-    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug;
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner;
     if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
     // The title menu replaces the HUD while the title is on

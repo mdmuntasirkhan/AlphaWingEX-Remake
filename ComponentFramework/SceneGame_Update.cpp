@@ -84,10 +84,28 @@ void SceneGame::Update(const float deltaTime) {
         }
     }
 
+    // The look: the grain moves, the shake fades out, the particles fly (they keep going after a game over too)
+    lookTime += deltaTime;
+    shakeAmount = std::max(0.0f, shakeAmount - deltaTime * 0.06f);        // fades out in about a tenth of a second per 0.006
+    if (shakeAmount > 0.0f) {
+        shakeX = shakeAmount * ((float)rand() / RAND_MAX * 2.0f - 1.0f);
+        shakeY = shakeAmount * ((float)rand() / RAND_MAX * 2.0f - 1.0f);
+    } else {
+        shakeX = shakeY = 0.0f;
+    }
+
+    // The tiny pause on a kill: the world stands still for a few hundredths of a second, so the hit feels heavy
+    float worldDt = deltaTime;
+    if (hitStopTimer > 0.0f) {
+        hitStopTimer -= deltaTime;
+        worldDt = 0.0f;
+    }
+    particles.Update(worldDt);
+
     if (gameOver) return;
 
-    UpdateWorld(deltaTime);              // level timeline, player, enemies, bullets, boss, stars
-    UpdateShardsAndBeacon(deltaTime);    // shards, the lost shard beacon, game over check
+    UpdateWorld(worldDt);                // level timeline, player, enemies, bullets, boss, stars
+    UpdateShardsAndBeacon(worldDt);      // shards, the lost shard beacon, game over check
 
     // Who hits whom (the order matters, it is the same as before)
     CollideShotsWithEnemies();
@@ -306,6 +324,7 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
         // Collect
         if (dx*dx + dy*dy < kCollectRadius * kCollectRadius) {
             shardCount++;
+            particles.ShardPickup(shards[i].pos);
             shards.erase(shards.begin() + i);
             continue;
         }

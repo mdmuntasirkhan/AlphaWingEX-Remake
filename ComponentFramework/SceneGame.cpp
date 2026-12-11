@@ -164,6 +164,11 @@ bool SceneGame::OnCreate() {
         return false;
     }
 
+    // The look: the camera lens (glow, grain) and the particles. If the lens can not be made, the game draws as before.
+    postReady = post.OnCreate();
+    if (!postReady) std::cout << "The glow (IntroPost) could not be made, the game draws without it\n";
+    if (!particles.OnCreate()) std::cout << "The particle shader could not be made, no particles\n";
+
     // Camera
     viewMatrix = MMath::lookAt(
         Vec3(0.0f, 0.0f, GameConst::kCameraZ),
@@ -369,6 +374,8 @@ void SceneGame::OnVideoChanged(int w, int h) {
 // OnDestroy
 void SceneGame::OnDestroy() {
     Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
+    post.OnDestroy();
+    particles.OnDestroy();
 
     // On a complete death: reset only run-specific fields so the next load starts fresh.
     // highScore was committed at gameover detection; shard pile was saved at last life loss.

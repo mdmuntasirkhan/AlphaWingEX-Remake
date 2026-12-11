@@ -75,6 +75,9 @@ public:
         float fade       = 0.0f;       // 0 = normal, 1 = black
         float time       = 0.0f;       // moves the grain
         float bloomThreshold = 0.22f;  // only light brighter than this makes glow
+        float shakeX = 0.0f;           // moves the picture (screen shake), in parts of the screen (0.01 = 1 percent)
+        float shakeY = 0.0f;
+        float zoom   = 0.0f;           // enlarges the picture a little (0.02 = 2 percent), so a shake never shows the edge
     };
 
     bool OnCreate() {
@@ -122,16 +125,19 @@ public:
             "uniform float fade;\n"
             "uniform float time;\n"
             "uniform vec2 res;\n"
+            "uniform vec2 shake;\n"
+            "uniform float zoom;\n"
             "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
             "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
             "void main(){\n"
             "  vec2 c = uv - 0.5;\n"
+            "  vec2 s = 0.5 + c * (1.0 - zoom) + shake;\n"              // where to read the picture (shake and zoom)
             "  vec2 o = c * fringe * (0.3 + 4.0 * dot(c, c));\n"        // red and blue slide apart toward the edges, like a real lens
             "  vec3 col;\n"
-            "  col.r = pic(uv + o).r;\n"
-            "  col.g = pic(uv).g;\n"
-            "  col.b = pic(uv - o).b;\n"
-            "  col += texture(bloom, uv).rgb * glow;\n"
+            "  col.r = pic(s + o).r;\n"
+            "  col.g = pic(s).g;\n"
+            "  col.b = pic(s - o).b;\n"
+            "  col += texture(bloom, s).rgb * glow;\n"
             "  float d = length(c * vec2(res.x / res.y, 1.0));\n"
             "  col *= 1.0 - vig * smoothstep(0.35, 1.0, d);\n"
             "  col += (hash(uv * res + fract(time) * 91.7) - 0.5) * grain;\n"
@@ -222,6 +228,8 @@ public:
         glUniform1f(glGetUniformLocation(compProg, "fade"), p.fade);
         glUniform1f(glGetUniformLocation(compProg, "time"), p.time);
         glUniform2f(glGetUniformLocation(compProg, "res"), (float)vpW, (float)vpH);
+        glUniform2f(glGetUniformLocation(compProg, "shake"), p.shakeX, p.shakeY);
+        glUniform1f(glGetUniformLocation(compProg, "zoom"), p.zoom);
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
