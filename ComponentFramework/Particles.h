@@ -167,9 +167,9 @@ public:
     }
 
     // A laser leaves the gun: a quick small blue-white flash at the nose and a few tiny sparks thrown forward.
-    // Gone in a few hundredths of a second, so fast fire looks like a flickering gun, not a light that stays on.
+    // Gone in under a tenth of a second, so fast fire looks like a flickering gun, not a light that stays on.
     void MuzzleFlash(const MATH::Vec3& at) {
-        Add(at, MATH::Vec3(), 3.0f, 3.6f, 4.2f, 0.5f, 1.0f, 2.0f, 0.42f, 0.18f, 0.05f, 0.0f);
+        Add(at, MATH::Vec3(), 3.0f, 3.6f, 4.2f, 0.5f, 1.0f, 2.0f, 0.60f, 0.25f, 0.09f, 0.0f);
         for (int i = 0; i < 4; i++) {
             const MATH::Vec3 v(Rand(4.0f, 8.0f), Rand(-1.6f, 1.6f), 0.0f);
             Add(at, v, 2.0f, 2.8f, 3.6f, 0.1f, 0.3f, 1.0f, 0.04f, 0.01f, Rand(0.05f, 0.09f), 8.0f);
@@ -218,6 +218,29 @@ public:
             const MATH::Vec3 v = RandDir2D() * Rand(4.0f, 8.0f);
             Add(at, v, 4.0f, 2.0f, 0.6f, 0.6f, 0.1f, 0.0f, 0.12f, 0.05f, Rand(0.6f, 1.0f), 2.0f);
         }
+    }
+
+    // The burning rock pieces (Asteroid's burn state machine asks for these, see SceneGame_Update.cpp)
+    void RockFlame(const MATH::Vec3& at, bool dim) {          // one flame rising off a hot piece
+        const MATH::Vec3 d = RandDir2D() * 0.08f;
+        const MATH::Vec3 v(Rand(-0.3f, 0.3f) - 0.4f, Rand(0.6f, 1.4f), 0.0f);
+        if (dim) Add(at + d, v, 1.8f, 0.45f, 0.08f, 0.6f, 0.1f, 0.02f, Rand(0.09f, 0.14f), Rand(0.22f, 0.32f), Rand(0.3f, 0.5f), 1.0f);
+        else     Add(at + d, v, 3.2f, 1.6f, 0.35f, 0.6f, 0.1f, 0.02f, Rand(0.09f, 0.14f), Rand(0.22f, 0.32f), Rand(0.3f, 0.5f), 1.0f);
+    }
+    void RockChipFlame(const MATH::Vec3& at) {                // a small flame off a burning chip
+        Add(at, MATH::Vec3(Rand(-0.25f, 0.25f) - 0.4f, Rand(0.4f, 1.0f), 0.0f), 3.0f, 1.4f, 0.3f, 0.5f, 0.08f, 0.02f, 0.06f, Rand(0.12f, 0.18f), Rand(0.2f, 0.35f), 1.0f);
+    }
+    void RockChipSpark(const MATH::Vec3& at) {                // a chip spits a spark as it goes out
+        const MATH::Vec3 v = RandDir2D() * 1.5f;
+        Add(at, v, 3.0f, 2.0f, 0.6f, 0.6f, 0.1f, 0.0f, 0.035f, 0.01f, 0.25f, 3.0f);
+    }
+    void RockCrack(const MATH::Vec3& at, int sparks, bool flash) {   // a piece cracks into chips
+        const float k = flash ? 1.5f : 1.0f;
+        for (int i = 0; i < sparks; i++) {
+            const MATH::Vec3 v = RandDir2D() * (Rand(2.0f, 5.0f) * k);
+            Add(at, v, 4.0f, 2.6f, 1.0f, 1.0f, 0.2f, 0.0f, 0.05f, 0.01f, Rand(0.25f, 0.5f), 4.0f);
+        }
+        if (flash) Add(at, MATH::Vec3(), 5.0f, 4.5f, 3.5f, 1.0f, 0.4f, 0.1f, 0.35f, 0.5f, 0.12f, 0.0f);
     }
 
     // A shard is picked up: a small gold twinkle

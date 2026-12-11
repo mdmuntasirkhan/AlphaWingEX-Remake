@@ -19,6 +19,45 @@ public:
 	static constexpr float kLargeHitRX = 0.40f, kLargeHitRY = 0.34f;
 	static constexpr float kSmallHitRX = 0.21f, kSmallHitRY = 0.18f;
 	static constexpr float kMissileExtra = 0.06f;  // a missile (and a Bot02 shot) hits a little earlier, it is bigger
+	static constexpr float kPieceSize    = 0.55f;  // how big the break pieces end up, compared to their real size in the rock.
+	                                               // They start at full size (so the break has no jump) and shrink to this in kPieceShrinkTime,
+	                                               // while the explosion flash covers them.
+	static constexpr float kPieceShrinkTime = 0.15f;
+
+	// ---------------------------------------------------------------------------------------------
+	// The burning pieces: a small finite state machine (one per piece) driven by a table of styles.
+	//   FLYING  -> the piece flies out as normal rock
+	//   BURNING -> it heats up (orange to glowing hot) and flames rise off it
+	//   CRACKED -> at its crack time it breaks into small burning chips and the piece is gone;
+	//              the chips burn white-hot to red, shrink and go out
+	// Every broken rock picks a style at random, and every piece varies a little inside that style,
+	// so no two breaks look the same. A new style is one more line in kBurnStyles (Asteroid.cpp).
+	// ---------------------------------------------------------------------------------------------
+	enum class BurnState { FLYING, BURNING, CRACKED };
+
+	struct BurnStyle {
+		const char* name;
+		float heatStart, heatFull;      // seconds after the break: starts to heat up, fully hot
+		float crackMin, crackMax;       // seconds after the break when a piece cracks (each piece picks a time in this range)
+		int   chipsMin, chipsMax;       // burning chips per piece
+		float chipLifeMin, chipLifeMax; // seconds a chip burns
+		float chipSpeed;                // how hard the chips fly out
+		float pieceSpeed;               // how fast the pieces fly out of the rock (1 = normal)
+		float flameRate;                // flames per second from a fully hot piece
+		float chipFlameRate;            // flames per second from a fresh chip
+		float hot[3];                   // color of a fully hot piece (above 1: it glows)
+		float chipHot[3];               // color of a fresh chip
+		int   crackSparks;              // sparks when a piece cracks
+		bool  crackFlash;               // a white flash when a piece cracks (the flash pop)
+		bool  dimFlames;                // deep red flames (the smolder)
+	};
+	static constexpr int kBurnStyleCount = 4;
+	static const BurnStyle kBurnStyles[kBurnStyleCount];
+
+	// What the fire asks the particles to draw this frame (Asteroid does not know the particle system: SceneGame reads these)
+	enum class FireKind { FLAME, DIM_FLAME, CHIP_FLAME, CHIP_SPARK, CRACK };
+	struct FireEvent { FireKind kind; Vec3 pos; int sparks; bool flash; };
+	std::vector<FireEvent>& GetFireEvents() { return fireEvents; }   // SceneGame draws them and clears the list
 
 private:
 	Mesh* asteroidMesh;								// rock A (kept for the old glowing debris draw)
@@ -36,9 +75,19 @@ private:
 		float scale = 1.0f;
 		float life = 0.0f, maxLife = 1.0f;
 		bool  large = true;        // orange or gray
+		// the burn (pieces and burning chips)
+		BurnState state = BurnState::FLYING;
+		int   style = 0;
+		float age = 0.0f;          // seconds since the rock broke (piece) or since the chip was made (chip)
+		float crackAt = 1.0f;      // when this piece cracks into chips
+		float heatK = 1.0f;        // a little faster or slower heating than the style says
+		bool  burningChip = false; // a chip from a cracked piece (a hit chip is plain rock)
+		float flameCarry = 0.0f;   // part of a flame left over from the last frame (keeps the rate exact)
 	};
 	std::vector<RockChunk> chunks;
 	std::vector<int> asteroidVariant, smallAsteroidVariant;
+	std::vector<FireEvent> fireEvents;
+	void UpdateBurn(float deltaTime);       // the state machine of every piece and burning chip
 
 	void BreakApart(const Vec3& pos, float angleDeg, float scale, int variant, float knockX, float knockY, bool large);
 	void Chip(const Vec3& pos, float scale, int variant, bool large, int count);

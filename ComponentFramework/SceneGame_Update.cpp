@@ -254,6 +254,17 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
             bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));
         asteroid->Update(deltaTime);
+        // the burning rock pieces: the asteroid's burn state machine says where fire is, the particles draw it
+        for (const Asteroid::FireEvent& e : asteroid->GetFireEvents()) {
+            switch (e.kind) {
+            case Asteroid::FireKind::FLAME:      particles.RockFlame(e.pos, false); break;
+            case Asteroid::FireKind::DIM_FLAME:  particles.RockFlame(e.pos, true);  break;
+            case Asteroid::FireKind::CHIP_FLAME: particles.RockChipFlame(e.pos);    break;
+            case Asteroid::FireKind::CHIP_SPARK: particles.RockChipSpark(e.pos);    break;
+            case Asteroid::FireKind::CRACK:      particles.RockCrack(e.pos, e.sparks, e.flash); break;
+            }
+        }
+        asteroid->GetFireEvents().clear();
         bot01->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
         bot01->UpdateShields(deltaTime, bullet->GetMissilePositions());
         bot02->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);

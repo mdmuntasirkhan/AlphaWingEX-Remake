@@ -19,7 +19,18 @@ namespace {
 		{ { -0.2898f, -0.1161f, -0.1828f }, { -0.1568f,  0.0730f,  0.3482f }, {  0.3325f, -0.0798f, -0.2837f }, {  0.1289f,  0.3340f, -0.0095f }, {  0.2426f, -0.2972f,  0.1640f } },
 	};
 	float Rand01() { return (float)rand() / (float)RAND_MAX; }
+	float RandRange(float a, float b) { return a + (b - a) * Rand01(); }
+	float Smooth(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t); return t * t * (3.0f - 2.0f * t); }
 }
+
+// The burn styles (the same numbers as the preview). Fields in order: name, heat start, fully hot, crack min, crack max,
+// chips min, max, chip life min, max, chip speed, piece speed, flames, chip flames, hot color, chip hot color, sparks, flash, dim.
+const Asteroid::BurnStyle Asteroid::kBurnStyles[Asteroid::kBurnStyleCount] = {
+	{ "Crumble",   0.10f, 0.60f, 1.00f, 1.00f, 5, 7, 0.7f, 1.4f, 1.0f, 1.0f, 70.0f, 28.0f, { 2.6f, 1.15f, 0.25f }, { 2.8f, 1.3f, 0.3f  }, 10, false, false },
+	{ "Slow burn", 0.15f, 0.90f, 0.90f, 2.10f, 4, 6, 0.8f, 1.5f, 1.0f, 1.0f, 55.0f, 28.0f, { 2.4f, 1.0f,  0.2f  }, { 2.6f, 1.1f, 0.25f }, 8,  false, false },
+	{ "Flash pop", 0.03f, 0.25f, 0.45f, 0.65f, 3, 4, 0.4f, 0.8f, 1.6f, 1.0f, 40.0f, 28.0f, { 4.0f, 3.2f,  1.6f  }, { 3.6f, 2.6f, 1.0f  }, 26, true,  false },
+	{ "Smolder",   0.20f, 1.00f, 1.60f, 2.20f, 2, 4, 0.9f, 1.6f, 1.0f, 1.3f, 25.0f, 14.0f, { 1.6f, 0.35f, 0.06f }, { 1.7f, 0.4f, 0.08f }, 5,  false, true  },
+};
 
 Asteroid::Asteroid() :
 	asteroidMesh{ nullptr },
@@ -98,6 +109,7 @@ void Asteroid::OnDestroy() {
 }
 
 void Asteroid::Update(float deltaTime, float /*playerX*/, float /*playerY*/) {
+	fireEvents.clear();          // this frame's fire (a scene that does not draw it, like a test scene, never piles it up)
 	// Large asteroids
 	if (spawningEnabled) asteroidSpawnTimer += deltaTime;
 	if (spawningEnabled && asteroidSpawnTimer >= asteroidSpawnInterval) {
@@ -177,10 +189,11 @@ void Asteroid::Update(float deltaTime, float /*playerX*/, float /*playerY*/) {
 		RockChunk& c = chunks[i];
 		c.life -= deltaTime;
 		if (c.life <= 0.0f) { chunks[i] = chunks.back(); chunks.pop_back(); continue; }
-		c.vel = c.vel * (1.0f / (1.0f + 1.2f * deltaTime));
+		c.vel = c.vel * (1.0f / (1.0f + (c.burningChip ? 1.5f : 1.2f) * deltaTime));
 		c.pos += (c.vel + Vec3(-asteroidSpeed, 0.0f, 0.0f)) * deltaTime;
 		c.tumble += c.tumbleSpeed * deltaTime;
 	}
+	UpdateBurn(deltaTime);
 
 	// Debris
 	for (int i = (int)debris.size() - 1; i >= 0; i--) {
@@ -223,10 +236,29 @@ void Asteroid::Render(Shader* shader,
 
 	// The rock pieces and chips: solid and lit like the rocks. They shrink away in the last part of their life.
 	for (const RockChunk& c : chunks) {
-		const float t = c.life / c.maxLife;                          // 1 when born, 0 when gone
-		const float s = c.scale * std::min(1.0f, t / 0.35f);
-		if (c.large) glUniform4f(shader->GetUniformID("color"), 1.0f, 0.3f, 0.0f, 1.0f);
-		else         glUniform4f(shader->GetUniformID("color"), 0.6f, 0.6f, 0.6f, 1.0f);
+		const BurnStyle& st = kBurnStyles[c.style];
+		const float base[3] = { c.large ? 1.0f : 0.6f, c.large ? 0.3f : 0.6f, c.large ? 0.0f : 0.6f };   // orange or gray rock
+		float col[3] = { base[0], base[1], base[2] };
+		float s;
+		if (c.piece >= 0 && c.state == BurnState::CRACKED) continue;     // it has broken into chips
+		if (c.piece >= 0) {
+			// a piece: heats up from its rock color to the style's hot color, and squeezes a little just before it cracks
+			const float h = Smooth(st.heatStart, st.heatFull * c.heatK, c.age);
+			for (int k = 0; k < 3; k++) col[k] = base[k] * (1.0f - h) + st.hot[k] * h;
+			const float size = 1.0f + (kPieceSize - 1.0f) * Smooth(0.0f, kPieceShrinkTime, c.age);     // full size at the break, then smaller
+			s = c.scale * size * (1.0f - 0.4f * Smooth(c.crackAt - 0.08f, c.crackAt, c.age));
+		} else if (c.burningChip) {
+			// a burning chip: the style's chip color (white hot), then dull red, and it shrinks away at the end
+			const float u = c.age / c.maxLife;
+			const float glow = 1.0f - Smooth(0.5f, 1.0f, u);
+			const float red[3] = { 0.9f, 0.15f, 0.03f };
+			for (int k = 0; k < 3; k++) col[k] = st.chipHot[k] * glow + red[k] * (1.0f - glow);
+			s = c.scale * (1.0f - Smooth(0.55f, 1.0f, u));
+		} else {
+			const float t = c.life / c.maxLife;                       // a plain hit chip: shrinks away in the last part of its life
+			s = c.scale * std::min(1.0f, t / 0.35f);
+		}
+		glUniform4f(shader->GetUniformID("color"), col[0], col[1], col[2], 1.0f);
 		Matrix4 m;
 		const Mesh* mesh = nullptr;
 		if (c.piece >= 0) {
@@ -270,6 +302,7 @@ void Asteroid::Render(Shader* shader,
 // The rock breaks into its 5 pieces. Each piece starts exactly where it was in the whole rock (same turn on the screen),
 // then flies away from the rock's middle and tumbles. knock is how the rock was moving (the hit pushes it).
 void Asteroid::BreakApart(const Vec3& pos, float angleDeg, float scale, int variant, float knockX, float knockY, bool large) {
+	const int style = rand() % kBurnStyleCount;          // every broken rock burns in its own way
 	const float a = angleDeg * 3.14159265f / 180.0f;
 	const float ca = cosf(a), sa = sinf(a);
 	for (int p = 0; p < kPieces; p++) {
@@ -279,7 +312,8 @@ void Asteroid::BreakApart(const Vec3& pos, float angleDeg, float scale, int vari
 		const Vec3 local(pc[0] * scale, pc[1] * scale, pc[2] * scale);
 		const Vec3 off(local.x * ca - local.y * sa, local.x * sa + local.y * ca, local.z);
 		const float len = sqrtf(off.x * off.x + off.y * off.y) + 0.0001f;
-		const float speed = (large ? 2.4f : 1.8f) * (0.75f + 0.5f * Rand01());
+		const BurnStyle& st = kBurnStyles[style];
+		const float speed = (large ? 2.4f : 1.8f) * (0.75f + 0.5f * Rand01()) * st.pieceSpeed;
 		RockChunk c;
 		c.variant = variant; c.piece = p; c.large = large;
 		c.pos = Vec3(pos.x + off.x, pos.y + off.y, pos.z + off.z);
@@ -289,7 +323,11 @@ void Asteroid::BreakApart(const Vec3& pos, float angleDeg, float scale, int vari
 		c.angleZ = angleDeg;
 		c.tumbleSpeed = (Rand01() < 0.5f ? -1.0f : 1.0f) * (90.0f + 180.0f * Rand01());
 		c.scale = scale;
-		c.maxLife = c.life = 1.3f + 0.5f * Rand01();
+		c.state = BurnState::FLYING;
+		c.style = style;
+		c.crackAt = RandRange(st.crackMin, st.crackMax);
+		c.heatK = RandRange(0.8f, 1.25f);
+		c.maxLife = c.life = st.crackMax + 1.0f;      // only a safety limit: a piece is removed when it cracks
 		chunks.push_back(c);
 	}
 }
@@ -308,6 +346,71 @@ void Asteroid::Chip(const Vec3& pos, float scale, int variant, bool large, int c
 		c.scale = scale * (0.10f + 0.06f * Rand01());
 		c.maxLife = c.life = 0.5f + 0.4f * Rand01();
 		chunks.push_back(c);
+	}
+}
+
+// The state machine of the burn, run every frame for every piece and burning chip
+void Asteroid::UpdateBurn(float deltaTime) {
+	const size_t count = chunks.size();                 // chips made this frame are added at the end and start next frame
+	chunks.reserve(chunks.size() + 64);                 // room for this frame's chips, so the list rarely has to move
+	for (size_t i = 0; i < count; i++) {
+		RockChunk& c = chunks[i];
+		if (c.piece < 0 && !c.burningChip) continue;    // plain hit chips do not burn
+		const BurnStyle& st = kBurnStyles[c.style];
+		c.age += deltaTime;
+		const float sizeK = c.large ? 1.0f : 0.5f;     // a small asteroid's fire is smaller
+
+		if (c.piece >= 0) {
+			switch (c.state) {
+			case BurnState::FLYING:
+				if (c.age >= st.heatStart) c.state = BurnState::BURNING;
+				break;
+			case BurnState::BURNING: {
+				// flames, more the hotter it is
+				const float h = Smooth(st.heatStart, st.heatFull * c.heatK, c.age);
+				c.flameCarry += st.flameRate * h * sizeK * deltaTime;
+				while (c.flameCarry >= 1.0f) {
+					c.flameCarry -= 1.0f;
+					fireEvents.push_back({ st.dimFlames ? FireKind::DIM_FLAME : FireKind::FLAME, c.pos, 0, false });
+				}
+				if (c.age >= c.crackAt) {
+					// it cracks: burning chips fly out of it, a burst of sparks, and the piece is gone
+					c.state = BurnState::CRACKED;
+					c.life = 0.0f;                              // removed by the update next frame (it is not drawn any more)
+					// a copy: adding chips can move the list in memory, so c must not be used after the first push_back
+					const RockChunk src = c;
+					const int n = st.chipsMin + rand() % (st.chipsMax - st.chipsMin + 1);
+					for (int k = 0; k < (src.large ? n : (n + 1) / 2); k++) {
+						const float a = RandRange(0.0f, 6.2831853f);
+						const float sp = RandRange(0.8f, 2.2f) * st.chipSpeed * (src.large ? 1.0f : 0.7f);
+						RockChunk chip;
+						chip.variant = src.variant; chip.piece = -1; chip.large = src.large;
+						chip.burningChip = true; chip.style = src.style; chip.state = BurnState::CRACKED;
+						chip.pos = src.pos + Vec3(cosf(a), sinf(a), 0.0f) * 0.04f;
+						chip.vel = src.vel * 0.4f + Vec3(cosf(a) * sp, sinf(a) * sp, 0.0f);
+						chip.axis = Vec3(Rand01() - 0.5f, Rand01() - 0.5f, Rand01() - 0.5f + 0.01f);
+						chip.tumbleSpeed = RandRange(200.0f, 500.0f);
+						chip.scale = src.scale * kPieceSize * RandRange(0.16f, 0.24f);   // chips are small next to the (smaller) piece
+						chip.maxLife = chip.life = RandRange(st.chipLifeMin, st.chipLifeMax);
+						chunks.push_back(chip);
+					}
+					fireEvents.push_back({ FireKind::CRACK, src.pos, (int)(st.crackSparks * (src.large ? 1.0f : 0.6f)), st.crackFlash });
+				}
+				break;
+			}
+			case BurnState::CRACKED:
+				break;
+			}
+		} else {
+			// a burning chip: flames while fresh, a few sparks as it goes out
+			const float u = c.age / c.maxLife;
+			c.flameCarry += st.chipFlameRate * (1.0f - u) * sizeK * deltaTime;
+			while (c.flameCarry >= 1.0f) {
+				c.flameCarry -= 1.0f;
+				fireEvents.push_back({ FireKind::CHIP_FLAME, c.pos, 0, false });
+			}
+			if (u > 0.85f && Rand01() < 0.3f) fireEvents.push_back({ FireKind::CHIP_SPARK, c.pos, 0, false });
+		}
 	}
 }
 
@@ -397,6 +500,7 @@ void Asteroid::Reset() {
 	asteroidVariant.clear();
 	smallAsteroidVariant.clear();
 	chunks.clear();
+	fireEvents.clear();
 	debris.clear();
 	asteroidSpawnTimer      = 0.0f;
 	smallAsteroidSpawnTimer = 0.0f;
