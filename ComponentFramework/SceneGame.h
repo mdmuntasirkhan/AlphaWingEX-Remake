@@ -159,6 +159,11 @@ private:
 		float shake     = 1.0f;     // how strong the screen shake is (0 = off)
 		float hitStop   = 1.0f;     // how long the tiny pause on a kill is (0 = off)
 		float particles = 1.0f;     // brightness of the particles
+		// Pixel art (P key): the world is drawn small, then blown up with sharp square pixels. The HUD stays sharp.
+		bool  pixel      = true;    // on or off
+		int   pixelSize  = 3;       // how many screen pixels one big pixel covers (2 = fine, 6 = very chunky)
+		float colorSteps = 8.0f;    // shades per color (8 = like an old console). 0 = all colors
+		float dither     = 0.5f;    // checker pattern between two shades (keeps the glass shield and faint glow visible)
 	} look;
 	bool  showLookTuner = false;
 	float shakeAmount = 0.0f;       // how strong the shake is right now (it fades out by itself)

@@ -9,7 +9,8 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
     // While the title is on, the title menu owns the keyboard and the mouse (only the debug window keys still work)
     if (TitleOn()) {
         const bool debugKey = sdlEvent.type == SDL_EVENT_KEY_DOWN &&
-            (sdlEvent.key.scancode == SDL_SCANCODE_F8 || sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10);
+            (sdlEvent.key.scancode == SDL_SCANCODE_F8 || sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10 ||
+             sdlEvent.key.scancode == SDL_SCANCODE_P);
         if (!debugKey) return;
     }
 
@@ -35,6 +36,10 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         case SDL_SCANCODE_F8:
             // dev key: the look tuner (glow, grain, shake, particles), to tune by eye
             showLookTuner = !showLookTuner;
+            break;
+        case SDL_SCANCODE_P:
+            // pixel art on or off (the whole world, the HUD stays sharp)
+            look.pixel = !look.pixel;
             break;
         case SDL_SCANCODE_F6:
             // dev key: start the boss section now, or skip the gate and go straight to the fight

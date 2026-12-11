@@ -78,6 +78,10 @@ public:
         float shakeX = 0.0f;           // moves the picture (screen shake), in parts of the screen (0.01 = 1 percent)
         float shakeY = 0.0f;
         float zoom   = 0.0f;           // enlarges the picture a little (0.02 = 2 percent), so a shake never shows the edge
+        // Pixel art. Begin() must be called with a small scale for this (0.33 = the picture is a third of the screen size).
+        float pixel      = 0.0f;       // 0 = smooth (the intro scenes), 1 = big sharp pixels: no smoothing when the picture is blown up
+        float colorSteps = 0.0f;       // shades per color (8 = 8 reds x 8 greens x 8 blues, like an old console). 0 = all colors
+        float dither     = 0.0f;       // 0..1, a fixed checker pattern between two shades, so faint light (the glass shield) does not vanish
     };
 
     bool OnCreate() {
@@ -127,12 +131,19 @@ public:
             "uniform vec2 res;\n"
             "uniform vec2 shake;\n"
             "uniform float zoom;\n"
+            "uniform float pixel;\n"
+            "uniform float steps;\n"
+            "uniform float dither;\n"
+            "uniform vec2 srcRes;\n"        // size of the off-screen picture, in its own pixels
+            "const float bayer[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0);\n"
             "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
             "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
             "void main(){\n"
             "  vec2 c = uv - 0.5;\n"
             "  vec2 s = 0.5 + c * (1.0 - zoom) + shake;\n"              // where to read the picture (shake and zoom)
-            "  vec2 o = c * fringe * (0.3 + 4.0 * dot(c, c));\n"        // red and blue slide apart toward the edges, like a real lens
+            "  vec2 cell = floor(s * srcRes);\n"                         // which big pixel we are in
+            "  if (pixel > 0.5) { s = (cell + 0.5) / srcRes; c = s - 0.5; }\n"   // the whole big pixel reads one spot, so it is one flat color
+            "  vec2 o = c * fringe * (0.3 + 4.0 * dot(c, c)) * (1.0 - pixel);\n"  // red and blue slide apart toward the edges, like a real lens (not in pixel art)
             "  vec3 col;\n"
             "  col.r = pic(s + o).r;\n"
             "  col.g = pic(s).g;\n"
@@ -140,7 +151,13 @@ public:
             "  col += texture(bloom, s).rgb * glow;\n"
             "  float d = length(c * vec2(res.x / res.y, 1.0));\n"
             "  col *= 1.0 - vig * smoothstep(0.35, 1.0, d);\n"
-            "  col += (hash(uv * res + fract(time) * 91.7) - 0.5) * grain;\n"
+            "  if (pixel < 0.5) col += (hash(uv * res + fract(time) * 91.7) - 0.5) * grain;\n"   // film grain (pixel art has the dither instead)
+            "  if (steps > 0.5) {\n"                                     // fewer shades: round each color to its step,
+            "    ivec2 q = ivec2(mod(cell, 4.0));\n"                     // the checker pattern decides which way the in between shades go
+            "    float d = (bayer[q.y * 4 + q.x] + 0.5) / 16.0;\n"
+            "    d = mix(0.5, d, dither);\n"
+            "    col = floor(clamp(col, 0.0, 1.0) * steps + d) / steps;\n"
+            "  }\n"
             "  col *= 1.0 - fade;\n"
             "  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
             "}\n";
@@ -230,7 +247,20 @@ public:
         glUniform2f(glGetUniformLocation(compProg, "res"), (float)vpW, (float)vpH);
         glUniform2f(glGetUniformLocation(compProg, "shake"), p.shakeX, p.shakeY);
         glUniform1f(glGetUniformLocation(compProg, "zoom"), p.zoom);
+        glUniform1f(glGetUniformLocation(compProg, "pixel"), p.pixel);
+        glUniform1f(glGetUniformLocation(compProg, "steps"), p.colorSteps);
+        glUniform1f(glGetUniformLocation(compProg, "dither"), p.dither);
+        glUniform2f(glGetUniformLocation(compProg, "srcRes"), (float)scene.w, (float)scene.h);
+        // pixel art: blow the small picture up with hard edges (no smoothing between pixels)
+        const GLint filter = p.pixel > 0.5f ? GL_NEAREST : GL_LINEAR;
+        glActiveTexture(GL_TEXTURE0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        if (p.pixel > 0.5f) {   // back to smooth, the glow passes read this picture next frame
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
 
         glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);

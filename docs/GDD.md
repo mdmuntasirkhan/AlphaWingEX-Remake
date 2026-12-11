@@ -44,6 +44,7 @@ The feeling I want: fast, a bit risky, and always one more thing to manage (heat
 | Tab (Shift+Tab) | Switch the lock to the next (previous) enemy |
 | 1 / 2 / 3 | Buy upgrades: thrust, max health, health regen |
 | Esc | Pause menu |
+| P | Pixel art look on or off |
 
 Dev keys (not for the final demo): F3 jump to game, F5 boss test, F6 start boss section, F7 kill boss, I gives 9999 shards, F9 debug overlay, F10 camera window, F12 wireframe.
 
@@ -149,3 +150,4 @@ Later (after class): glow and lens look on the title, shard bag and death with t
 | Dec 11, 2026 | Burning rock pieces. When an asteroid (large or small) breaks, its 5 pieces catch fire: they heat from rock color to glowing hot with flames rising off them, then each cracks into small burning chips that burn white-hot to red, spit sparks and go out. Built as a small finite state machine per piece (FLYING, BURNING, CRACKED) driven by a table of 4 burn styles: Crumble, Slow burn, Flash pop, Smolder. Every broken rock picks a style at random and every piece varies a little (heat speed, crack time, chip count), so no two breaks look the same. Small asteroids burn smaller. Visual only: no collisions. |
 | Dec 11, 2026 | The burning pieces fall: gravity pulls the pieces and chips down while they burn (with air drag they settle at about 3.7 units a second), so they arc out of the break and fall like burning meteors with their flames trailing up. The pieces also shrink to 55 percent right after the break (covered by the flash). |
 | Dec 11, 2026 | The laser gun port moved under the nose, behind the red magnet tip (0.42 in front of the ship's middle, a little below it: SceneGame::kGunX, kGunY). The muzzle flash is about half its old size. |
+| Dec 11, 2026 | Pixel art look, step 1: the game world is drawn at a third of the screen size and blown up with sharp square pixels (IntroPost pixel mode), with 8 shades per color and a fixed checker dither so faint light like the glass shield stays visible. The HUD and text stay sharp. P toggles it, the F8 Look tuner has Pixel size, Color shades and Dither. |

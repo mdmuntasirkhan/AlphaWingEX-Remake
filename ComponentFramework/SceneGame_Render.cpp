@@ -11,7 +11,9 @@ void SceneGame::RenderBackground() {
     if (postReady && look.on) {
         GLint v[4];
         glGetIntegerv(GL_VIEWPORT, v);
-        post.Begin(v[0], v[1], v[2], v[3], 1.0f);
+        // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
+        const float scale = look.pixel ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;
+        post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
     // Clear to black
@@ -142,6 +144,9 @@ void SceneGame::Render() const {
         p.shakeX         = shakeX;
         p.shakeY         = shakeY;
         p.zoom           = 0.0f;     // no zoom: the HUD rings are drawn for the normal picture, a zoom would move the ship away from them
+        p.pixel          = look.pixel ? 1.0f : 0.0f;
+        p.colorSteps     = look.pixel ? look.colorSteps : 0.0f;
+        p.dither         = look.dither;
         post.End(p);
     }
     glUseProgram(shader->GetProgram());
@@ -184,6 +189,11 @@ void SceneGame::DrawLookTuner() {
     ImGui::SliderFloat("Grain", &look.grain, 0.0f, 0.15f);
     ImGui::SliderFloat("Dark edges", &look.vignette, 0.0f, 1.0f);
     ImGui::SliderFloat("Color fringe", &look.fringe, 0.0f, 0.01f, "%.4f");
+    ImGui::Separator();
+    ImGui::Checkbox("Pixel art (P)", &look.pixel);
+    ImGui::SliderInt("Pixel size", &look.pixelSize, 2, 6);
+    ImGui::SliderFloat("Color shades", &look.colorSteps, 0.0f, 16.0f, "%.0f");
+    ImGui::SliderFloat("Dither", &look.dither, 0.0f, 1.0f);
     ImGui::Separator();
     ImGui::SliderFloat("Shake", &look.shake, 0.0f, 3.0f);
     ImGui::SliderFloat("Kill pause", &look.hitStop, 0.0f, 3.0f);
