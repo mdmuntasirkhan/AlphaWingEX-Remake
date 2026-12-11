@@ -146,14 +146,15 @@ public:
         }
     }
 
-    // A laser hits something but does not kill it: a small spray of sparks back toward where the shot came from
+    // A laser hits something but does not kill it: a sharp, cold, quick burst. Blue-white and tiny, gone in about a tenth
+    // of a second, so it never looks like an explosion (those are warm and slow). The sparks spray back toward the gun.
     void HitSparks(const MATH::Vec3& at, float dirX = -1.0f) {
-        for (int i = 0; i < 10; i++) {
-            MATH::Vec3 v = RandDir2D() * Rand(1.5f, 5.0f);
-            v.x += dirX * 3.0f;
-            Add(at, v, 3.5f, 3.0f, 1.2f, 1.0f, 0.3f, 0.0f, 0.06f, 0.01f, Rand(0.12f, 0.3f), 6.0f);
+        Add(at, MATH::Vec3(), 3.2f, 3.6f, 4.0f, 0.4f, 0.8f, 1.6f, 0.50f, 0.20f, 0.09f, 0.0f);     // the small flash
+        for (int i = 0; i < 14; i++) {
+            MATH::Vec3 v = RandDir2D() * Rand(2.5f, 7.0f);
+            v.x += dirX * 4.0f;
+            Add(at, v, 2.2f, 3.0f, 3.8f, 0.1f, 0.35f, 1.2f, Rand(0.06f, 0.08f), 0.015f, Rand(0.10f, 0.20f), 7.0f);
         }
-        Add(at, MATH::Vec3(), 3.0f, 2.8f, 2.0f, 0.5f, 0.3f, 0.1f, 0.45f, 0.2f, 0.08f, 0.0f);
     }
 
     // The player is hit: red-white sparks all around the ship

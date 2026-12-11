@@ -16,11 +16,11 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetPositions()[b].y - bot01->GetBot01Positions()[e].y;
             if ((dx*dx)/(0.6f*0.6f) + (dy*dy)/(0.32f*0.32f) < 1.0f) {
                 Vec3 deathPos = bot01->GetBot01Positions()[e];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 bot01->PushX(e, 1.0f);
                 bot01->PushY(e, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
-                particles.HitSparks(deathPos);
                 if (bot01->DamageBot01(e)) {
                     SpawnShards(deathPos, 5);
                     Boom(deathPos, 5);
@@ -29,6 +29,8 @@ void SceneGame::CollideShotsWithEnemies() {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -42,10 +44,10 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetPositions()[b].y - asteroid->GetAsteroidPositions()[a].y;
             if ((dx*dx)/(0.85f*0.85f) + (dy*dy)/(0.7f*0.7f) < 1.0f) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 asteroid->PushAsteroid(a, 1.5f, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
-                particles.HitSparks(deathPos);
                 if (asteroid->DamageAsteroid(a)) {
                     SpawnShards(deathPos, 3);
                     Boom(deathPos, 3);
@@ -54,6 +56,8 @@ void SceneGame::CollideShotsWithEnemies() {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -67,10 +71,10 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetPositions()[b].y - asteroid->GetSmallAsteroidPositions()[a].y;
             if ((dx*dx)/(0.45f*0.45f) + (dy*dy)/(0.38f*0.38f) < 1.0f) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 asteroid->PushSmallAsteroid(a, 2.5f, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
-                particles.HitSparks(deathPos);
                 if (asteroid->DamageSmallAsteroid(a)) {
                     SpawnShards(deathPos, 2);
                     Boom(deathPos, 2);
@@ -79,6 +83,8 @@ void SceneGame::CollideShotsWithEnemies() {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -513,6 +519,7 @@ void SceneGame::CollideBot02() {
             float dy = bullet->GetPositions()[b].y - bot02->GetPositions()[e].y;
             if ((dx*dx)/(0.7f*0.7f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 Vec3 deathPos = bot02->GetPositions()[e];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 bot02->PushBot02(e, 0.5f, 0.0f);
                 if (bot02->DamageBot02(e)) {
@@ -523,6 +530,8 @@ void SceneGame::CollideBot02() {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -616,9 +625,10 @@ void SceneGame::CollideBoss() {
 
         for (int l = (int)bullet->GetPositions().size() - 1; l >= 0; l--) {
             if (bossSpider->IsHit(bullet->GetPositions()[l], kLaserHitRadius)) {
-                particles.HitSparks(bullet->GetPositions()[l]);
+                const Vec3 hitPos = bullet->GetPositions()[l];      // where the laser hit (for the spark)
                 bullet->RemoveAt(l);
                 bool killed = bossSpider->TakeDamage(BossSpider::kLaserDamage);
+                if (!killed) particles.HitSparks(hitPos);          // a sharp cold spark (the kill shows only the explosion)
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (killed) {
                     FMOD_manager->PlaySFXEvent(FxSFXExplosion);
