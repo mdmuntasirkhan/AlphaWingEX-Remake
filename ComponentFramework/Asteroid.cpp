@@ -189,6 +189,7 @@ void Asteroid::Update(float deltaTime, float /*playerX*/, float /*playerY*/) {
 		RockChunk& c = chunks[i];
 		c.life -= deltaTime;
 		if (c.life <= 0.0f) { chunks[i] = chunks.back(); chunks.pop_back(); continue; }
+		c.vel.y -= kGravity * deltaTime;                                                     // they fall
 		c.vel = c.vel * (1.0f / (1.0f + (c.burningChip ? 1.5f : 1.2f) * deltaTime));
 		c.pos += (c.vel + Vec3(-asteroidSpeed, 0.0f, 0.0f)) * deltaTime;
 		c.tumble += c.tumbleSpeed * deltaTime;

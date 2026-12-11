@@ -23,6 +23,8 @@ public:
 	                                               // They start at full size (so the break has no jump) and shrink to this in kPieceShrinkTime,
 	                                               // while the explosion flash covers them.
 	static constexpr float kPieceShrinkTime = 0.15f;
+	static constexpr float kGravity = 4.5f;        // pull down on the pieces and chips (world units per second squared), so they fall while they burn.
+	                                               // With the air drag they settle at about 3.7 units a second, like a burning meteor.
 
 	// ---------------------------------------------------------------------------------------------
 	// The burning pieces: a small finite state machine (one per piece) driven by a table of styles.

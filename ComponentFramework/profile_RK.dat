@@ -1,12 +1,12 @@
 profile rk
-shards 160
+shards 166
 highscore 0
 health 33
 lives 1
-score 7615
-posx -7.95752
-posy 1.7637
-wavetime 829.879
+score 8165
+posx -9.04504
+posy -1.53527
+wavetime 877.131
 haslostshards 0
 lostshardposx 0
 lostshardposy 0
