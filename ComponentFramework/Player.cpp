@@ -401,7 +401,8 @@ void Player::Render(Shader* shader,
 		glEnable(GL_CULL_FACE);
 		glCullFace(GL_BACK);
 
-		glUniform1f(shader->GetUniformID("emissive"), 1.0f);
+		glUniform1f(shader->GetUniformID("emissive"), 3.0f);        // 3 = the shield look: clear metal shell with a hexagon energy grid
+		glUniform1f(shader->GetUniformID("fxTime"), thrustTimer);   // moves the waves (thrustTimer just counts seconds)
 		glUniform4f(shader->GetUniformID("color"), 0.0f, 0.9f, 1.0f, 1.0f);
 
 		Matrix4 shieldMatrix = MMath::translate(pos) *

@@ -12,10 +12,57 @@ uniform vec3  lightPos;
 uniform vec3  viewPos;
 uniform float emissive;
 uniform float flash;
+uniform float fxTime;   // seconds, moves the bands on the shield
+
+
+// ---- helpers for the shield (hexagon grid) ----
+float hash31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// distance to the nearest hexagon edge (0 on an edge), and which hexagon this is
+float hexEdge(vec2 p, out vec2 cell) {
+    const vec2 s = vec2(1.0, 1.7320508);
+    vec4 hc = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+    vec4 h  = vec4(p - hc.xy * s, p - (hc.zw + 0.5) * s);
+    vec2 q  = (dot(h.xy, h.xy) < dot(h.zw, h.zw)) ? h.xy : h.zw;
+    cell    = p - q;
+    q = abs(q);
+    return 0.5 - max(dot(q, s * 0.5), q.x);
+}
 
 void main() {
     
     // for the red flash when taking damage
+    // The player shield (emissive 3): a clear blue metal shell with an energy field in it.
+    //   - a faint grid of hexagons, with waves of light running through its lines
+    // fragLocalPos is the point on the shield mesh (an egg 3.5 x 2.5 x 3.0). On a round ball the same point
+    // is u, and u is also a smooth normal (the mesh itself has few faces, its own normals would show facets).
+    if (emissive > 2.5) {
+        vec3  u      = normalize(fragLocalPos / vec3(3.5, 2.5, 3.0));
+        float facing = max(u.z, 0.0);
+        float rim    = 1.0 - facing;
+
+        // the metal shell (the part you liked: clear in the middle, blue toward the edge, two shines)
+        vec3  tint   = vec3(0.20, 0.55, 1.00);
+        float spec1  = pow(max(dot(u, normalize(vec3(-0.45, 0.65, 0.62))), 0.0), 60.0);
+        float spec2  = pow(max(dot(u, normalize(vec3(0.55, -0.55, 0.63))), 0.0), 18.0) * 0.35;
+        vec3  col    = tint * (0.75 + 0.9 * rim * rim) + vec3(spec1 + spec2);
+        float a      = 0.14 + 0.55 * pow(rim, 2.0) + spec1 * 0.6 + spec2 * 0.4;
+
+        // the hexagon grid, laid on the ball (longitude and latitude), with waves of light running through it
+        vec2  sph    = vec2(atan(u.x, u.z) * 2.2, asin(clamp(u.y, -1.0, 1.0)) * 2.2) * 3.0;
+        vec2  cell;
+        float e      = hexEdge(sph, cell);
+        float line   = 1.0 - smoothstep(0.02, 0.07, e);                       // thin lines on the hexagon edges
+        float wave   = pow(0.5 + 0.5 * sin(length(cell) * 0.9 - fxTime * 3.0), 6.0);   // rings of light that travel out
+        float blink  = step(0.93, hash31(vec3(cell, floor(fxTime * 6.0))));    // now and then one cell lights up
+        float hexGlow = line * (0.18 + 0.82 * wave) + blink * (1.0 - smoothstep(0.0, 0.45, e)) * 0.35;
+        hexGlow     *= 0.35 + 0.65 * facing;                                    // softer toward the edge, where it is squeezed
+
+        col  = col + vec3(0.35, 0.75, 1.0) * hexGlow;
+        a    = a + hexGlow * 0.45;
+        fragColor = vec4(col, clamp(a, 0.0, 0.95));
+        return;
+    }
+
     if (emissive > 1.5) {
         fragColor = color;
         return;
