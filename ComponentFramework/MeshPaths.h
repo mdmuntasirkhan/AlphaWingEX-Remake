@@ -17,7 +17,11 @@ namespace MeshPath {
 	constexpr const char* kPlayerMissile    = "meshes/AlphaWingEX/Temp_AlphaWing_PlayerShip_Missile.obj";
 
 	// Asteroid (Bot01 also uses it as its debris)
-	constexpr const char* kAsteroid         = "meshes/Asteroid/Temp_Asteroid.obj";
+	constexpr const char* kAsteroid         = "meshes/Asteroid/Temp_Asteroid.obj";      // rock variant A
+	constexpr const char* kAsteroidB        = "meshes/Asteroid/Asteroid_B.obj";         // rock variant B
+	constexpr const char* kAsteroidC        = "meshes/Asteroid/Asteroid_C.obj";         // rock variant C
+	// the break pieces of each rock: "meshes/Asteroid/Asteroid_<A|B|C>_Piece<1..5>.obj" (Asteroid.cpp builds the names)
+	constexpr const char* kAsteroidPieceDir = "meshes/Asteroid/";
 
 	// Bot01
 	constexpr const char* kBot01            = "meshes/Bot01/Temp_AlphaWing_Enemy_Bot01.obj";

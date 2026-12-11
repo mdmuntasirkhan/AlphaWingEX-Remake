@@ -42,7 +42,7 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = asteroid->GetAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetPositions()[b].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bullet->GetPositions()[b].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.85f*0.85f) + (dy*dy)/(0.7f*0.7f) < 1.0f) {
+            if ((dx*dx)/(Asteroid::kLargeHitRX*Asteroid::kLargeHitRX) + (dy*dy)/(Asteroid::kLargeHitRY*Asteroid::kLargeHitRY) < 1.0f) {   // matches the rock
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
@@ -69,7 +69,7 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetPositions()[b].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bullet->GetPositions()[b].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.45f*0.45f) + (dy*dy)/(0.38f*0.38f) < 1.0f) {
+            if ((dx*dx)/(Asteroid::kSmallHitRX*Asteroid::kSmallHitRX) + (dy*dy)/(Asteroid::kSmallHitRY*Asteroid::kSmallHitRY) < 1.0f) {   // matches the rock
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
@@ -138,7 +138,7 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = (int)asteroid->GetAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetMissilePositions()[m].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bullet->GetMissilePositions()[m].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.9f*0.9f) + (dy*dy)/(0.75f*0.75f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kLargeHitRX + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kLargeHitRY + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 Vec3  mVelA  = bullet->GetMissileVelocities()[m];
                 float mSpdA  = sqrtf(mVelA.x*mVelA.x + mVelA.y*mVelA.y);
@@ -170,7 +170,7 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = (int)asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetMissilePositions()[m].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bullet->GetMissilePositions()[m].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.5f*0.5f) + (dy*dy)/(0.4f*0.4f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kSmallHitRX + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kSmallHitRY + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 Vec3  mVelS  = bullet->GetMissileVelocities()[m];
                 float mSpdS  = sqrtf(mVelS.x*mVelS.x + mVelS.y*mVelS.y);
@@ -418,7 +418,7 @@ void SceneGame::CollideReflectedBullets() {
         for (int a = (int)asteroid->GetAsteroidPositions().size() - 1; a >= 0 && !hit; a--) {
             float dx = bot02->GetBulletPositions()[b].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bot02->GetBulletPositions()[b].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.9f*0.9f) + (dy*dy)/(0.75f*0.75f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kLargeHitRX + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kLargeHitRY + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 bot02->RemoveBullet(b);
                 if (asteroid->DamageAsteroid(a, 3)) {
@@ -435,7 +435,7 @@ void SceneGame::CollideReflectedBullets() {
         for (int a = (int)asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0 && !hit; a--) {
             float dx = bot02->GetBulletPositions()[b].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bot02->GetBulletPositions()[b].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.5f*0.5f) + (dy*dy)/(0.4f*0.4f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kSmallHitRX + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kSmallHitRY + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 bot02->RemoveBullet(b);
                 if (asteroid->DamageSmallAsteroid(a, 3)) {
