@@ -25,11 +25,11 @@ namespace Fonts {
     // Point the five fonts at the pixel set (true) or the smooth set (false). Cheap, can be called every frame.
     void Use(bool pixel);
 
-    // The look of the game (0 = smooth, 1 = pixel, 2 = ASCII), set by the game scene every frame (P key).
+    // The look of the game (0 = smooth, 1 = pixel, 2 = amber, 3 = ASCII), set by the game scene every frame (P key).
     // Picks the font set too. UI code can ask IsAscii() to draw its ASCII version (big titles as ASCII art, terminal style).
     extern int look;
     void SetLook(int style);
-    inline bool IsAscii() { return look == 2; }
+    inline bool IsAscii() { return look == 3; }
 }
 
 #endif // FONTS_H

@@ -2,6 +2,7 @@
 #include "TitleUi.h"
 #include "Fonts.h"
 #include "TermUi.h"
+#include "Theme.h"
 #include "SaveData.h"
 #include "SceneSwitcher.h"
 #include "imgui.h"
@@ -111,7 +112,7 @@ void TitleMenu::HoverSound() {
 }
 
 bool TitleMenu::Button(const char* label, float w, float h) {
-    const bool pressed = TermUi::Button(label, ImVec2(w, h));   // ASCII look: "> [ LABEL ] _", otherwise a normal button
+    const bool pressed = Theme::Item(label, ImVec2(w, h));   // drawn by the look that is on (Theme.h), works with W/S and Enter too
     HoverSound();
     if (pressed && playSelect) playSelect();
     return pressed;
@@ -120,27 +121,30 @@ bool TitleMenu::Button(const char* label, float w, float h) {
 // ---------------------------------------------------------------------------------------------
 // The transparent box the pages sit in. It uses the same blue as the main list.
 // ---------------------------------------------------------------------------------------------
+// The colors come from the look that is on (Theme.h). The border is drawn by Theme::DecorateWindow, so ImGui's own is see-through.
 void TitleMenu::PushStyle(float alpha) {
-    const bool term = TermUi::On();   // ASCII look: square corners, a dark terminal screen and a clear cyan border
+    const Theme::Palette& p = Theme::Pal();
+    const ImVec4 accent = Theme::V(p.accent);
+    auto a = [](ImVec4 c, float k) { c.w *= k; return c; };
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, term ? 0.0f : 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, term ? 0.0f : 2.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 16.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg,         term ? ImVec4(0.01f, 0.03f, 0.055f, 0.92f) : ImVec4(0.02f, 0.05f, 0.12f, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_Border,           term ? ImVec4(0.00f, 0.85f, 1.00f, 0.85f) : ImVec4(0.35f, 0.80f, 1.00f, 0.25f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg,          ImVec4(0.03f, 0.06f, 0.14f, 0.96f));
-    ImGui::PushStyleColor(ImGuiCol_Button,           ImVec4(0.16f, 0.43f, 0.78f, 0.28f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,    ImVec4(0.20f, 0.50f, 0.90f, 0.50f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,     ImVec4(0.30f, 0.65f, 1.00f, 0.70f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg,          ImVec4(0.05f, 0.10f, 0.22f, 0.55f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,   ImVec4(0.10f, 0.20f, 0.38f, 0.65f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive,    ImVec4(0.12f, 0.25f, 0.45f, 0.75f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab,       ImVec4(0.45f, 0.85f, 1.00f, 0.90f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.70f, 0.95f, 1.00f, 1.00f));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark,        ImVec4(0.45f, 0.85f, 1.00f, 1.00f));
-    ImGui::PushStyleColor(ImGuiCol_Header,           ImVec4(0.16f, 0.43f, 0.78f, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,    ImVec4(0.20f, 0.50f, 0.90f, 0.65f));
-    ImGui::PushStyleColor(ImGuiCol_Text,             term ? ImVec4(0.67f, 0.92f, 1.00f, 1.00f) : ImVec4(0.86f, 0.93f, 1.00f, 1.00f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(30.0f, 28.0f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,         Theme::V(p.bg));
+    ImGui::PushStyleColor(ImGuiCol_Border,           ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg,          Theme::V(p.bg));
+    ImGui::PushStyleColor(ImGuiCol_Button,           a(accent, 0.20f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,    a(accent, 0.45f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive,     a(accent, 0.65f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,          a(accent, 0.15f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,   a(accent, 0.28f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive,    a(accent, 0.40f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab,       accent);
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, accent);
+    ImGui::PushStyleColor(ImGuiCol_CheckMark,        accent);
+    ImGui::PushStyleColor(ImGuiCol_Header,           a(accent, 0.35f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,    a(accent, 0.55f));
+    ImGui::PushStyleColor(ImGuiCol_Text,             Theme::V(Theme::Current() == Theme::SMOOTH ? IM_COL32(205, 225, 245, 255) : p.text));
 }
 
 void TitleMenu::PopStyle() {
@@ -156,24 +160,22 @@ bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
     if (open) {
-        ImGui::PushFont(Pick(Fonts::large));
-        CenterText(heading, ImVec4(0.45f, 0.88f, 1.0f, 1.0f));
-        ImGui::PopFont();
+        Theme::DecorateWindow();   // the border of the look that is on
+        Theme::Title(heading);     // the page title in that look
         ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
+        Theme::BeginMenu(id);      // the buttons on this page work with W/S (or the arrows) and Enter
     }
     return open;
 }
 
-void TitleMenu::EndPage() { ImGui::End(); }
+void TitleMenu::EndPage() { Theme::EndMenu(); ImGui::End(); }
 
 void TitleMenu::DrawHint(const char* text, float alpha) {
     ImGuiIO& io = ImGui::GetIO();
     const float H = io.DisplaySize.y;
     const float hintSize = H * 0.022f;
     DrawTracked(ImGui::GetForegroundDrawList(), Pick(Fonts::medium), hintSize, io.DisplaySize.x * 0.80f, H * 0.90f,
-                text, Col(120, 150, 190, alpha * 0.8f), hintSize * 0.12f);
+                text, Theme::Fade(Theme::Pal().hint, alpha), hintSize * 0.12f);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -219,26 +221,16 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
         if (canUse && playHover) playHover();
     }
 
+    // the box behind the list, in the look that is on
+    const float pad = H * 0.022f;
+    Theme::Frame(dl, ImVec2(cx - rowW * 0.5f - pad, y0 - pad), ImVec2(cx + rowW * 0.5f + pad, y0 + (kItems - 1) * step + rowH + pad), alpha);
+
     for (int i = 0; i < kItems; i++) {
         const float ry  = y0 + i * step;
         const bool  sel = (i == selected);
         const bool  off = (i == 1 && !hasProfiles);   // nothing to load yet
-        if (TermUi::On()) {
-            // ASCII look: "> [ NEW GAME ] _" for the picked row, "[ LOAD GAME ]" in dim cyan for the others
-            const std::string text = sel ? "> [ " + std::string(labels[i]) + " ]" + (TermUi::CursorOn() ? " _" : "  ")
-                                         : "  [ " + std::string(labels[i]) + " ]  ";
-            ImU32 color = sel ? Col(0, 217, 255, alpha) : Col(70, 130, 150, alpha);
-            if (off) color = Col(50, 70, 80, alpha * 0.7f);
-            DrawTracked(dl, Pick(Fonts::large), itemSize, cx, ry + (rowH - itemSize) * 0.5f, text.c_str(), color, 0.0f);
-            continue;
-        }
-        if (sel) {
-            dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx + rowW * 0.5f, ry + rowH), Col(40, 110, 200, alpha * 0.28f));
-            dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx - rowW * 0.5f + H * 0.005f, ry + rowH), Col(120, 220, 255, alpha));
-        }
-        ImU32 color = sel ? Col(240, 248, 255, alpha) : Col(150, 178, 210, alpha * 0.85f);
-        if (off) color = Col(95, 110, 130, alpha * 0.7f);
-        DrawTracked(dl, Pick(Fonts::large), itemSize, cx, ry + (rowH - itemSize) * 0.5f, labels[i], color, itemSize * 0.08f);
+        // each row is drawn by the look that is on (Theme.h): white bar, cyan pixel bar, amber bar or "> [ NEW GAME ] _"
+        Theme::DrawItem(dl, ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx + rowW * 0.5f, ry + rowH), labels[i], sel, alpha, off);
     }
 
     if (activate) {

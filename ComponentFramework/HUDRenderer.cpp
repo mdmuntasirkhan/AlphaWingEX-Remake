@@ -15,6 +15,7 @@
 #include "SaveData.h"
 #include "AsciiBanner.h"
 #include "TermUi.h"
+#include "Theme.h"
 #include "SceneSwitcher.h"
 #include "GameConstants.h"
 #include "Version.h"
@@ -286,54 +287,35 @@ void HUDRenderer::DrawPauseMenu() {
     if (!*ctx.gamePaused) return;
 
     ImGuiIO& io   = ImGui::GetIO();
-        float    panW = 380.0f;
-        float    panH = pauseShowSettings ? 640.0f : 275.0f;
-        if (Fonts::IsAscii()) panH += 50.0f;   // the ASCII art title is taller
+        // Every look has its own pause menu (Theme.h). The window is 540 wide and as tall as what is in it.
+        const float panW = 540.0f;
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(panW, panH), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.92f);
-        TermUi::PushStyle();   // ASCII look: the terminal screen (nothing in the other looks)
+        ImGui::SetNextWindowSizeConstraints(ImVec2(panW, 0.0f), ImVec2(panW, io.DisplaySize.y * 0.95f));
+        Theme::PushWindowStyle();
         ImGui::Begin("##pause", nullptr,
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+        Theme::DecorateWindow();
 
         float innerW = ImGui::GetContentRegionAvail().x;
-        float btnW   = innerW - 16.0f;
-        float btnX   = 8.0f;
+        float btnW   = innerW;
+        float btnX   = ImGui::GetCursorPosX();
 
-        // "PAUSED" — large centred title, same style as title screen
-        if (Fonts::IsAscii() && Fonts::body) {
-            // ASCII look: the title as ASCII art, then an empty box of the same size so the buttons go under it
-            const float s = 16.0f;
-            const ImVec2 bs = AsciiBanner::Size(Fonts::body, "PAUSED", s);
-            const ImVec2 top = ImGui::GetCursorScreenPos();
-            AsciiBanner::Draw(ImGui::GetWindowDrawList(), Fonts::body, s, ImVec2(top.x + innerW * 0.5f, top.y),
-                              "PAUSED", IM_COL32(0, 217, 255, 255), ImGui::GetTime());
-            ImGui::Dummy(ImVec2(innerW, bs.y));
-        } else {
-            ImGui::SetWindowFontScale(2.0f);
-            ImVec2 tSz = ImGui::CalcTextSize("PAUSED");
-            ImGui::SetCursorPosX((innerW - tSz.x) * 0.5f);
-            ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "PAUSED");
-            ImGui::SetWindowFontScale(1.0f);
-        }
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
+        Theme::Title("PAUSED");
+        Theme::BeginMenu("pause");   // W/S or the arrows move, Enter picks
 
         ImGui::SetCursorPosX(btnX);
-        if (TermUi::Button("RESUME", ImVec2(btnW, 40.0f)))
+        if (Theme::Item("RESUME", ImVec2(btnW, 40.0f)))
             *ctx.gamePaused = false;
         PlayHoverSound();
 
         ImGui::Spacing();
 
         ImGui::SetCursorPosX(btnX);
-        if (TermUi::Button(
-                TermUi::On() ? (pauseShowSettings ? "SETTINGS -##set" : "SETTINGS +##set") : (pauseShowSettings ? "SETTINGS  [hide]" : "SETTINGS  [show]"),
+        if (Theme::Item(
+                pauseShowSettings ? "SETTINGS  -##set" : "SETTINGS  +##set",
                 ImVec2(btnW, 32.0f))) {
             if (!pauseShowSettings) {
                 pendingResIndex   = SaveData::current.resolutionIndex;
@@ -346,6 +328,8 @@ void HUDRenderer::DrawPauseMenu() {
         PlayHoverSound();
 
         if (pauseShowSettings) {
+            ImFont* settingsFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // bigger than the default font, easy to read
+            ImGui::PushFont(settingsFont, settingsFont->LegacySize);
             // Audio
             ImGui::Spacing();
             ImGui::SetCursorPosX(btnX);
@@ -366,12 +350,12 @@ void HUDRenderer::DrawPauseMenu() {
 
             ImGui::SetCursorPosX(btnX);
             if (musicPaused) {
-                if (TermUi::Button(TermUi::On() ? "PLAY MUSIC##pm" : "Play Music", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PLAY MUSIC##pm", ImVec2(btnW, 28.0f))) {
                     SDL_ResumeAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = false;
                 }
             } else {
-                if (TermUi::Button(TermUi::On() ? "PAUSE MUSIC##pm" : "Pause Music", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PAUSE MUSIC##pm", ImVec2(btnW, 28.0f))) {
                     SDL_PauseAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = true;
                 }
@@ -383,7 +367,7 @@ void HUDRenderer::DrawPauseMenu() {
             ImGui::Separator();
             ImGui::Spacing();
             ImGui::SetCursorPosX(btnX);
-            ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "VIDEO");
+            ImGui::TextColored(Theme::V(Theme::Pal().accent), "VIDEO");
 
             ImGui::SetCursorPosX(btnX);
             ImGui::Text("Resolution");
@@ -420,7 +404,7 @@ void HUDRenderer::DrawPauseMenu() {
 
             ImGui::Spacing();
             ImGui::SetCursorPosX(btnX);
-            if (TermUi::Button("APPLY VIDEO", ImVec2(btnW, 30))) {
+            if (Theme::Item("APPLY VIDEO", ImVec2(btnW, 30))) {
                 SaveData::current.resolutionIndex = pendingResIndex;
                 SaveData::current.fullscreen      = pendingFullscreen;
                 SaveData::current.vsyncMode       = pendingVsync;
@@ -430,6 +414,7 @@ void HUDRenderer::DrawPauseMenu() {
                 SceneSwitcher::RequestVideo(pendingFullscreen, w, h, pendingVsync);
             }
             PlayHoverSound();
+            ImGui::PopFont();
         }
 
         ImGui::Spacing();
@@ -437,7 +422,7 @@ void HUDRenderer::DrawPauseMenu() {
         ImGui::Spacing();
 
         ImGui::SetCursorPosX(btnX);
-        if (TermUi::Button("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
+        if (Theme::Item("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
             *ctx.gamePaused = false;
             SceneSwitcher::Request(GameScene::GAME);
         }
@@ -449,15 +434,19 @@ void HUDRenderer::DrawPauseMenu() {
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.50f, 0.10f, 0.10f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.15f, 0.15f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.00f, 0.20f, 0.20f, 1.0f));
-        if (TermUi::Button("QUIT GAME", ImVec2(btnW, 36.0f))) {
+        if (Theme::Item("QUIT GAME", ImVec2(btnW, 36.0f))) {
             SDL_Event e{}; e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
         }
         PlayHoverSound();
         ImGui::PopStyleColor(3);
+        Theme::EndMenu();
+
+        ImGui::Spacing();
+        Theme::Hint("W/S SELECT   ENTER CONFIRM   ESC BACK");
 
     ImGui::End();
-    TermUi::PopStyle();
+    Theme::PopWindowStyle();
 }
 
 // Game Over screen
@@ -468,37 +457,23 @@ void HUDRenderer::DrawGameOver() {
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        // the ASCII art title needs a wider and taller window
-        ImGui::SetNextWindowSize(Fonts::IsAscii() ? ImVec2(480, 280) : ImVec2(400, 220), ImGuiCond_Always);
-        TermUi::PushStyle();
+        // Every look has its own game over window (Theme.h), as tall as what is in it
+        ImGui::SetNextWindowSizeConstraints(ImVec2(560.0f, 0.0f), ImVec2(560.0f, io.DisplaySize.y * 0.95f));
+        Theme::PushWindowStyle();
         ImGui::Begin("##gameover", nullptr,
-            ImGuiWindowFlags_NoResize |
-            ImGuiWindowFlags_NoMove   |
-            ImGuiWindowFlags_NoTitleBar);
-
-        if (Fonts::IsAscii() && Fonts::body) {
-            const float s = 16.0f;
-            const float availW = ImGui::GetContentRegionAvail().x;
-            const ImVec2 bs = AsciiBanner::Size(Fonts::body, "GAME OVER", s);
-            const ImVec2 top = ImGui::GetCursorScreenPos();
-            AsciiBanner::Draw(ImGui::GetWindowDrawList(), Fonts::body, s, ImVec2(top.x + availW * 0.5f, top.y),
-                              "GAME OVER", IM_COL32(255, 40, 40, 255), ImGui::GetTime());
-            ImGui::Dummy(ImVec2(availW, bs.y));
-        } else {
-            ImGui::SetWindowFontScale(2.0f);
-            ImVec2 goSz = ImGui::CalcTextSize("GAME OVER");
-            ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - goSz.x) * 0.5f);
-            ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "GAME OVER");
-            ImGui::SetWindowFontScale(1.0f);
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+        Theme::DecorateWindow();
+        Theme::Title("GAME OVER");
+        {
+            ImFont* f = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+            ImGui::PushFont(f, f->LegacySize);
+            ImGui::Text("FINAL SCORE  %d", *ctx.score);
+            ImGui::PopFont();
         }
-
         ImGui::Spacing();
-        ImGui::SetCursorPosX(100);
-        ImGui::Text("Final Score: %d", *ctx.score);
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::SetCursorPosX(50);
-        if (TermUi::Button(TermUi::On() ? "TRY AGAIN##go" : "Try Again", ImVec2(TermUi::On() ? 150.0f : 120.0f, 40))) {
+        Theme::BeginMenu("gameover");   // W/S or the arrows move, Enter picks
+        if (Theme::Item("TRY AGAIN##go")) {
             *ctx.gameOver   = false;
             *ctx.score      = 0;
             *ctx.shardCount = 0;
@@ -522,18 +497,19 @@ void HUDRenderer::DrawGameOver() {
             SaveData::current.Save();
         }
         PlayHoverSound();
-        ImGui::SameLine();
-        if (TermUi::Button(TermUi::On() ? "TITLE##go" : "Title", ImVec2(TermUi::On() ? 110.0f : 70.0f, 40)))
+        if (Theme::Item("BACK TO TITLE##go"))
             SceneSwitcher::Request(GameScene::GAME);
         PlayHoverSound();
-        ImGui::SameLine();
-        if (TermUi::Button(TermUi::On() ? "EXIT##go" : "Exit", ImVec2(TermUi::On() ? 100.0f : 70.0f, 40))) {
+        if (Theme::Item("EXIT##go")) {
             SDL_Event e{}; e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
         }
         PlayHoverSound();
+        Theme::EndMenu();
+        ImGui::Spacing();
+        Theme::Hint("W/S SELECT   ENTER CONFIRM");
         ImGui::End();
-        TermUi::PopStyle();
+        Theme::PopWindowStyle();
 }
 
 // Boss health bar at the bottom right of the screen.

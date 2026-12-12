@@ -39,7 +39,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             break;
         case SDL_SCANCODE_P:
             // the look of the world: smooth, then pixel art, then ASCII art, then back to smooth (the HUD stays sharp)
-            look.style = (look.style + 1) % 3;
+            look.style = (look.style + 1) % 4;
             lookBadgeTime = ImGui::GetTime();   // show the look badge at the top for a moment
             break;
         case SDL_SCANCODE_F6:

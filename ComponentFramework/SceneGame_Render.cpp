@@ -12,7 +12,8 @@ void SceneGame::RenderBackground() {
         GLint v[4];
         glGetIntegerv(GL_VIEWPORT, v);
         // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
-        const float scale = look.style == 1 ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;   // ASCII reads the full size picture
+        const bool pixelGrid = look.style == 1 || look.style == 2;   // pixel and amber both draw the world small
+        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;   // ASCII reads the full size picture
         post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
@@ -82,7 +83,7 @@ void SceneGame::Render() const {
     if (!TitleOn()) missileDock.Render(shader, projectionMatrix, viewMatrix);
 
     // Player always visible during any warp
-    player->SetPixelArt(postReady && look.on && look.style == 1);   // only pixel mode needs the bigger shield hexagons
+    player->SetPixelArt(postReady && look.on && (look.style == 1 || look.style == 2));   // the pixel looks need the bigger shield hexagons
     player->Render(shader, projectionMatrix, viewMatrix);
 
     // The satellite the ship is chasing in the title (the real lost-shard beacon is drawn further down)
@@ -145,10 +146,11 @@ void SceneGame::Render() const {
         p.shakeX         = shakeX;
         p.shakeY         = shakeY;
         p.zoom           = 0.0f;     // no zoom: the HUD rings are drawn for the normal picture, a zoom would move the ship away from them
-        p.pixel          = look.style == 1 ? 1.0f : 0.0f;
+        p.pixel          = (look.style == 1 || look.style == 2) ? 1.0f : 0.0f;
         p.colorSteps     = look.style == 1 ? look.colorSteps : 0.0f;
         p.dither         = look.dither;
-        p.ascii          = look.style == 2 ? 1.0f : 0.0f;
+        p.amber          = look.style == 2 ? 1.0f : 0.0f;
+        p.ascii          = look.style == 3 ? 1.0f : 0.0f;
         p.asciiSize      = (float)look.asciiSize;
         p.asciiEdge      = look.asciiEdge;
         p.asciiWind      = look.asciiWind;
@@ -198,7 +200,8 @@ void SceneGame::DrawLookTuner() {
     ImGui::Text("Look (P):");
     ImGui::SameLine(); if (ImGui::RadioButton("Smooth", look.style == 0)) look.style = 0;
     ImGui::SameLine(); if (ImGui::RadioButton("Pixel",  look.style == 1)) look.style = 1;
-    ImGui::SameLine(); if (ImGui::RadioButton("ASCII",  look.style == 2)) look.style = 2;
+    ImGui::SameLine(); if (ImGui::RadioButton("Amber",  look.style == 2)) look.style = 2;
+    ImGui::SameLine(); if (ImGui::RadioButton("ASCII",  look.style == 3)) look.style = 3;
     ImGui::SliderInt("Pixel size", &look.pixelSize, 2, 6);
     ImGui::SliderFloat("Color shades", &look.colorSteps, 0.0f, 16.0f, "%.0f");
     ImGui::SliderFloat("Dither", &look.dither, 0.0f, 1.0f);
@@ -228,26 +231,30 @@ void SceneGame::DrawLookBadge() {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = Fonts::medium ? Fonts::medium : ImGui::GetFont();
     const float size = font->LegacySize;
-    const char* names[3] = { "SMOOTH", "PIXEL", "ASCII" };
+    constexpr int kLooks = 4;
+    const char* names[kLooks] = { "SMOOTH", "PIXEL", "AMBER", "ASCII" };
     const float gap = size * 1.4f;
 
-    float widths[3], total = 0.0f;
-    for (int i = 0; i < 3; i++) {
+    float widths[kLooks], total = 0.0f;
+    for (int i = 0; i < kLooks; i++) {
         widths[i] = font->CalcTextSizeA(size, FLT_MAX, 0.0f, names[i]).x;
-        total += widths[i] + (i < 2 ? gap : 0.0f);
+        total += widths[i] + (i < kLooks - 1 ? gap : 0.0f);
     }
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float padX = size * 0.9f, padY = size * 0.5f;
     const ImVec2 boxMin(screen.x * 0.5f - total * 0.5f - padX, screen.y * 0.08f);
     const ImVec2 boxMax(screen.x * 0.5f + total * 0.5f + padX, boxMin.y + size + padY * 2.0f + size * 0.75f);
-    dl->AddRectFilled(boxMin, boxMax, IM_COL32(5, 10, 25, (int)(200 * alpha)), 6.0f);
-    dl->AddRect(boxMin, boxMax, IM_COL32(90, 200, 255, (int)(160 * alpha)), 6.0f, 0, 1.5f);
+    // the badge wears the colors of the look that is on
+    const Theme::Palette& pal = Theme::Pal();
+    dl->AddRectFilled(boxMin, boxMax, Theme::Fade(pal.bg, alpha));
+    dl->AddRect(boxMin, boxMax, Theme::Fade(pal.border, alpha), 0.0f, 0, 2.0f);
 
     float x = boxMin.x + padX;
     const float y = boxMin.y + padY;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < kLooks; i++) {
         const bool on = (i == look.style);
-        const ImU32 col = on ? IM_COL32(120, 230, 255, (int)(255 * alpha)) : IM_COL32(110, 120, 140, (int)(170 * alpha));
+        const ImU32 col = on ? Theme::Fade(look.style == 0 ? pal.accent : (look.style == 2 ? pal.border : pal.selBg == 0 ? pal.selText : pal.selBg), alpha)
+                             : Theme::Fade(pal.text, alpha * 0.6f);
         dl->AddText(font, size, ImVec2(x, y), col, names[i]);
         if (on) dl->AddRectFilled(ImVec2(x, y + size + 3.0f), ImVec2(x + widths[i], y + size + 6.0f), col);   // a bar under the look that is on
         x += widths[i] + gap;
@@ -255,7 +262,7 @@ void SceneGame::DrawLookBadge() {
     const char* hint = "P: change look";
     const float hs = size * 0.6f;
     const float hw = font->CalcTextSizeA(hs, FLT_MAX, 0.0f, hint).x;
-    dl->AddText(font, hs, ImVec2(screen.x * 0.5f - hw * 0.5f, y + size + 9.0f), IM_COL32(150, 160, 180, (int)(200 * alpha)), hint);
+    dl->AddText(font, hs, ImVec2(screen.x * 0.5f - hw * 0.5f, y + size + 9.0f), Theme::Fade(pal.hint, alpha), hint);
 }
 
 void SceneGame::DrawGui() {

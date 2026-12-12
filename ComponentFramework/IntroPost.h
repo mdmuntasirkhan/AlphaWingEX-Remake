@@ -82,6 +82,8 @@ public:
         float pixel      = 0.0f;       // 0 = smooth (the intro scenes), 1 = big sharp pixels: no smoothing when the picture is blown up
         float colorSteps = 0.0f;       // shades per color (8 = 8 reds x 8 greens x 8 blues, like an old console). 0 = all colors
         float dither     = 0.0f;       // 0..1, a fixed checker pattern between two shades, so faint light (the glass shield) does not vanish
+        float amber      = 0.0f;       // 1 = the whole picture in only 4 shades of amber, like an old amber monitor or handheld (pixel art only).
+                                       // Strong red, pink and purple things (the enemies and their shots) stay red, so danger still stands out.
         // ASCII art. The picture is turned into letters: each small box of the screen becomes one letter, picked by how bright
         // the box is (. : - = + * % # @), or a line letter (| / _ \) when the box sits on the edge of a shape. Begin() with scale 1.
         float ascii      = 0.0f;       // 0 = off, 1 = on
@@ -140,6 +142,7 @@ public:
             "uniform float pixel;\n"
             "uniform float steps;\n"
             "uniform float dither;\n"
+            "uniform float amber;\n"
             "uniform vec2 srcRes;\n"        // size of the off-screen picture, in its own pixels
             "uniform float ascii;\n"
             "uniform float asciiSize;\n"
@@ -205,7 +208,25 @@ public:
             "  float d = length(c * vec2(res.x / res.y, 1.0));\n"
             "  col *= 1.0 - vig * smoothstep(0.35, 1.0, d);\n"
             "  if (pixel < 0.5) col += (hash(uv * res + fract(time) * 91.7) - 0.5) * grain;\n"   // film grain (pixel art has the dither instead)
-            "  if (steps > 0.5) {\n"                                     // fewer shades: round each color to its step,
+            "  if (pixel > 0.5 && amber > 0.5) {\n"                      // the amber screen: only how bright a pixel is counts,
+            "    ivec2 q = ivec2(mod(cell, 4.0));\n"                     // and it picks one of 4 shades (with the checker pattern between them)
+            "    float d = mix(0.5, (bayer[q.y * 4 + q.x] + 0.5) / 16.0, dither);\n"
+            "    float L = pow(clamp(dot(col, vec3(0.35, 0.5, 0.15)) * 1.4, 0.0, 1.0), 0.8);\n"
+            "    int k = int(clamp(floor(L * 3.0 + d), 0.0, 3.0));\n"
+            "    vec3 shade[4] = vec3[4](vec3(0.078, 0.039, 0.016), vec3(0.353, 0.157, 0.024), vec3(0.745, 0.392, 0.078), vec3(1.0, 0.745, 0.314));\n"
+            // danger: a strong color between purple and red (the enemy colors), not the orange of rocks and fire
+            "    float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));\n"
+            "    float sat = (mx - mn) / max(mx, 0.0001);\n"
+            "    float hue = 0.0;\n"
+            "    if (mx - mn > 0.0001) {\n"
+            "      if (mx == col.r) hue = mod((col.g - col.b) / (mx - mn), 6.0);\n"
+            "      else if (mx == col.g) hue = (col.b - col.r) / (mx - mn) + 2.0;\n"
+            "      else hue = (col.r - col.g) / (mx - mn) + 4.0;\n"
+            "      hue *= 60.0;\n"
+            "    }\n"
+            "    bool danger = sat > 0.6 && mx > 0.12 && (hue < 10.0 || hue > 260.0);\n"
+            "    col = danger ? (k >= 2 ? vec3(1.0, 0.25, 0.2) : vec3(0.62, 0.08, 0.06)) : shade[k];\n"
+            "  } else if (steps > 0.5) {\n"                              // fewer shades: round each color to its step,
             "    ivec2 q = ivec2(mod(cell, 4.0));\n"                     // the checker pattern decides which way the in between shades go
             "    float d = (bayer[q.y * 4 + q.x] + 0.5) / 16.0;\n"
             "    d = mix(0.5, d, dither);\n"
@@ -305,6 +326,7 @@ public:
         glUniform1f(glGetUniformLocation(compProg, "pixel"), p.pixel);
         glUniform1f(glGetUniformLocation(compProg, "steps"), p.colorSteps);
         glUniform1f(glGetUniformLocation(compProg, "dither"), p.dither);
+        glUniform1f(glGetUniformLocation(compProg, "amber"), p.amber);
         glUniform2f(glGetUniformLocation(compProg, "srcRes"), (float)scene.w, (float)scene.h);
         glUniform1f(glGetUniformLocation(compProg, "ascii"), p.ascii);
         glUniform1f(glGetUniformLocation(compProg, "asciiSize"), std::max(1.0f, std::floor(p.asciiSize)));

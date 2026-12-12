@@ -159,7 +159,8 @@ private:
 		float shake     = 1.0f;     // how strong the screen shake is (0 = off)
 		float hitStop   = 1.0f;     // how long the tiny pause on a kill is (0 = off)
 		float particles = 1.0f;     // brightness of the particles
-		// The look of the world (P key cycles it): 0 = smooth, 1 = pixel art, 2 = ASCII art. The HUD stays sharp in all of them.
+		// The look of the game (P key cycles it): 0 = smooth, 1 = pixel art (full color), 2 = amber screen (pixel art in
+		// 4 shades of amber, red for danger), 3 = ASCII art. Each look has its own menus too (Theme.h).
 		int   style      = 1;
 		// Pixel art: the world is drawn small, then blown up with sharp square pixels.
 		int   pixelSize  = 3;       // how many screen pixels one big pixel covers (2 = fine, 6 = very chunky)

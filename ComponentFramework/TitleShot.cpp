@@ -3,6 +3,7 @@
 #include "Fonts.h"
 #include "TitleUi.h"
 #include "AsciiBanner.h"
+#include "Theme.h"
 #include "Version.h"
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
@@ -488,19 +489,11 @@ TitleShot::Action TitleShot::DrawMenu() {
         const float cx = W * 0.80f;
 
         // Header
-        float titleSize = H * 0.060f;
-        float titleH = titleSize * 1.25f;   // how far down the subtitle starts
-        if (Fonts::IsAscii() && Fonts::body) {
-            // ASCII look: the name as big ASCII art. Pixel font size 16 when it fits the right side, smaller on small windows.
-            const float room = (W - cx) * 2.0f * 0.92f;
-            float s = 16.0f;
-            const float w16 = AsciiBanner::Size(Fonts::body, "ALPHA WING EX", s).x;
-            if (w16 > room) s = std::floor(s * room / w16);
-            AsciiBanner::Draw(dl, Fonts::body, s, ImVec2(cx, H * 0.13f), "ALPHA WING EX", Col(235, 244, 255, a), ImGui::GetTime());
-            titleH = AsciiBanner::Size(Fonts::body, "ALPHA WING EX", s).y + H * 0.01f;
-        } else {
-            DrawTracked(dl, fTitle, titleSize, cx, H * 0.13f, "ALPHA WING EX", Col(235, 244, 255, a), titleSize * 0.10f);
-        }
+        // The name, drawn by the look that is on (Theme.h): spaced Exo 2, yellow pixel letters with a pink shadow,
+        // amber pixel letters, or ASCII art. It must fit the right side of the screen.
+        (void)fTitle;
+        const float room = (W - cx) * 2.0f * 0.92f;
+        const float titleH = Theme::Header(dl, cx, H * 0.13f, "ALPHA WING EX", a, room) + H * 0.01f;
         const float subSize = H * 0.026f;
         DrawTracked(dl, fSmall, subSize, cx, H * 0.13f + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
         const float lineY = H * 0.13f + titleH + subSize * 1.9f;
