@@ -618,14 +618,14 @@ void TitleMenu::DrawHangarStrip(float alpha, bool canUse) {
 
     // sizes follow the menu text, smaller (pixel fonts stay on a multiple of 8, so they are crisp; 16 is the smallest that reads well)
     const float S = Theme::MenuTextSize();
-    float nameS = S * 0.62f, tagS = S * 0.5f;
+    float nameS = std::max(11.0f, S * 0.44f), tagS = std::max(10.0f, S * 0.36f);   // small: the Hangar is a side thing, the menu is the main thing
     if (pixel) { nameS = std::max(16.0f, std::round(nameS / 8.0f) * 8.0f); tagS = std::max(16.0f, std::round(tagS / 8.0f) * 8.0f); }
-    const float pad = std::round(S * 0.4f), gap = std::round(S * 0.4f);
+    const float pad = std::round(S * 0.25f), gap = std::round(S * 0.25f);
     float textW = 0.0f;
     for (int i = 0; i < Ships::kCount; i++) textW = std::max(textW, font->CalcTextSizeA(nameS, FLT_MAX, 0.0f, Ships::Get(i).name).x);
     textW = std::max(textW, font->CalcTextSizeA(tagS, FLT_MAX, 0.0f, "CLICK: TEST FLY").x);
-    const float cardW = std::round(std::max(textW + pad * 2.0f, S * 6.0f));
-    const float iconH = std::round(cardW * 0.62f);
+    const float cardW = std::round(std::max(textW + pad * 2.0f, S * 3.6f));
+    const float iconH = std::round(cardW * 0.5f);
     const float cardH = std::round(pad + iconH + pad * 0.5f + nameS + pad * 0.3f + tagS + pad);
     const float rowW  = Ships::kCount * cardW + (Ships::kCount - 1) * gap;
     const float headS = tagS;
@@ -651,9 +651,20 @@ void TitleMenu::DrawHangarStrip(float alpha, bool canUse) {
         const bool picked = (hangarView == i) || (hangarView < 0 && equipped == i);
         const bool owned  = Ships::Owned(i);
 
-        // the card: the picked one is filled with the look's highlight, the others only have a thin border (no rounded corners)
-        if (picked || hot) dl->AddRectFilled(a, b, Theme::Fade(pal.accent, alpha * (picked ? 0.18f : 0.08f)));
-        dl->AddRect(a, b, Theme::Fade(picked ? pal.accent : pal.hint, alpha * (picked ? 1.0f : 0.7f)), 0.0f, 0, picked ? 2.0f : 1.0f);
+        // The card (no rounded corners). Three states, easy to tell apart at a glance:
+        //   EQUIPPED: a thick frame around the outside of the card and a filled EQUIPPED bar at the bottom (a stamped label)
+        //   looked at, not equipped: a thin outline in the look's color
+        //   the others: a dim thin border
+        const bool isEquipped = (i == equipped);
+        const bool viewing    = (hangarView == i) && !isEquipped;
+        if (isEquipped || viewing || hot) dl->AddRectFilled(a, b, Theme::Fade(pal.accent, alpha * (isEquipped ? 0.16f : (viewing ? 0.10f : 0.06f))));
+        if (isEquipped) {
+            const float o = std::max(2.0f, std::round(gap * 0.5f));     // the outer frame sits in the gap around the card
+            dl->AddRect(ImVec2(a.x - o, a.y - o), ImVec2(b.x + o, b.y + o), Theme::Fade(pal.accent, alpha), 0.0f, 0, std::max(2.0f, line * 2.0f));
+            dl->AddRect(a, b, Theme::Fade(pal.accent, alpha * 0.8f), 0.0f, 0, 1.0f);
+        } else {
+            dl->AddRect(a, b, Theme::Fade(viewing ? pal.accent : pal.hint, alpha * (viewing ? 0.9f : 0.6f)), 0.0f, 0, viewing ? 1.5f : 1.0f);
+        }
 
         // the icon: a faint Tron grid, and the ship on it as a wireframe (near lines bright, far lines dim)
         {
@@ -680,12 +691,20 @@ void TitleMenu::DrawHangarStrip(float alpha, bool canUse) {
         else if (Ships::kTestBuild && hangarView == i)    tag = "CLICK: TEST FLY";
         else                                              tag = "OUT OF STOCK";
         const ImU32 nameCol = Theme::Fade(picked ? pal.accent : pal.text, alpha);
-        const ImU32 tagCol  = Theme::Fade((i == equipped) ? pal.accent : pal.text, alpha * ((i == equipped) ? 1.0f : 0.75f));   // the text color, so it reads in every look (the amber hint is too dark)
         const float nw = font->CalcTextSizeA(nameS, FLT_MAX, 0.0f, Ships::Get(i).name).x;
         const float tw = font->CalcTextSizeA(tagS, FLT_MAX, 0.0f, tag).x;
         const float ty = a.y + pad + iconH + pad * 0.5f;
         dl->AddText(font, nameS, ImVec2(std::round(a.x + (cardW - nw) * 0.5f), std::round(ty)), nameCol, Ships::Get(i).name);
-        dl->AddText(font, tagS,  ImVec2(std::round(a.x + (cardW - tw) * 0.5f), std::round(ty + nameS + pad * 0.3f)), tagCol, tag);
+        const float tagTop = std::round(ty + nameS + pad * 0.15f);       // the bottom strip of the card holds the tag
+        const float tagY   = std::round(tagTop + (b.y - tagTop - tagS) * 0.5f);
+        if (isEquipped) {
+            // the stamped label: a filled bar in the look's color, the word in the look's dark background color
+            dl->AddRectFilled(ImVec2(a.x, tagTop), b, Theme::Fade(pal.accent, alpha));
+            dl->AddText(font, tagS, ImVec2(std::round(a.x + (cardW - tw) * 0.5f), tagY), Theme::Fade(pal.bg, alpha) | IM_COL32_A_MASK, tag);
+        } else {
+            const ImU32 tagCol = Theme::Fade(pal.text, alpha * 0.75f);   // the text color, so it reads in every look (the amber hint is too dark)
+            dl->AddText(font, tagS, ImVec2(std::round(a.x + (cardW - tw) * 0.5f), tagY), tagCol, tag);
+        }
     }
 
     if (over != hangarHover) { hangarHover = over; if (over >= 0 && playHover) playHover(); }

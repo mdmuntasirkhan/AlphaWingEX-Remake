@@ -412,7 +412,9 @@ void Player::Render(Shader* shader,
 	glDisable(GL_BLEND);
 	}   // end of Alpha Wing EX (cockpit and magnet are its own parts)
 
-	// Thrust glow — additive blend so it lights up rather than paints over
+	// Thrust glow — additive blend so it lights up rather than paints over.
+	// Only Alpha Wing EX has this flame: the Hangar ships have their own glowing engines (their glow mesh).
+	if (shipModel == 0) {
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 	glDepthMask(GL_FALSE);
@@ -425,6 +427,7 @@ void Player::Render(Shader* shader,
 	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
+	}
 
 	// Shield Mesh
 	if (shieldActive) {
