@@ -174,8 +174,6 @@ private:
 		int   asciiSize  = 1;       // 1 to 4: 1 = small letters (6 x 12 pixels), 2, 3, 4 = 2, 3, 4 times bigger (whole steps keep them sharp)
 		float asciiEdge  = 0.22f;   // lower = more outline letters
 		float asciiWind  = 1.0f;    // how much the letters keep moving (waves, flicker, space dust)
-		// Smooth only: how big the 3D picture is drawn before it is stretched to the screen (1 = full size, 0.7 = about half the work)
-		float renderScale = 1.0f;
 	} look;
 	mutable GpuTimer gpuTimer;      // F8: how many milliseconds the graphics card spends on each part of the frame
 	double lookBadgeTime = -100.0;  // when P was last pressed (ImGui time), the look badge shows for a moment after that

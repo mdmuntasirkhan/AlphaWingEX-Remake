@@ -33,6 +33,23 @@
 
 namespace Theme {
 
+// ONE text size for every menu: the main title list, the buttons and everything inside the pages
+// (settings, profiles, credits, pause settings), so they all match. It grows with the screen:
+// 24 pixels at 1080p, 32 at 1440p, 48 at 4K. The pixel fonts stay at a multiple of 8, so their letters stay crisp.
+inline float MenuTextSize() {
+    const float H = ImGui::GetIO().DisplaySize.y;
+    if (Fonts::look == 1 || Fonts::look == 2 || Fonts::look == 3) return std::max(24.0f, std::floor(H * 0.0235f / 8.0f) * 8.0f);
+    return std::max(22.0f, std::round(H * 0.0235f));
+}
+// Bigger boxes around sliders and buttons to match the bigger text
+inline void PushMenuSpacing() {
+    const float s = MenuTextSize() / 24.0f;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, 6.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,  ImVec2(12.0f * s, 9.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize,  14.0f * s);
+}
+inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
+
     enum Look { SMOOTH = 0, PIXEL = 1, AMBER = 2, ASCII = 3 };
     inline int Current() { return Fonts::look; }
 
@@ -209,7 +226,7 @@ namespace Theme {
     inline void DrawItem(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* label, bool hot, float alpha = 1.0f, bool disabled = false) {
         const Palette& p = Pal();
         ImFont* f = ItemFont();
-        const float s = std::min(32.0f, (b.y - a.y) * 0.85f);
+        const float s = std::min(MenuTextSize(), (b.y - a.y) * 0.85f);   // the same size as the text in the pages
         const float ty = (a.y + b.y - s) * 0.5f;
         ImU32 text = disabled ? Fade(p.text, 0.4f) : p.text;
         switch (Current()) {
@@ -238,14 +255,17 @@ namespace Theme {
     }
 
     // A menu button. size.x 0 = as wide as the window, size.y 0 = the normal height.
+    // was the last Item() the picked one? (a list can scroll to keep it in view)
+    inline bool& LastItemHot() { static bool hot = false; return hot; }
+
     inline bool Item(const char* label, ImVec2 size = ImVec2(0, 0)) {
         std::string shown(label);
         const size_t hh = shown.find("##");
         if (hh != std::string::npos) shown = shown.substr(0, hh);
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         if (size.x <= 0.0f) size.x = size.x < 0.0f ? std::max(1.0f, avail.x + size.x + 1.0f) : avail.x;
-        if (size.y <= 0.0f) size.y = 48.0f;
-        size.y = std::max(size.y, 44.0f);                    // big enough for the 32 pixel text
+        if (size.y <= 0.0f) size.y = MenuTextSize() * 1.6f;
+        size.y = std::max(size.y, MenuTextSize() * 1.4f);    // always big enough for the menu text
         const bool clicked = ImGui::InvisibleButton(label, size);
         MenuState* m = CurrentMenu();
         int idx = -1;
@@ -257,6 +277,7 @@ namespace Theme {
         const bool disabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) != 0;   // inside BeginDisabled: shown dim, Enter does nothing
         const bool hot = m ? (m->sel == idx) : (ImGui::IsItemHovered() || ImGui::IsItemActive());
         DrawItem(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), shown.c_str(), hot, 1.0f, disabled);
+        LastItemHot() = hot;
         return clicked || (hot && !disabled && m && m->enter);
     }
 

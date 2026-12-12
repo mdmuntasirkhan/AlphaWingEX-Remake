@@ -75,6 +75,7 @@ public:
         float fade       = 0.0f;       // 0 = normal, 1 = black
         float time       = 0.0f;       // moves the grain
         float bloomThreshold = 0.22f;  // only light brighter than this makes glow
+        int   glowPasses = 2;          // graphics setting: 0 = no glow (no blur work at all), 1 = soft (tight blur only), 2 = full
         float shakeX = 0.0f;           // moves the picture (screen shake), in parts of the screen (0.01 = 1 percent)
         float shakeY = 0.0f;
         float zoom   = 0.0f;           // enlarges the picture a little (0.02 = 2 percent), so a shake never shows the edge
@@ -330,10 +331,15 @@ public:
         // glow: a tight blur first, then a wide one on top of it
         const float tight = 0.004f * (float)scene.h * 0.5f;
         const float wide  = 0.010f * (float)scene.h * 0.5f;
-        Blur(scene.tex, bloomA, tight / (float)scene.w, 0.0f, p.bloomThreshold);
-        Blur(bloomA.tex, bloomB, 0.0f, tight / (float)scene.h, 0.0f);
-        Blur(bloomB.tex, bloomA, wide / (float)scene.w, 0.0f, 0.0f);
-        Blur(bloomA.tex, bloomB, 0.0f, wide / (float)scene.h, 0.0f);
+        if (p.glowPasses >= 1) {
+            Blur(scene.tex, bloomA, tight / (float)scene.w, 0.0f, p.bloomThreshold);
+            Blur(bloomA.tex, bloomB, 0.0f, tight / (float)scene.h, 0.0f);
+        }
+        if (p.glowPasses >= 2) {
+            Blur(bloomB.tex, bloomA, wide / (float)scene.w, 0.0f, 0.0f);
+            Blur(bloomA.tex, bloomB, 0.0f, wide / (float)scene.h, 0.0f);
+        }
+        const float glowUsed = p.glowPasses <= 0 ? 0.0f : p.glow;   // no glow: the old glow picture is not added
 
         // ASCII: work out every letter box once (a small picture, one pixel per box)
         const bool doAscii = p.ascii > 0.5f && cellProg != 0;
@@ -354,7 +360,7 @@ public:
             glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, bloomB.tex);
             glUniform1i(glGetUniformLocation(cellProg, "scene"), 0);
             glUniform1i(glGetUniformLocation(cellProg, "bloom"), 2);
-            glUniform1f(glGetUniformLocation(cellProg, "glow"), p.glow);
+            glUniform1f(glGetUniformLocation(cellProg, "glow"), glowUsed);
             glUniform1f(glGetUniformLocation(cellProg, "time"), p.time);
             glUniform2f(glGetUniformLocation(cellProg, "res"), (float)vpW, (float)vpH);
             glUniform2f(glGetUniformLocation(cellProg, "shake"), p.shakeX, p.shakeY);
@@ -376,7 +382,7 @@ public:
         glUniform1i(glGetUniformLocation(compProg, "focus"), 1);
         glUniform1i(glGetUniformLocation(compProg, "bloom"), 2);
         glUniform1f(glGetUniformLocation(compProg, "focusMix"), useFocus ? std::min(1.0f, sigmaPx / 0.8f) : 0.0f);
-        glUniform1f(glGetUniformLocation(compProg, "glow"), p.glow);
+        glUniform1f(glGetUniformLocation(compProg, "glow"), glowUsed);
         glUniform1f(glGetUniformLocation(compProg, "grain"), p.grain);
         glUniform1f(glGetUniformLocation(compProg, "vig"), p.vignette);
         glUniform1f(glGetUniformLocation(compProg, "fringe"), p.fringe);

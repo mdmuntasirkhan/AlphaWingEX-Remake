@@ -108,6 +108,8 @@ public:
 
     // The whole effect can be made brighter or dimmer (the look tuner, F8)
     float brightness = 1.0f;
+    // The graphics setting: 1 = every spark, 0.35 = about a third of the small sparks and embers (big flashes always stay)
+    float amount = 1.0f;
 
     // ---------------------------------------------------------------------------------------------
     // The effects. size 1 is a normal enemy, 0.5 a small asteroid, 3 the boss.
@@ -328,6 +330,7 @@ private:
              float r, float g, float b, float r2, float g2, float b2,
              float size, float size2, float life, float drag) {
         if ((int)list.size() >= kMaxParticles) return;
+        if (amount < 1.0f && size < 0.4f && Rand(0.0f, 1.0f) > amount) return;
         P p;
         p.pos = pos; p.vel = vel;
         p.r = r; p.g = g; p.b = b; p.r2 = r2; p.g2 = g2; p.b2 = b2;

@@ -38,6 +38,14 @@ struct SaveData {
     int  vsyncMode       = -1;   // -1=adaptive sync, 1=vsync, 0=uncapped
     int  targetFPS       = 240;  // frame cap when vsync is off; 0 = uncapped
 
+    // Graphics preferences (GraphicsSettings.h). Default High = how the game looked before the settings existed.
+    int   gfxPreset   = 2;       // 0 Low, 1 Medium, 2 High, 3 Ultra, 4 Custom
+    float renderScale = 1.0f;    // Smooth only: 0.5 to 1
+    int   glowQuality = 2;       // 0 off, 1 soft, 2 full
+    int   skyDetail   = 2;       // 0 low, 1 medium, 2 high, 3 ultra
+    int   particles   = 2;       // 0 low, 1 medium, 2 high
+    bool  showFps     = false;
+
     static SaveData current;
 
     // Resolution table — shared by scenes and SceneManager

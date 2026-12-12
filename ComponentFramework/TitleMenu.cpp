@@ -3,6 +3,7 @@
 #include "Fonts.h"
 #include "TermUi.h"
 #include "Theme.h"
+#include "GraphicsSettings.h"
 #include "SaveData.h"
 #include "SceneSwitcher.h"
 #include "imgui.h"
@@ -129,7 +130,9 @@ void TitleMenu::PushStyle(float alpha) {
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(30.0f, 28.0f));
+    // room inside the border on the left and right, growing with the menu text (30 px was tight with the bigger text)
+    const float S = Theme::MenuTextSize();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::max(30.0f, S * 1.9f), std::max(28.0f, S * 1.2f)));
     ImGui::PushStyleColor(ImGuiCol_WindowBg,         Theme::V(p.bg));
     ImGui::PushStyleColor(ImGuiCol_Border,           ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_PopupBg,          Theme::V(p.bg));
@@ -154,8 +157,12 @@ void TitleMenu::PopStyle() {
 
 bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
     ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.80f, io.DisplaySize.y * 0.33f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, io.DisplaySize.y * 0.62f));
+    width = std::max(width, io.DisplaySize.x * 0.34f);   // room for the bigger text
+    // on the right side of the screen, centered up and down, never past the right edge
+    // the top stays below the game title, the bottom above the ESC hint (a long page scrolls)
+    const float cx = std::min(io.DisplaySize.x * 0.80f, io.DisplaySize.x - width * 0.5f - 30.0f);
+    ImGui::SetNextWindowPos(ImVec2(cx, io.DisplaySize.y * 0.27f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, io.DisplaySize.y * 0.60f));
     const bool open = ImGui::Begin(id, nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -164,11 +171,19 @@ bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
         Theme::Title(heading);     // the page title in that look
         ImGui::Spacing();
         Theme::BeginMenu(id);      // the buttons on this page work with W/S (or the arrows) and Enter
+        // everything inside the page in big, readable text
+        ImGui::PushFont(Pick(Fonts::medium), Theme::MenuTextSize());
+        Theme::PushMenuSpacing();
+        pageOpen = true;
     }
     return open;
 }
 
-void TitleMenu::EndPage() { Theme::EndMenu(); ImGui::End(); }
+void TitleMenu::EndPage() {
+    if (pageOpen) { Theme::PopMenuSpacing(); ImGui::PopFont(); pageOpen = false; }
+    Theme::EndMenu();
+    ImGui::End();
+}
 
 void TitleMenu::DrawHint(const char* text, float alpha) {
     ImGuiIO& io = ImGui::GetIO();
@@ -182,10 +197,8 @@ void TitleMenu::DrawHint(const char* text, float alpha) {
 // MAIN: the list with the highlight bar (drawn by hand, big and clean)
 // ---------------------------------------------------------------------------------------------
 TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
-    constexpr int kItems = 6;
-    // row 4 is the look of the game: it shows the look that is on, and picking it switches to the next one (like P)
-    const std::string lookRow = std::string("LOOK: ") + Theme::Name(Theme::Current());
-    const char* labels[kItems] = { "NEW GAME", "LOAD GAME", "SETTINGS", "CREDITS", lookRow.c_str(), "EXIT" };
+    constexpr int kItems = 5;   // (the look is not here any more: it has its own key, P, always on screen)
+    const char* labels[kItems] = { "NEW GAME", "LOAD GAME", "SETTINGS", "CREDITS", "EXIT" };
 
     Result result = Result::NONE;
     ImGuiIO& io = ImGui::GetIO();
@@ -193,9 +206,10 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
     const float cx       = W * 0.80f;
-    const float itemSize = H * 0.036f;
-    const float rowH     = itemSize * 1.9f;
-    const float step     = rowH * 1.2f;
+    // the same text size as inside the pages (Theme::MenuTextSize), rows close together
+    const float itemSize = Theme::MenuTextSize();
+    const float rowH     = itemSize * 2.4f;   // some air around the text (1.75 old rows x 50 px was too much, 1.9 too tight)
+    const float step     = rowH * 1.22f;
     const float rowW     = W * 0.28f;
     const float y0       = H * 0.36f;
     const bool  hasProfiles = !profiles.empty();
@@ -206,6 +220,7 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
                io.MousePos.y >= ry && io.MousePos.y <= ry + rowH;
     };
 
+    if (selected >= kItems) selected = kItems - 1;
     bool activate = false;
     if (canUse) {
         // The mouse picks a row only when it really moves, so the keyboard keeps working
@@ -255,8 +270,7 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
                 page = Page::SETTINGS;
                 break;
             case 3: page = Page::CREDITS; break;
-            case 4: Theme::RequestNextLook(); break;   // LOOK: the next look
-            case 5: result = Result::QUIT; break;
+            case 4: result = Result::QUIT; break;
         }
     }
     return result;
@@ -337,71 +351,114 @@ TitleMenu::Result TitleMenu::DrawNewGame(float alpha, bool canUse) {
 TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
     Result result = Result::NONE;
     ImGuiIO& io = ImGui::GetIO();
-    const float panW = std::max(420.0f, io.DisplaySize.x * 0.26f);
+    const float panW = std::max(560.0f, io.DisplaySize.x * 0.40f);   // the same size as the Settings page
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
     if (BeginPage("##tm_load", "LOAD GAME", panW)) {
         const float innerW = ImGui::GetContentRegionAvail().x;
-        const float delW   = 40.0f;
-        const float loadW  = innerW - delW - ImGui::GetStyle().ItemSpacing.x;
-        const float listH  = std::min(io.DisplaySize.y * 0.26f, std::max(1, (int)profiles.size()) * 48.0f);
+        const float S      = Theme::MenuTextSize();
+        const float rowH   = S * 1.9f;                                  // one pilot row, with air around the name
+        const float rowGap = ImGui::GetStyle().ItemSpacing.y;
+        const float delW   = rowH;                                       // the X is a square
+        const float loadW  = innerW - delW - ImGui::GetStyle().ItemSpacing.x - 14.0f;   // 14: room for the scroll bar
+        constexpr int kVisible = 5;                                      // the list always shows 5 rows (the page never changes size)
+        const float listH  = kVisible * (rowH + rowGap);
 
-        ImGui::PushFont(Pick(Fonts::medium));
+        // W/S (or the arrows) moved the pick this frame? Then the list scrolls to keep the picked row in view.
+        const bool keyMoved = ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
+                              (!io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_S) || ImGui::IsKeyPressed(ImGuiKey_W)));
+        int pickedRow = -1;
+        const Theme::Palette& pal = Theme::Pal();
+        const float scoreX = innerW * 0.62f;                             // where the BEST SCORE column starts
+        auto bestScore = [&](const std::string& n) {
+            for (const auto& e : leaderboard) if (e.first == n) return e.second;
+            return 0;
+        };
+
+        // the column names
+        ImGui::TextColored(Theme::V(pal.accent), "PILOT");
+        ImGui::SameLine(scoreX);
+        ImGui::TextColored(Theme::V(pal.accent), "BEST SCORE");
+
         ImGui::BeginChild("##tm_list", ImVec2(innerW, listH), false, ImGuiWindowFlags_NoBackground);
         for (int i = 0; i < (int)profiles.size(); i++) {
             const std::string name = profiles[i];
             if (pendingDeleteIndex == i) {
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.40f, 1.0f), "Delete \"%s\"?", name.c_str());
-                ImGui::SameLine(innerW - 170.0f);
-                bool doDelete = Button(("Yes##" + name).c_str(), 78.0f, 38.0f);
+                // this row asks first: "Delete NAME?  YES  NO"
+                ImGui::BeginGroup();
+                const float askW = (innerW - 14.0f) * 0.5f;
+                ImGui::Dummy(ImVec2(askW, rowH * 0.25f));
+                ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.40f, 1.0f), "DELETE %s?", name.c_str());
+                ImGui::EndGroup();
                 ImGui::SameLine();
-                bool doCancel = Button(("No##" + name).c_str(), 78.0f, 38.0f);
+                const float yesNoW = (innerW - 14.0f - askW - ImGui::GetStyle().ItemSpacing.x * 2.0f) * 0.5f;
+                const bool doDelete = Button(("YES##" + name).c_str(), yesNoW, rowH);
+                ImGui::SameLine();
+                const bool doCancel = Button(("NO##" + name).c_str(), yesNoW, rowH);
                 if (doDelete) {
                     SaveData::DeleteProfile(name);
                     RefreshProfiles();
                     pendingDeleteIndex = -1;
                     break;
                 }
-                if (doCancel) pendingDeleteIndex = -1;
-            } else {
-                if (Button(name.c_str(), loadW, 40.0f)) {
-                    // a pilot's file also stores video values, but those belong to this computer
-                    const MachineVideo video = MachineVideo::Capture();
-                    SaveData::current.Load(name);
-                    video.Restore();
-                    result = Result::START_GAME;
-                }
-                ImGui::SameLine();
-                ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.55f, 0.10f, 0.10f, 0.45f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.80f, 0.20f, 0.20f, 0.70f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.00f, 0.30f, 0.30f, 0.90f));
-                if (Button(("X##" + name).c_str(), delW, 40.0f)) pendingDeleteIndex = i;
-                ImGui::PopStyleColor(3);
+                if (doCancel || (canUse && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) pendingDeleteIndex = -1;
+                continue;
+            }
+            if (Button(name.c_str(), loadW, rowH)) {
+                // a pilot's file also stores video values, but those belong to this computer
+                const MachineVideo video = MachineVideo::Capture();
+                SaveData::current.Load(name);
+                video.Restore();
+                result = Result::START_GAME;
+            }
+            const bool hot = Theme::LastItemHot();
+            if (hot) { pickedRow = i; if (keyMoved) ImGui::SetScrollHereY(0.5f); }
+            {   // the best score, on the same row, in the row's text color
+                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                const int sc = bestScore(name);
+                char buf[24];
+                if (sc > 0) snprintf(buf, sizeof(buf), "%d", sc); else snprintf(buf, sizeof(buf), "--");
+                const float ty = (a.y + b.y - S) * 0.5f;
+                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), S, ImVec2(a.x + scoreX, ty), hot ? pal.selText : pal.text, buf);
+            }
+            ImGui::SameLine();
+            {   // the delete box: a red outlined square with an X (the mouse fills it a little; the Delete key does the same)
+                const float box = rowH * 0.72f;
+                const float cy = ImGui::GetCursorPosY();
+                ImGui::SetCursorPosY(cy + (rowH - box) * 0.5f);
+                const bool del = ImGui::InvisibleButton(("##del" + name).c_str(), ImVec2(delW, box));
+                const ImVec2 a = ImGui::GetItemRectMin();
+                const ImVec2 c(a.x + (delW - box) * 0.5f, a.y);
+                const ImU32 red = IM_COL32(255, 80, 80, 255);
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                if (ImGui::IsItemHovered()) dl->AddRectFilled(c, ImVec2(c.x + box, c.y + box), IM_COL32(255, 80, 80, 70));
+                dl->AddRect(c, ImVec2(c.x + box, c.y + box), red, 0.0f, 0, 3.0f);
+                const ImVec2 xs = ImGui::GetFont()->CalcTextSizeA(S, FLT_MAX, 0.0f, "X");
+                dl->AddText(ImGui::GetFont(), S, ImVec2(c.x + (box - xs.x) * 0.5f, c.y + (box - xs.y) * 0.5f), red, "X");
+                if (del) { pendingDeleteIndex = i; if (playSelect) playSelect(); }
             }
         }
+        const float scrollY = ImGui::GetScrollY();
         ImGui::EndChild();
-        ImGui::PopFont();
 
-        // High scores (the best five)
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        CenterText("HIGH SCORES", ImVec4(1.0f, 0.85f, 0.10f, 1.0f));
-        const int shown = std::min(5, (int)leaderboard.size());
-        for (int i = 0; i < shown; i++) {
-            if (leaderboard[i].second > 0)
-                ImGui::TextColored(ImVec4(0.85f, 0.90f, 1.0f, 1.0f), " %d.  %-14s %d", i + 1, leaderboard[i].first.c_str(), leaderboard[i].second);
-            else
-                ImGui::TextColored(ImVec4(0.45f, 0.50f, 0.60f, 1.0f), " %d.  %-14s --", i + 1, leaderboard[i].first.c_str());
+        // Delete key on a picked pilot asks first, like the X
+        if (canUse && pickedRow >= 0 && pendingDeleteIndex < 0 && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) pendingDeleteIndex = pickedRow;
+
+        // "1-5 of 8": shows that the list goes on (only when there are more than 5 pilots)
+        const int total = (int)profiles.size();
+        if (total > kVisible) {
+            const int first = std::clamp((int)(scrollY / (rowH + rowGap) + 0.5f), 0, total - kVisible);
+            char line[48];
+            snprintf(line, sizeof(line), "%s  %d-%d of %d  %s", first > 0 ? "^" : " ", first + 1, first + kVisible, total, first + kVisible < total ? "v" : " ");
+            CenterText(line, Theme::V(Theme::Pal().hint));
+        } else {
+            ImGui::Dummy(ImVec2(1.0f, ImGui::GetTextLineHeight()));     // keeps BACK in the same place either way
         }
 
         ImGui::Spacing();
-        ImGui::PushFont(Pick(Fonts::medium));
-        bool back = Button("BACK", innerW, 44.0f);
-        ImGui::PopFont();
-        if (canUse && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) back = true;
+        bool back = Button("BACK", innerW, rowH);
+        if (canUse && pendingDeleteIndex < 0 && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) back = true;
         if (back && result == Result::NONE) GoMain();
         if (profiles.empty() && result == Result::NONE) GoMain();   // the last pilot was deleted
     }
@@ -409,7 +466,7 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
     if (!canUse) ImGui::EndDisabled();
     PopStyle();
 
-    DrawHint("ESC: back", alpha);
+    DrawHint("W/S: pick   ENTER: load   DEL: delete   ESC: back", alpha);
     return result;
 }
 
@@ -418,7 +475,7 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
 // ---------------------------------------------------------------------------------------------
 TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
     Result result = Result::NONE;
-    const float panW = std::max(440.0f, ImGui::GetIO().DisplaySize.x * 0.27f);
+    const float panW = std::max(560.0f, ImGui::GetIO().DisplaySize.x * 0.40f);   // wide: the settings rows are long
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
@@ -474,7 +531,16 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
             SceneSwitcher::RequestVideo(pendingFullscreen,
                 SaveData::kResolutionW[pendingResIndex], SaveData::kResolutionH[pendingResIndex], pendingVsync);
         }
+        ImGui::PopFont();
+
+        // Graphics (shared with the pause menu): changes show at once, saved right away
         ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        if (Gfx::Draw(-1.0f, innerW, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
+
+        ImGui::Spacing();
+        ImGui::PushFont(Pick(Fonts::medium));
         bool back = Button("BACK", innerW, 44.0f);
         ImGui::PopFont();
         if (canUse && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) back = true;

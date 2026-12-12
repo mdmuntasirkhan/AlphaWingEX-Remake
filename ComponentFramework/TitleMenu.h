@@ -39,6 +39,7 @@ public:
 
 private:
     enum class Page { MAIN, NEW_GAME, LOAD, SETTINGS, CREDITS };
+    bool pageOpen = false;   // BeginPage pushed the big menu text (EndPage pops it)
 
     Result DrawMain(float alpha, bool canUse);
     Result DrawNewGame(float alpha, bool canUse);

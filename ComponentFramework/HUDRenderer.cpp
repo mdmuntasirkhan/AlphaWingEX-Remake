@@ -16,6 +16,7 @@
 #include "AsciiBanner.h"
 #include "TermUi.h"
 #include "Theme.h"
+#include "GraphicsSettings.h"
 #include "SceneSwitcher.h"
 #include "GameConstants.h"
 #include "Version.h"
@@ -311,13 +312,7 @@ void HUDRenderer::DrawPauseMenu() {
             *ctx.gamePaused = false;
         PlayHoverSound();
 
-        // the look of the game (the same as P): picking it switches to the next look, right here in the menu
-        {
-            const std::string lookLabel = std::string("LOOK:  ") + Theme::Name(Theme::Current()) + "##look";
-            ImGui::SetCursorPosX(btnX);
-            if (Theme::Item(lookLabel.c_str(), ImVec2(btnW, 40.0f))) Theme::RequestNextLook();
-            PlayHoverSound();
-        }
+        // (the look is not in this menu: it has its own key, P, always on screen in the bottom left)
 
         ImGui::Spacing();
 
@@ -337,7 +332,8 @@ void HUDRenderer::DrawPauseMenu() {
 
         if (pauseShowSettings) {
             ImFont* settingsFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // bigger than the default font, easy to read
-            ImGui::PushFont(settingsFont, settingsFont->LegacySize);
+            ImGui::PushFont(settingsFont, Theme::MenuTextSize());
+            Theme::PushMenuSpacing();
             // Audio
             ImGui::Spacing();
             ImGui::SetCursorPosX(btnX);
@@ -422,6 +418,13 @@ void HUDRenderer::DrawPauseMenu() {
                 SceneSwitcher::RequestVideo(pendingFullscreen, w, h, pendingVsync);
             }
             PlayHoverSound();
+
+            // Graphics (shared with the title Settings page): changes show at once, saved right away
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            if (Gfx::Draw(btnX, btnW, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
+            Theme::PopMenuSpacing();
             ImGui::PopFont();
         }
 

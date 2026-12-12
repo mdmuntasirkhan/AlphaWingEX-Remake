@@ -15,7 +15,7 @@ void SceneGame::RenderBackground() {
         // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
         const bool pixelGrid = look.style == 1 || look.style == 2;   // pixel and amber both draw the world small
         // ASCII draws the world at half size: the letters hide the detail anyway, and it is 4 times less work
-        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : (look.style == 3 ? 0.5f : look.renderScale);
+        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : (look.style == 3 ? 0.5f : Gfx::RenderScale());
         post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
@@ -36,7 +36,7 @@ void SceneGame::RenderBackground() {
     const bool pixelLook = postReady && look.on && (look.style == 1 || look.style == 2);
     // the slow part of the sky is drawn at about a third of the screen size in every look (the target is full size in Smooth,
     // half in ASCII, a third in the pixel looks), the stars and dust stay sharp
-    const float skyScale = pixelLook ? 1.0f : ((postReady && look.on && look.style == 3) ? 0.67f : 0.34f);
+    const float skyScale = std::min(1.0f, (pixelLook ? 1.0f : ((postReady && look.on && look.style == 3) ? 0.67f : 0.34f)) * Gfx::SkyFactor());
     if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), skyScale);
     if (!skyByJourney) {
         // Nebula occupies the top 33% of screen.
@@ -144,6 +144,7 @@ void SceneGame::Render() const {
         GLint v[4];
         glGetIntegerv(GL_VIEWPORT, v);
         particles.brightness = look.particles;
+        particles.amount     = Gfx::ParticleAmount();
         particles.Render(projectionMatrix, viewMatrix, (float)v[3]);
     }
 
@@ -154,6 +155,7 @@ void SceneGame::Render() const {
     if (postReady && look.on) {
         IntroPost::Params p;
         p.glow           = look.glow;
+        p.glowPasses     = Gfx::GlowPasses();
         p.bloomThreshold = look.threshold;
         p.grain          = look.grain;
         p.vignette       = look.vignette;
@@ -235,7 +237,8 @@ void SceneGame::DrawLookTuner() {
     ImGui::Text("Graphics card: %.2f ms in total", gpuTimer.Total());
     for (int i = 0; i < gpuTimer.Parts(); i++)
         ImGui::Text("  %-36s %6.2f ms", gpuTimer.Name(i), gpuTimer.Ms(i));
-    ImGui::SliderFloat("Render scale (Smooth)", &look.renderScale, 0.5f, 1.0f, "%.2f");
+    if (ImGui::SliderFloat("Render scale (Smooth)", &SaveData::current.renderScale, 0.5f, 1.0f, "%.2f"))
+        SaveData::current.gfxPreset = Gfx::MatchPreset(SaveData::current);
     ImGui::Separator();
     ImGui::SliderFloat("Shake", &look.shake, 0.0f, 3.0f);
     ImGui::SliderFloat("Kill pause", &look.hitStop, 0.0f, 3.0f);
@@ -355,6 +358,14 @@ void SceneGame::DrawLookWidget() {
     const float ty = base.y + depth + cap * 0.5f - (smallSize + bigSize + 2.0f) * 0.5f;
     dl->AddText(small, smallSize, ImVec2(tx, ty), pal.hint, look.style == 3 ? "SYS> LOOK" : "LOOK");
     dl->AddText(big, bigSize, ImVec2(tx, ty + smallSize + 2.0f), Theme::Fade(nameCol, 0.75f + 0.25f * keyFlash), name);
+
+    // Show FPS (graphics setting): a small counter in the top right corner, in the look's colors
+    if (SaveData::current.showFps) {
+        char fps[32];
+        snprintf(fps, sizeof(fps), look.style == 3 ? "FPS:%.0f" : "%.0f FPS", io.Framerate);
+        const ImVec2 fs = small->CalcTextSizeA(smallSize, FLT_MAX, 0.0f, fps);
+        dl->AddText(small, smallSize, ImVec2(io.DisplaySize.x - fs.x - 14.0f, 10.0f), Theme::Fade(nameCol, 0.85f), fps);
+    }
 }
 
 
