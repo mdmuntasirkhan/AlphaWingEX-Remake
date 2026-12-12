@@ -150,7 +150,8 @@ private:
 	// and the effects are glowing particles (Particles.h)
 	mutable IntroPost post;
 	bool  postReady = false;
-	mutable SpaceJourney journey;   // the background of the whole level: random planets, a black hole, comets, the nebula
+	SpaceJourney& journey = SpaceJourney::Shared();   // the ONE space of the whole game (intro, logos, title, level): it never restarts
+	bool  shopWarp = false;         // the Q warp is on (it becomes Jacky's shop): it keeps its old 2D streaks, the sky hides
 	bool  journeyReady = false;
 	mutable Particles particles;
 	struct Look {

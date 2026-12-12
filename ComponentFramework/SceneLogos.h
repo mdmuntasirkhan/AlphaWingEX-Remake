@@ -37,6 +37,11 @@ private:
     float  t = 0.0f;              // seconds since this scene started
     bool   leaving = false;
     bool   skipping = false;      // a key was pressed: the screen fades to black, then the next page starts
+    // The notice: holding any key (or a mouse button) makes its square fill faster and faster (1x up to kMaxHoldBoost)
+    float  holdBoost = 1.0f;
+    bool   holding = false;
+    static constexpr float kMaxHoldBoost = 9.0f;    // the fastest the notice runs while a key is held
+    static constexpr float kHoldRampPerSec = 7.0f;  // how fast it speeds up while held (slowly at first, then faster)
     int    skipTarget = 0;        // the page that starts after the skip fade
     float  skipT = 0.0f;          // seconds since the skip started
 

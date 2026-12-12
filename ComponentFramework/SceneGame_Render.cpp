@@ -31,7 +31,7 @@ void SceneGame::RenderBackground() {
 
     // The sky: the space journey (random planets, a black hole, comets, the nebula) during the game.
     // The old blue nebula band stays for the title, or when the journey shader is missing.
-    const bool skyByJourney = journeyReady && !TitleOn();
+    const bool skyByJourney = journeyReady && !shopWarp;   // the title shows the journey too (one space for the whole game)
     // the sky is soft, so it is drawn at half size and stretched (the pixel looks are already small: full size there)
     const bool pixelLook = postReady && look.on && (look.style == 1 || look.style == 2);
     // the slow part of the sky is drawn at about a third of the screen size in every look (the target is full size in Smooth,
@@ -202,8 +202,9 @@ void SceneGame::Render() const {
     // Stars — ImGui draws these on top of 3D (fine; they're small background dots)
     // The title has its own 3D stars, the normal ones take over near the end of the title move
     // During the game the journey has its own stars, so the old dots only show in the warp (the streaks)
-    const bool journeyStars = journeyReady && !TitleOn() && !environment->IsWarpActive();
-    if ((!TitleOn() || titleShot->Show2DStars()) && !journeyStars) environment->Render();
+    // the old 2D stars and streaks only for the Q warp (the shop) or when the journey shader is missing
+    const bool oldStars = !journeyReady || shopWarp;
+    if ((!TitleOn() || titleShot->Show2DStars()) && oldStars) environment->Render();
     gpuTimer.Mark(4, "end");
     gpuTimer.EndFrame();
 }

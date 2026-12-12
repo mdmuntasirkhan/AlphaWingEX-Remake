@@ -22,6 +22,16 @@ void SceneGame::Update(const float frameDt) {
             if (!titleWarpStarted) { environment->TriggerWarpEnter(kOpeningWarpSeconds, kOpeningWarpFadeIn); titleWarpStarted = true; }
             environment->Update(deltaTime);
         }
+        // The one space goes on behind the title: the planets drift, and when Start is pressed the jump builds up
+        // in this same sky (the stars stretch into streaks), then the level's jump takes over at full speed.
+        if (journeyReady) {
+            journey.aspectGuess = currentAspect;
+            journey.SetFadeTarget(1.0f);
+            journey.SetFadeRate(0.8f);
+            journey.SetBodiesVisible(true);   // the planets come in with the title
+            journey.SetWarp(titleShot->Show2DStars() ? environment->WarpAmount() : titleShot->JumpAmount());
+            journey.Update(deltaTime, 1.0f);
+        }
         if (FMOD_manager) FMOD_manager->Update();
 
         // The music: the theme plays on the title and fades out when the pilot starts, and the game music starts from its
@@ -120,11 +130,17 @@ void SceneGame::Update(const float frameDt) {
     // No black holes in the boss fight. A black hole pulls the player toward it.
     if (journeyReady) {
         const bool warp = environment->IsWarpActive();
+        if (!warp) shopWarp = false;
         journey.aspectGuess = currentAspect;
         journey.SetAllowBlackHoles(!bossEncounter->IsActive());
         journey.SetQuiet(bossEncounter->IsActive());   // no new planets in the boss arena
-        journey.SetFadeTarget(warp ? 0.0f : 1.0f);
-        journey.Update(worldDt, warp ? 0.0f : 1.0f);
+        // The level's jumps (the start, the exit) happen in this same sky: the streaks follow the jump's speed.
+        // The Q warp (Jacky's shop, later) keeps its own look for now: the sky hides and stops, like before.
+        journey.SetFadeTarget(shopWarp ? 0.0f : 1.0f);
+        journey.SetFadeRate(0.8f);
+        journey.SetBodiesVisible(true);
+        journey.SetWarp(shopWarp ? 0.0f : environment->WarpAmount());
+        journey.Update(worldDt, shopWarp ? 0.0f : 1.0f);
         if (!warp && !gameOver) {
             const Vec3 p = player->GetPosition();
             const Vec3 g = journey.Gravity(p.x, p.y);
@@ -195,6 +211,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
         Q_HoldTimer += deltaTime;
         if (Q_HoldTimer >= 3.0f) {
             environment->TriggerWarp(10.0f);
+            shopWarp = true;   // the Q warp keeps its own look (it becomes the shop)
             Q_Held      = false;
             Q_HoldTimer = 0.0f;
         }

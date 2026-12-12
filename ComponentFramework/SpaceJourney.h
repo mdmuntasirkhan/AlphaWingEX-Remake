@@ -30,6 +30,7 @@
 #include <SDL3_image/SDL_image.h>
 
 class SpaceJourney {
+    using Vec3 = MATH::Vec3;   // (so this file works in any scene, with or without "using namespace MATH")
 public:
     enum Kind { SUN = 0, LAVA = 1, GAS = 2, ICE = 3, RINGED = 4, BLACK_HOLE = 5 };
 
@@ -90,6 +91,17 @@ public:
 
     bool Ready() const { return prog != 0; }
 
+    // ONE space for the whole game: the intro, the logos, the title and the level all draw this same journey,
+    // so the sky never starts again (a planet behind the title menu is still drifting when the level begins).
+    // It is made the first time a scene asks for it and lives until the game closes.
+    static SpaceJourney& Shared() { static SpaceJourney j; return j; }
+    bool Ensure() { if (!created) { created = true; ready = OnCreate(); } return ready; }
+
+    // The hyperspace jump inside this sky: 0 = normal, 1 = full jump (long streaks, the planets left behind).
+    // While it is up the journey flies much faster and no new planets come in.
+    void SetWarp(float w) { warp = std::clamp(w, 0.0f, 1.0f); }
+    float Warp() const { return warp; }
+
     // Back to the start of a journey: the sun behind you, the first planet soon.
     void Reset() {
         bodies.clear();
@@ -113,13 +125,20 @@ public:
     Beat CurrentBeat() const { return beat; }   // for the level director: fight harder in CALM, let the player look in FEATURE
     // 0 = hidden, 1 = full (the sky fades in after the warp)
     void SetFadeTarget(float f) { fadeTarget = f; }
+    void SetFadeNow(float f)    { fade = fadeTarget = f; }       // jump straight to a brightness (a scene that starts from black)
+    void SetFadeRate(float r)   { fadeRate = r; }                // how fast the fade moves (0.8 = slow and soft, 3 = quick)
+    // The planets, the sun, the black hole and the asteroid. Off in the intro and the logos (the satellite and the logos
+    // are what you look at), on from the title. They fade in and out; while they are off they wait (nothing drifts away).
+    void SetBodiesVisible(bool on) { bodiesTarget = on ? 1.0f : 0.0f; }
 
     // speed: 1 = normal, 0 = stopped (for example during the warp)
     void Update(float dt, float speed) {
         time += dt;
-        fade += (fadeTarget - fade) * std::min(1.0f, dt * 0.8f);
+        fade += (fadeTarget - fade) * std::min(1.0f, dt * fadeRate);
+        bodyFade += (bodiesTarget - bodyFade) * std::min(1.0f, dt * 0.7f);
         const float step = dt * kSpeed * speed;
-        journey += step;
+        journey += step * (1.0f + warp * warp * 30.0f);   // the stars rush past in the jump
+        if (bodiesTarget < 0.5f) return;                  // the planets wait until they are shown (the stars still move)
 
         // everything drifts left, at its own speed, and is dropped when it is gone
         for (Body& b : bodies) b.x -= step * b.drift;
@@ -127,7 +146,7 @@ public:
         for (int i = (int)bodies.size() - 1; i >= 0; i--)
             if (bodies[i].x < -halfW - Extent(bodies[i])) bodies.erase(bodies.begin() + i);
 
-        Direct(step, halfW);
+        if (warp < 0.3f) Direct(step, halfW);   // no new planets during a jump
 
         // an asteroid at random times (still called "comet" in the code and the shader)
         if (cometOn) {
@@ -397,6 +416,8 @@ private:
         glUniform1f(glGetUniformLocation(prog, "shipY"), shipY);
         glUniform2f(glGetUniformLocation(prog, "view"), kViewH * aspect, kViewH);
         glUniform1f(glGetUniformLocation(prog, "fade"), fade);
+        glUniform1f(glGetUniformLocation(prog, "warp"), warp);
+        glUniform1f(glGetUniformLocation(prog, "bodyFade"), bodyFade);
 
         float a[kMaxBodies * 4] = {}, b[kMaxBodies * 4] = {};
         const int n = std::min((int)bodies.size(), kMaxBodies);
@@ -482,6 +503,10 @@ private:
     std::vector<Body> bodies;
     float time = 0.0f, journey = 0.0f;
     float fade = 0.0f, fadeTarget = 1.0f;
+    float warp = 0.0f;
+    float fadeRate = 0.8f;
+    float bodyFade = 0.0f, bodiesTarget = 1.0f;
+    bool  created = false, ready = false;
     Beat  beat = CALM, lastShow = CALM;
     float beatTimer = 6.0f, lastCross = 30.0f;
     std::vector<Pending> pending;

@@ -359,7 +359,7 @@ void TitleShot::AddStreak(std::vector<float>& v, float x0, float y0, float x1, f
 // Render: nebula, far light, dust and the star streaks (all in 3D, seen through the title camera)
 // ---------------------------------------------------------------------------------------------
 void TitleShot::RenderWorld() const {
-    if (!program || state == State::DONE) return;
+    if (!program || state == State::DONE || externalSky) return;   // the space journey draws the sky instead
 
     GLint vp[4];
     glGetIntegerv(GL_VIEWPORT, vp);

@@ -168,7 +168,7 @@ bool SceneGame::OnCreate() {
     postReady = post.OnCreate();
     if (!postReady) std::cout << "The glow (IntroPost) could not be made, the game draws without it\n";
     gpuTimer.Init();
-    journeyReady = journey.OnCreate();   // if the shader is missing the old background stays
+    journeyReady = journey.Ensure();   // made once for the whole game (the intro may have made it already)   // if the shader is missing the old background stays
     if (!particles.OnCreate()) std::cout << "The particle shader could not be made, no particles\n";
 
     // Camera
@@ -348,6 +348,7 @@ bool SceneGame::OnCreate() {
     if (!bossTestMode) {
         titleShot = new TitleShot();
         if (!titleShot->OnCreate()) return false;
+        titleShot->SetExternalSky(journeyReady);   // the title shows the space journey (planets and all), not its own nebula
         titleShot->SetMenuSounds([this]() { FMOD_manager->PlaySFXEvent(FxUIClick); },
                                  [this]() { FMOD_manager->PlaySFXEvent(FxUIClick); });
 
@@ -377,7 +378,7 @@ void SceneGame::OnVideoChanged(int w, int h) {
 void SceneGame::OnDestroy() {
     Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
     post.OnDestroy();
-    journey.OnDestroy();
+    // (the shared journey is not destroyed here: it goes on in the next scene)
     gpuTimer.Destroy();
     particles.OnDestroy();
     Fonts::SetLook(0);   // other scenes (intro, logos) use the smooth look and fonts

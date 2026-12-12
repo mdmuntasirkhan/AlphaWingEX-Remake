@@ -15,6 +15,8 @@ uniform float journey;    // how far we have flown, moves the stars and the dust
 uniform float shipY;      // the ship's height, shifts the layers a little for depth
 uniform vec2  view;       // the size of the screen in world units (width, height)
 uniform float fade;       // 0..1, the whole sky fades in after the warp
+uniform float bodyFade;   // 0..1, the planets, the sun, the black hole and the asteroid (off in the intro and the logos)
+uniform float warp;       // 0..1, the hyperspace jump in this same sky: the stars stretch into streaks, the planets fade away
 uniform float pixWorld;   // how many world units one pixel of this pass covers (picks the texture detail)
 
 uniform int   bodyCount;  // planets and black holes on screen now (up to 6)
@@ -275,6 +277,7 @@ void main(){
     p -= bend;
     float cover = 0.0;
     vec2 pn = p * 0.11 + vec2(journey * 0.006, shipY * 0.004);
+    pn.x /= 1.0 + warp * 5.0;                                    // in the jump the nebula smears sideways
     float sw = time * 0.02;
     float n1 = fbm(pn + fbm(pn * 0.7 + vec2(3.0, sw)) * 0.9 + nebSeed);
     float n2 = fbm(pn * 1.6 + 10.0 - sw + nebSeed);
@@ -284,14 +287,15 @@ void main(){
     p = p0;
     for (int i = 0; i < bodyCount; i++) {
       vec2 c = bodyA[i].xy; float R = bodyA[i].z; int kind = int(bodyA[i].w + 0.5);
+      if (warp > 0.6) continue;              // in the jump only the streaks and the nebula (the bodies are left behind)
       if (kind == 0) {                       // the sun's soft glow (the disk itself is drawn sharp in pass 1)
         vec2 q = p - c; float d = length(q) / R; float a = atan(q.y, q.x);
         float rays = 0.5 + 0.5 * sin(a * 12.0 + time * 0.3) * sin(a * 7.0 - time * 0.2);
-        col += vec3(1.0, 0.72, 0.38) * (0.9 / (1.0 + d * d * 1.5)) * 0.55 + vec3(1.0, 0.6, 0.3) * rays * 0.08 / (1.0 + d * d * 0.4);
+        col += (vec3(1.0, 0.72, 0.38) * (0.9 / (1.0 + d * d * 1.5)) * 0.55 + vec3(1.0, 0.6, 0.3) * rays * 0.08 / (1.0 + d * d * 0.4)) * bodyFade;
       } else if (kind == 5) {
         vec2 q = (p - c) / R;
-        if (dot(q, q) < 22.0) {
-          vec4 bh = traceHole(q, bodyB[i].w);
+        if (dot(q, q) < 22.0 && bodyFade > 0.01) {
+          vec4 bh = traceHole(q, bodyB[i].w) * bodyFade;
           col = col * (1.0 - bh.a) + bh.rgb;
           cover = max(cover, bh.a);
         }
@@ -304,15 +308,21 @@ void main(){
   // ---- full size: the small picture, the stars, the textured planets, the asteroid, the dust ----
   vec4 sk = texture(sky, uv);
   vec2 pb = p - bend;
-  vec3 st = starField(pb + vec2(journey * 0.25, shipY * 0.01), 0.55, 0.06, 0.55, 2.0) * 0.55
-          + starField(pb + vec2(journey * 0.6,  shipY * 0.03), 1.4,  0.07, 0.35, 3.0);
+  // the jump: the star field is stretched along x, so every star becomes a long streak, brighter and bluer
+  float stretch = 1.0 + warp * warp * 45.0;
+  vec2 s1 = pb + vec2(journey * 0.25, shipY * 0.01); s1.x /= stretch;
+  vec2 s2 = pb + vec2(journey * 0.6,  shipY * 0.03); s2.x /= stretch;
+  vec3 st = starField(s1, 0.55, 0.06, 0.55 + warp * 0.4, 2.0) * 0.55   // more stars in the jump: the stretch spreads them out
+          + starField(s2, 1.4,  0.07, 0.35 + warp * 0.5, 3.0);
+  st *= mix(vec3(1.0), vec3(0.85, 0.95, 1.5), warp) * (1.0 + warp * 1.5);
   vec3 col = sk.rgb + st * (1.0 - sk.a) * fade;
   float hole = sk.a;
   float covered = 0.0;   // how much a planet covers this pixel (the dust is fainter over planets)
 
+  vec3 colNoBodies = col;   // the jump fades the planets out (they are left behind)
   for (int i = 0; i < bodyCount; i++) {
     vec2 c = bodyA[i].xy; float R = bodyA[i].z; int kind = int(bodyA[i].w + 0.5);
-    if (kind == 5) continue;
+    if (kind == 5 || warp > 0.98) continue;
     vec2 d = p - c;
     if (dot(d, d) > R * R * (kind == 4 ? 5.3 : (kind == 2 ? 4.6 : 1.2))) continue;   // far from this one: nothing to do (cheap)
     float spin = bodyB[i].x, tilt = bodyB[i].y, seed = bodyB[i].z, hue = bodyB[i].w;
@@ -337,12 +347,14 @@ void main(){
     }
   }
 
-  if (cometOn > 0.5) { vec4 a = asteroid(p); col = mix(col, a.rgb * fade, a.a); }
+  col = mix(colNoBodies, col, (1.0 - smoothstep(0.15, 0.85, warp)) * bodyFade);
+
+  if (cometOn > 0.5 && warp < 0.5 && bodyFade > 0.5) { vec4 a = asteroid(p); col = mix(col, a.rgb * fade, a.a); }
 
   // the space dust (in front of everything, but not inside the black hole's shadow)
   vec2 pd = p0 - bend * 1.6 + vec2(journey * 2.0, shipY * 0.15);
-  vec2 g = vec2(pd.x / 6.0, pd.y / 0.6); vec2 id = floor(g); vec2 f = fract(g);
-  if (h21(id) < 0.10) { float y = abs(f.y - 0.5);
-    col += vec3(0.5, 0.6, 0.8) * smoothstep(0.08, 0.0, y) * smoothstep(0.0, 0.6, f.x) * smoothstep(1.0, 0.6, f.x) * 0.22 * fade * (1.0 - hole) * (1.0 - 0.85 * covered); }
+  vec2 g = vec2(pd.x / (6.0 * (1.0 + warp * 6.0)), pd.y / 0.6); vec2 id = floor(g); vec2 f = fract(g);   // the dust lines get long in the jump
+  if (h21(id) < 0.10 + warp * 0.15) { float y = abs(f.y - 0.5);
+    col += vec3(0.5, 0.6, 0.8) * smoothstep(0.08, 0.0, y) * smoothstep(0.0, 0.6, f.x) * smoothstep(1.0, 0.6, f.x) * (0.22 + warp * 0.5) * fade * (1.0 - hole) * (1.0 - 0.85 * covered); }
   fragColor = vec4(col, 1.0);
 }
