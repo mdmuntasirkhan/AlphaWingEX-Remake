@@ -118,7 +118,9 @@ private:
 
 
 	// The steps of Update(), in the order Update() calls them (SceneGame_Update.cpp)
-	void UpdateWorld(const float deltaTime);             // level timeline, warp, player, enemies, bullets, boss, stars
+	// level timeline, warp, player, enemies, bullets, boss, stars. deltaTime = the world's time (slowed by the shield),
+	// playerDt = the player's own time (the ship, its shield, heat and missiles never slow down)
+	void UpdateWorld(const float deltaTime, const float playerDt);
 	void UpdateShardsAndBeacon(const float deltaTime);   // shard physics, the lost shard beacon, game over check
 
 	// Who hits whom, called in this order from Update() (SceneGame_Collisions.cpp)
@@ -193,6 +195,16 @@ private:
 	static constexpr float kPauseTimeScale = 0.05f;   // how slow the world gets while paused (0.05 = 20 times slower)
 	static constexpr float kSlowDownRate   = 7.0f;    // how fast it slides down when you pause (bigger = faster)
 	static constexpr float kSpeedUpRate    = 4.0f;    // how fast it comes back when you unpause (a little softer)
+
+	// Shield slow motion: the longer the shield is held, the slower the WORLD gets (enemies, bullets, asteroids, the sky).
+	// Nothing at first; it starts when kShieldSlowFrom of the shield is used and is strongest when the shield is almost empty.
+	// The ship, its shield, heat and missiles keep the normal time, so the shield does not last longer: you get more time to act.
+	// When the shield goes off, the world eases back to normal speed while the shield recharges.
+	float shieldTimeScale = 1.0f;
+	static constexpr float kShieldSlowFrom    = 0.35f;   // how much of the shield is used before the world starts to slow
+	static constexpr float kShieldSlowMin     = 0.40f;   // the slowest the world gets (0.40 = two and a half times slower), at the very end
+	static constexpr float kShieldSlowFollow  = 8.0f;    // how closely it follows the shield while it is on (bigger = closer)
+	static constexpr float kShieldSlowRecover = 1.8f;    // how fast the world comes back when the shield goes off (about 1.5 seconds)
 	float lookTime = 0.0f;          // seconds, moves the grain
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).

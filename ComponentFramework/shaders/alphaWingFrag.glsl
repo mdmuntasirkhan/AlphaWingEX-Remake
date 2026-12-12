@@ -71,7 +71,8 @@ void main() {
     }
 
     if (emissive > 1.5) {
-        fragColor = color;
+        // flat, unlit color. A mesh with colors inside (the Hangar ships' glow parts) keeps them; a mesh without is white, so nothing changes
+        fragColor = vec4(color.rgb * fragVertexColor, color.a);
         return;
     }
     

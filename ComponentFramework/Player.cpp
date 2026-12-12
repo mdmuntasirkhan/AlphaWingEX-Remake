@@ -5,6 +5,7 @@
 #include <MMath.h>
 #include <glew.h>
 #include <iostream>
+#include <stdexcept>
 
 Player::Player() :  mesh { nullptr },
 					cockpitMesh { nullptr },
@@ -99,6 +100,25 @@ bool Player::OnCreate(const char* meshFile) {
 	}
 
 
+	// The Hangar ships. They are extras: if a file is missing the game still runs with Alpha Wing EX.
+	{
+		const char* files[3][2] = { { nullptr, nullptr },
+		                            { MeshPath::kShipFighter, MeshPath::kShipFighterGlow },
+		                            { MeshPath::kShipStar,    MeshPath::kShipStarGlow } };
+		for (int i = 1; i < 3; i++) {
+			try {
+				Mesh* m = new Mesh(files[i][0]);
+				m->OnCreate();
+				hangarMesh[i] = m;
+				Mesh* g = new Mesh(files[i][1]);
+				g->OnCreate();
+				hangarGlow[i] = g;
+			} catch (const std::exception&) {
+				std::cout << "Hangar ship " << i << " not found, it stays locked to Alpha Wing EX\n";
+			}
+		}
+	}
+
 	pos = Vec3(0.0f, 0.0f, -10.0f);
 	modelMatrix = MMath::translate(pos) *
 				  MMath::scale(0.5f, 0.5f, 0.5f);
@@ -145,6 +165,12 @@ void Player::OnDestroy() {
 		delete thrustMesh;
 		thrustMesh = nullptr;
 	}
+
+	for (int i = 0; i < 3; i++) {
+		if (hangarMesh[i]) { hangarMesh[i]->OnDestroy(); delete hangarMesh[i]; hangarMesh[i] = nullptr; }
+		if (hangarGlow[i]) { hangarGlow[i]->OnDestroy(); delete hangarGlow[i]; hangarGlow[i] = nullptr; }
+	}
+	shipModel = 0;
 
 	if (damageFlashMesh) {
 		damageFlashMesh->OnDestroy();
@@ -314,6 +340,7 @@ void Player::RenderLifeIcon(Shader* shader, const Matrix4& projectionMatrix, con
 	glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, viewMatrix);
 	glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
 	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+	if (shipModel != 0) { RenderHangarShip(shader, 1.0f, 1.0f, 1.0f, shade, false); return; }   // a Hangar ship: its colors are in the mesh
 	glUniform4f(shader->GetUniformID("color"), 0.72f * shade, 0.76f * shade, 0.82f * shade, 1.0f);
 	mesh->Render();
 	glUniform4f(shader->GetUniformID("color"), 0.10f * shade, 0.45f * shade, 1.0f * shade, 1.0f);
@@ -356,6 +383,11 @@ void Player::Render(Shader* shader,
 		shipBodyB = shipBodyB + (overheatedB - shipBodyB) * t;
 	}
 
+	if (shipModel != 0) {
+		// A Hangar ship: one mesh with its own colors, so the uniform color is only the tint (white = as built).
+		// The heat and hit flashes tint it the same way they tint the silver body.
+		RenderHangarShip(shader, shipBodyR / 0.72f, shipBodyG / 0.76f, shipBodyB / 0.82f, 1.0f, true);
+	} else {
 	// Ship body — cool metallic silver (Phong shading)
 	glUniform4f(shader->GetUniformID("color"), shipBodyR, shipBodyG, shipBodyB, 1.0f);
 	mesh->Render();
@@ -378,6 +410,7 @@ void Player::Render(Shader* shader,
 	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
+	}   // end of Alpha Wing EX (cockpit and magnet are its own parts)
 
 	// Thrust glow — additive blend so it lights up rather than paints over
 	glEnable(GL_BLEND);
@@ -456,6 +489,27 @@ void Player::Render(Shader* shader,
 		glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
 	}
+}
+
+// A Hangar ship: the body (lit, colors from the mesh), then its glowing parts on top (engine cores, energy lines)
+void Player::RenderHangarShip(Shader* shader, float tintR, float tintG, float tintB, float shade, bool glow) const {
+	glUniform4f(shader->GetUniformID("color"), tintR * shade, tintG * shade, tintB * shade, 1.0f);
+	hangarMesh[shipModel]->Render();
+	if (!glow || !hangarGlow[shipModel]) return;
+
+	// The glow parts sit exactly on the body, so they are added on top (additive, depth equal passes, no depth write)
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	glDepthMask(GL_FALSE);
+	glDepthFunc(GL_LEQUAL);
+	const float pulse = 0.80f + 0.12f * sinf(thrustTimer * 9.0f) + 0.08f * sinf(thrustTimer * 5.3f);   // the same kind of flicker as the flame
+	glUniform1f(shader->GetUniformID("emissive"), 2.0f);   // flat color times the mesh colors (alphaWingFrag.glsl)
+	glUniform4f(shader->GetUniformID("color"), 1.0f, 1.0f, 1.0f, pulse);
+	hangarGlow[shipModel]->Render();
+	glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
 }
 
 void Player::TakeDamage(float amount) {

@@ -3,6 +3,7 @@
 // Brief:  SceneGame: drawing (background, 3D, ImGui).
 
 #include "SceneGameShared.h"
+#include "ShipCatalog.h"
 
 // RenderBackground — pure OpenGL nebula drawn before 3D so it can't tint game objects
 void SceneGame::RenderBackground() {
@@ -100,6 +101,10 @@ void SceneGame::Render() const {
 
     // Player always visible during any warp
     player->SetPixelArt(postReady && look.on && (look.style == 1 || look.style == 2));   // the pixel looks need the bigger shield hexagons
+    {   // which ship flies: the equipped one, or in the title the one looked at in the Hangar (ShipCatalog.h)
+        const int preview = TitleOn() ? titleShot->PreviewShip() : -1;
+        player->SetShipModel(preview >= 0 ? preview : Ships::Equipped());
+    }
     player->Render(shader, projectionMatrix, viewMatrix);
 
     // The satellite the ship is chasing in the title (the real lost-shard beacon is drawn further down)

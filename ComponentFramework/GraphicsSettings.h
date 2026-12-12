@@ -16,6 +16,7 @@
 #include "SaveData.h"
 #include "imgui.h"
 #include <algorithm>
+#include <cfloat>
 
 namespace Gfx {
 
@@ -66,6 +67,19 @@ inline bool Choice(const char* id, int& value, const char* const* names, int cou
     }
     ImGui::PopID();
     return changed;
+}
+
+// How wide the GRAPHICS rows need to be (the longest is Sky: the label and four choices), for a menu in the given font and
+// text size with Theme::PushMenuSpacing. A box that shows Draw is at least this wide inside, so no choice is cut at the edge.
+inline float NeededWidth(ImFont* f, float size) {
+    const float k = size / 24.0f;                                // Theme::PushMenuSpacing
+    const float itemSp = 12.0f * k, framePadY = 6.0f * k;
+    const float inner = ImGui::GetStyle().ItemInnerSpacing.x;
+    auto tw = [&](const char* t) { return f->CalcTextSizeA(size, FLT_MAX, 0.0f, t).x; };
+    float w = tw("Particles") + itemSp * 2.0f;                   // the label column
+    static const char* sky[] = { "Low", "Medium", "High", "Ultra" };
+    for (const char* n : sky) w += (size + framePadY * 2.0f) + inner + tw(n) + itemSp;   // circle, gap, name, gap
+    return w;
 }
 
 // Draws the GRAPHICS section. x = where the rows start (pause menu), width = how wide the sliders are.

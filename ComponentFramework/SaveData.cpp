@@ -125,7 +125,8 @@ void SaveData::SaveMachineSettings() const {
       << "glow "        << glowQuality               << "\n"
       << "skydetail "   << skyDetail                 << "\n"
       << "particles "   << particles                 << "\n"
-      << "showfps "     << (showFps ? 1 : 0)         << "\n";
+      << "showfps "     << (showFps ? 1 : 0)         << "\n"
+      << "ship "        << equippedShip              << "\n";
 }
 
 void SaveData::LoadMachineSettings() {
@@ -145,6 +146,7 @@ void SaveData::LoadMachineSettings() {
         else if (key == "skydetail")   f >> skyDetail;
         else if (key == "particles")   f >> particles;
         else if (key == "showfps")     { int v; f >> v; showFps = (v != 0); }
+        else if (key == "ship")        f >> equippedShip;
         else { std::string skip; f >> skip; }
     }
 }

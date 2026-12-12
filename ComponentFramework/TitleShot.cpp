@@ -486,7 +486,7 @@ TitleShot::Action TitleShot::DrawMenu() {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
         const float a = menuAlpha;
-        const float cx = W * 0.80f;
+        const float cx = Theme::TitleLayout().cx;   // the middle of the name and the menu (on the right, the same edge in every look)
 
         // Header
         // The name, drawn by the look that is on (Theme.h): spaced Exo 2, yellow pixel letters with a pink shadow,

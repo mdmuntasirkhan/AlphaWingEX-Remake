@@ -3,6 +3,7 @@
 // Brief:  SceneGame: one frame of the game. Update() runs the steps in order.
 
 #include "SceneGameShared.h"
+#include <algorithm>
 
 // Update
 void SceneGame::Update(const float frameDt) {
@@ -127,6 +128,24 @@ void SceneGame::Update(const float frameDt) {
         hitStopTimer -= deltaTime;
         worldDt = 0.0f;
     }
+    // Shield slow motion (SceneGame.h): the world slows on a curve as the shield runs low, the player keeps the normal time.
+    // The electric shield effect and the shield sounds follow the same shield use, so they move together with it.
+    {
+        float target = 1.0f;
+        if (player->IsShieldActive() && !gamePaused && !gameOver) {
+            const float used = 1.0f - player->GetShieldChargeFraction();             // 0 = full, 1 = empty
+            float k = std::clamp((used - kShieldSlowFrom) / (1.0f - kShieldSlowFrom), 0.0f, 1.0f);
+            k = k * k * (3.0f - 2.0f * k);                                           // smoothstep: soft at the start, soft into the end
+            k = std::pow(k, 1.3f);                                                   // and most of it near the end
+            target = 1.0f - (1.0f - kShieldSlowMin) * k;
+        }
+        const float rate = (target < shieldTimeScale) ? kShieldSlowFollow : kShieldSlowRecover;
+        shieldTimeScale += (target - shieldTimeScale) * (1.0f - std::exp(-rate * frameDt));
+        if (target >= 1.0f && shieldTimeScale > 0.998f) shieldTimeScale = 1.0f;
+    }
+    const float playerDt = worldDt;   // the player's time: paused slow motion and the hit stop, but not the shield slow motion
+    worldDt *= shieldTimeScale;
+
     particles.Update(worldDt);
 
     // The space journey (the background): it moves with the world, stops and hides during the warp, fades in after it.
@@ -168,7 +187,7 @@ void SceneGame::Update(const float frameDt) {
 
     if (gameOver) return;
 
-    UpdateWorld(worldDt);                // level timeline, player, enemies, bullets, boss, stars
+    UpdateWorld(worldDt, playerDt);      // level timeline, player, enemies, bullets, boss, stars
     UpdateShardsAndBeacon(worldDt);      // shards, the lost shard beacon, game over check
 
     // Who hits whom (the order matters, it is the same as before)
@@ -195,7 +214,7 @@ void SceneGame::Update(const float frameDt) {
 }
 
 // The level timeline, warp, the player, targeting, every enemy and the boss section, the stars
-void SceneGame::UpdateWorld(const float deltaTime) {
+void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
     // Advance level timeline and scroll environment chunks
     levelDirector->Update(deltaTime);
 
@@ -211,7 +230,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
 
     // Q hold-to-warp — charge for 3 s then fire
     if (Q_Held && !environment->IsWarpActive()) {
-        Q_HoldTimer += deltaTime;
+        Q_HoldTimer += playerDt;   // a key held by the player: real time, not the slowed world
         if (Q_HoldTimer >= 3.0f) {
             environment->TriggerWarp(10.0f);
             shopWarp = true;   // the Q warp keeps its own look (it becomes the shop)
@@ -226,7 +245,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     // A level that does not start with a jump gets a short fly-in at its start.
     if (environment->IsFullWarp())          hudAssemble.Hide();
     else if (!hudAssemble.Started())        hudAssemble.Begin(2.2f);
-    hudAssemble.Update(deltaTime);
+    hudAssemble.Update(playerDt);
     hudRenderer->SetPanelFly(hudAssemble.Get(HudAssemble::TIMER));
     missileDock.SetAssemble(hudAssemble.Get(HudAssemble::MISSILES));
     targeting->SetAssemble(hudAssemble.Get(HudAssemble::RETICLE));
@@ -243,7 +262,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     if (warping) {
         dtMult = 0.35f;
     } else if (postWarpTimer > 0.0f) {
-        postWarpTimer -= deltaTime;
+        postWarpTimer -= playerDt;
         if (postWarpTimer < 0.0f) postWarpTimer = 0.0f;
         float t    = 1.0f - (postWarpTimer / kPostWarpEaseDuration);
         float ease = t * t * (3.0f - 2.0f * t);     // smoothstep
@@ -251,17 +270,18 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     } else {
         dtMult = 1.0f;
     }
-    player->Update(dtMult * deltaTime);
-    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
-    shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
+    // the ship and everything that belongs to it run on the player's time (the shield slow motion only slows the world)
+    player->Update(dtMult * playerDt);
+    coreHeat.Update(playerDt, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    shieldFx.Update(playerDt, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
     shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
-    missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
+    missileDock.Update(playerDt, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
 
     if (warping) {
         // During a jump nothing can be locked, but the reticle already floats in front of the ship (it flies in with the rest of the HUD).
         // Locking starts when the jump ends.
         targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
-        targeting->Update(deltaTime, player->GetPosition(), std::vector<TargetingSystem::Candidate>());
+        targeting->Update(playerDt, player->GetPosition(), std::vector<TargetingSystem::Candidate>());
         bullet->SetLock(false, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 0.0f));
     }
 
@@ -291,7 +311,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             }
 
             targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
-            targeting->Update(deltaTime, player->GetPosition(), candidates);
+            targeting->Update(playerDt, player->GetPosition(), candidates);   // the lock-on is the player's: it keeps the player's time
             bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
         }
 
@@ -299,7 +319,8 @@ void SceneGame::UpdateWorld(const float deltaTime) {
         std::vector<Vec3> bot02Targets = bot02->GetPositions();
         if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
 
-        bullet->Update(deltaTime,
+        // the player's lasers and missiles (fire rate, reload, flight) belong to the ship: they keep the player's time in the shield slow motion
+        bullet->Update(playerDt,
             asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
             bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));

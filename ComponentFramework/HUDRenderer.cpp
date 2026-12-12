@@ -285,15 +285,27 @@ void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, 
 
 // Pause Menu
 void HUDRenderer::DrawPauseMenu() {
+    static float pauseFooterH = 0.0f;   // height of the bottom part, measured every frame (one pause menu in the game)
     if (!*ctx.gamePaused) return;
 
     ImGuiIO& io   = ImGui::GetIO();
-        // Every look has its own pause menu (Theme.h). The window is 540 wide and as tall as what is in it.
-        const float panW = 540.0f;
+        // Every look has its own pause menu (Theme.h). The window is as tall as what is in it.
+        // Its width follows the menu text (like the title Settings page), so the values fit in every look and every
+        // resolution (the ASCII letters are wide), and it is never narrower than the PAUSED title of the look that is on.
+        // [Muntasir, Dec 12: was a fixed 540, the ASCII look cut "1920 x 1080", "VSync" and "Medium"]
+        const float S    = Theme::MenuTextSize();
+        const float padX = 30.0f;   // Theme::PushWindowStyle
+        ImFont* hintF = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // the hint line at the bottom (Theme::Hint), with SYS> in ASCII
+        const char* hintText = Theme::Current() == Theme::ASCII ? "SYS> W/S SELECT   ENTER CONFIRM   ESC BACK" : "W/S SELECT   ENTER CONFIRM   ESC BACK";
+        const float hintW = hintF->CalcTextSizeA(hintF->LegacySize, FLT_MAX, 0.0f, hintText).x;
+        const float gfxW = Gfx::NeededWidth(Fonts::medium ? Fonts::medium : ImGui::GetFont(), S) + 2.0f * padX + ImGui::GetStyle().ScrollbarSize;   // the Graphics Sky row
+        float panW = std::max({ 540.0f, S * 26.0f, Theme::TitleWidth("PAUSED") + 2.0f * padX + 12.0f, hintW + 2.0f * padX + 4.0f, gfxW });
+        panW = std::min(panW, io.DisplaySize.x * 0.95f);
+        const float maxH = io.DisplaySize.y * 0.95f;
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSizeConstraints(ImVec2(panW, 0.0f), ImVec2(panW, io.DisplaySize.y * 0.95f));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(panW, 0.0f), ImVec2(panW, maxH));
         Theme::PushWindowStyle();
         ImGui::Begin("##pause", nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
@@ -331,61 +343,80 @@ void HUDRenderer::DrawPauseMenu() {
         PlayHoverSound();
 
         if (pauseShowSettings) {
+            // The settings sit in their own area. If the screen is too short for all of it, only this area scrolls,
+            // so BACK TO TITLE and QUIT GAME under it always stay on screen.
+            const ImGuiStyle& st = ImGui::GetStyle();
+            ImFont* hintFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+            // the part under the settings (BACK TO TITLE, QUIT GAME, the hint) as it was really drawn last frame (a guess on the first frame)
+            const float footerH = pauseFooterH > 0.0f ? pauseFooterH : 36.0f * 2.0f + st.ItemSpacing.y * 7.0f + hintFont->LegacySize + st.WindowPadding.y + 8.0f;
+            const float roomH   = std::max(80.0f, maxH - ImGui::GetCursorPosY() - footerH);
+            ImGui::SetCursorPosX(btnX);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, roomH));
+            ImGui::BeginChild("##pauseSettings", ImVec2(btnW, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoBackground);
+            const float bx = ImGui::GetCursorPosX();            // inside the area (it has no padding of its own)
+            const float bw = ImGui::GetContentRegionAvail().x;  // narrower by the scroll bar when there is one
+
             ImFont* settingsFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // bigger than the default font, easy to read
-            ImGui::PushFont(settingsFont, Theme::MenuTextSize());
+            ImGui::PushFont(settingsFont, S);
             Theme::PushMenuSpacing();
             // Audio
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Text("Music Volume");
-            ImGui::SetCursorPosX(btnX);
-            ImGui::SetNextItemWidth(btnW);
+            ImGui::SetCursorPosX(bx);
+            ImGui::SetNextItemWidth(bw);
             if (ImGui::SliderFloat("##music", ctx.musicVolume, 0.0f, 1.0f))
                 ctx.fmod_manager->SetBGMVolume(*ctx.musicVolume);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Text("SFX Volume");
-            ImGui::SetCursorPosX(btnX);
-            ImGui::SetNextItemWidth(btnW);
+            ImGui::SetCursorPosX(bx);
+            ImGui::SetNextItemWidth(bw);
             if (ImGui::SliderFloat("##sfx", ctx.sfxVolume, 0.0f, 1.0f)) {
                 ctx.fmod_manager->SetSFXVolume(*ctx.sfxVolume);
                 if (ctx.hoverStream) SDL_SetAudioStreamGain(ctx.hoverStream, *ctx.sfxVolume * GameConst::kHoverStreamGain);
             }
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             if (musicPaused) {
-                if (Theme::Item("PLAY MUSIC##pm", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PLAY MUSIC##pm", ImVec2(bw, 28.0f))) {
                     SDL_ResumeAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = false;
                 }
             } else {
-                if (Theme::Item("PAUSE MUSIC##pm", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PAUSE MUSIC##pm", ImVec2(bw, 28.0f))) {
                     SDL_PauseAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = true;
                 }
             }
             PlayHoverSound();
 
-            // Video
+            // Video: one column of labels, the boxes start after the longest label and end at the right edge
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::TextColored(Theme::V(Theme::Pal().accent), "VIDEO");
 
-            ImGui::SetCursorPosX(btnX);
+            const float labelEnd = bx + std::max(ImGui::CalcTextSize("Resolution").x, ImGui::CalcTextSize("Frame Cap").x)
+                                 + st.ItemSpacing.x * 2.0f;
+            const float boxW = std::max(80.0f, bx + bw - labelEnd);
+
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Resolution");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(btnW - 100.0f);
+            ImGui::SameLine(labelEnd);
+            ImGui::SetNextItemWidth(boxW);
             ImGui::Combo("##res", &pendingResIndex,
                 SaveData::kResolutionLabels, SaveData::kResolutionCount);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Checkbox("Fullscreen", &pendingFullscreen);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Sync");
-            ImGui::SameLine();
+            ImGui::SameLine(labelEnd);
             if (ImGui::RadioButton("Adaptive##vs", pendingVsync == -1)) pendingVsync = -1;
             ImGui::SameLine();
             if (ImGui::RadioButton("VSync##vs",    pendingVsync ==  1)) pendingVsync =  1;
@@ -393,22 +424,23 @@ void HUDRenderer::DrawPauseMenu() {
             if (ImGui::RadioButton("Off##vs",      pendingVsync ==  0)) pendingVsync =  0;
 
             // Frame Cap (only meaningful when Sync is Off)
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Frame Cap");
-            ImGui::SameLine();
+            ImGui::SameLine(labelEnd);
             {
                 static const char* capLabels[] = { "Uncapped", "240 FPS", "144 FPS", "120 FPS", "60 FPS" };
                 static const int   capValues[] = { 0, 240, 144, 120, 60 };
                 int capIdx = 0;
                 for (int ci = 0; ci < 5; ci++) if (capValues[ci] == pendingTargetFPS) { capIdx = ci; break; }
-                ImGui::SetNextItemWidth(btnW - 100.0f);
+                ImGui::SetNextItemWidth(boxW);
                 if (ImGui::Combo("##cap", &capIdx, capLabels, 5))
                     pendingTargetFPS = capValues[capIdx];
             }
 
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
-            if (Theme::Item("APPLY VIDEO", ImVec2(btnW, 30))) {
+            ImGui::SetCursorPosX(bx);
+            if (Theme::Item("APPLY VIDEO", ImVec2(bw, 30))) {
                 SaveData::current.resolutionIndex = pendingResIndex;
                 SaveData::current.fullscreen      = pendingFullscreen;
                 SaveData::current.vsyncMode       = pendingVsync;
@@ -423,11 +455,13 @@ void HUDRenderer::DrawPauseMenu() {
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            if (Gfx::Draw(btnX, btnW, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
+            if (Gfx::Draw(bx, bw, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
             Theme::PopMenuSpacing();
             ImGui::PopFont();
+            ImGui::EndChild();
         }
 
+        const float footerTop = ImGui::GetCursorPosY();   // measured, so the settings area above leaves exactly this much room
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
@@ -455,6 +489,7 @@ void HUDRenderer::DrawPauseMenu() {
 
         ImGui::Spacing();
         Theme::Hint("W/S SELECT   ENTER CONFIRM   ESC BACK");
+        pauseFooterH = ImGui::GetCursorPosY() - footerTop + ImGui::GetStyle().WindowPadding.y;
 
     ImGui::End();
     Theme::PopWindowStyle();

@@ -81,6 +81,9 @@ public:
         return (state == State::DONE) ? 1.0f : Sm((transTime - 1.5f) / 3.5f);
     }    // degrees, turn around the up axis (0 = nose to the right)
 
+    // The ship the title shows: the one picked in the Hangar strip at the bottom, or -1 (the equipped ship)
+    int   PreviewShip() const { return state == State::TITLE ? menu.PreviewShip() : -1; }
+
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
     bool  IsTitle()  const { return state == State::TITLE; }

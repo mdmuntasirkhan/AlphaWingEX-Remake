@@ -16,6 +16,12 @@ namespace MeshPath {
 	constexpr const char* kPlayerBullet     = "meshes/AlphaWingEX/Temp_AlphaWing_Bullet.obj";
 	constexpr const char* kPlayerMissile    = "meshes/AlphaWingEX/Temp_AlphaWing_PlayerShip_Missile.obj";
 
+	// The locked Hangar ships (ShipCatalog.h). One mesh with its colors inside, and its glowing parts on their own.
+	constexpr const char* kShipFighter      = "meshes/AlphaWingEX/Options/AlphaWingEX_Fighter.obj";
+	constexpr const char* kShipFighterGlow  = "meshes/AlphaWingEX/Options/AlphaWingEX_Fighter_Glow.obj";
+	constexpr const char* kShipStar         = "meshes/AlphaWingEX/Options/AlphaWingEX_Star.obj";
+	constexpr const char* kShipStarGlow     = "meshes/AlphaWingEX/Options/AlphaWingEX_Star_Glow.obj";
+
 	// Asteroid (Bot01 also uses it as its debris)
 	constexpr const char* kAsteroid         = "meshes/Asteroid/Temp_Asteroid.obj";      // rock variant A
 	constexpr const char* kAsteroidB        = "meshes/Asteroid/Asteroid_B.obj";         // rock variant B

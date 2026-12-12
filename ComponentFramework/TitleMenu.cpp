@@ -6,6 +6,8 @@
 #include "GraphicsSettings.h"
 #include "SaveData.h"
 #include "SceneSwitcher.h"
+#include "ShipCatalog.h"
+#include "ShipIcons.h"
 #include "imgui.h"
 #include <algorithm>
 #include <cctype>
@@ -67,6 +69,7 @@ void TitleMenu::Reset() {
     selected = 0;
     lastSelected = 0;
     pendingDeleteIndex = -1;
+    hangarView = -1;
     RefreshProfiles();
 }
 
@@ -89,6 +92,7 @@ bool TitleMenu::NameTaken(const std::string& name) const {
 }
 
 TitleMenu::Result TitleMenu::Draw(float alpha, bool canUse) {
+    DrawHangarStrip(alpha, canUse);   // its own box at the bottom, on every page (it never touches the menu)
     switch (page) {
         case Page::MAIN:     return DrawMain(alpha, canUse);
         case Page::NEW_GAME: return DrawNewGame(alpha, canUse);
@@ -163,7 +167,7 @@ bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
     // under the same middle line, never past the right edge. The bottom stays above the hint (a long page scrolls).
     const Theme::TitleLayoutInfo L = Theme::TitleLayout();
     const float top = L.rowsTop - L.pad;
-    const float cx = std::min(L.cx, io.DisplaySize.x - width * 0.5f - 30.0f);
+    const float cx = std::min(L.cx, io.DisplaySize.x - width * 0.5f - std::max(24.0f, io.DisplaySize.x * 0.03f));   // a wide page keeps the same edge as the menu
     ImGui::SetNextWindowPos(ImVec2(cx, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, io.DisplaySize.y * kPageBottom - top));
     const bool open = ImGui::Begin(id, nullptr,
@@ -198,7 +202,7 @@ void TitleMenu::DrawHint(const char* text, float alpha) {
     ImGuiIO& io = ImGui::GetIO();
     const float H = io.DisplaySize.y;
     const float hintSize = H * 0.022f;
-    DrawTracked(ImGui::GetForegroundDrawList(), Pick(Fonts::medium), hintSize, io.DisplaySize.x * 0.80f, H * 0.955f,   // under every page (they end at kPageBottom)
+    DrawTracked(ImGui::GetForegroundDrawList(), Pick(Fonts::medium), hintSize, Theme::TitleLayout().cx, H * 0.955f,   // under every page (they end at kPageBottom), under the middle of the menu
                 text, Theme::Fade(Theme::Pal().hint, alpha), hintSize * 0.12f);
 }
 
@@ -214,9 +218,9 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-    const float cx       = W * 0.80f;
-    // the menu box is the bottom of one group with the game name (Theme::TitleLayout): same width, even rows
+    // the menu box is the bottom of one group with the game name (Theme::TitleLayout): same width, even rows, same middle
     const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+    const float cx       = L.cx;
     const float rowH     = L.rowH;
     const float step     = L.step;
     const float rowW     = L.boxW;
@@ -485,7 +489,11 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
 // ---------------------------------------------------------------------------------------------
 TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
     Result result = Result::NONE;
-    const float panW = std::min(ImGui::GetIO().DisplaySize.x * 0.45f, Theme::MenuTextSize() * 26.0f);   // the longest settings row fits
+    const float S0   = Theme::MenuTextSize();
+    const float padX = std::max(30.0f, S0 * 1.9f);   // PushStyle
+    // the longest settings row fits: S x 26, or the Graphics Sky row with its four choices if the font is wider (the pixel fonts)
+    const float panW = std::min(ImGui::GetIO().DisplaySize.x * 0.45f,
+                                std::max(S0 * 26.0f, Gfx::NeededWidth(Pick(Fonts::medium), S0) + 2.0f * padX + ImGui::GetStyle().ScrollbarSize));
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
@@ -590,6 +598,107 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
 
     DrawHint("A/D: tab   ESC: back", alpha);
     return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// HANGAR strip: a small see-through box floating at the bottom middle of the title, apart from the menu (it never moves it).
+// Three ship cards, each with its ship as a Tron wireframe (ShipIcons.h, made from the real meshes).
+// Click a card and the title ship turns into that ship (TitleShot asks PreviewShip).
+// Click the picked card again: Alpha Wing EX is equipped. The others are OUT OF STOCK, players can look but not fly.
+// A Debug build can fly them for playtests: click the picked card again (TEST FLY). ShipCatalog.h has the rules.
+// Mouse only, so the W/S/A/D/Enter keys of the menu pages stay as they are.
+// ---------------------------------------------------------------------------------------------
+void TitleMenu::DrawHangarStrip(float alpha, bool canUse) {
+    ImGuiIO& io = ImGui::GetIO();
+    const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const Theme::Palette& pal = Theme::Pal();
+    ImFont* font = Pick(Fonts::medium);
+    const bool pixel = (Fonts::look != 0);
+
+    // sizes follow the menu text, smaller (pixel fonts stay on a multiple of 8, so they are crisp; 16 is the smallest that reads well)
+    const float S = Theme::MenuTextSize();
+    float nameS = S * 0.62f, tagS = S * 0.5f;
+    if (pixel) { nameS = std::max(16.0f, std::round(nameS / 8.0f) * 8.0f); tagS = std::max(16.0f, std::round(tagS / 8.0f) * 8.0f); }
+    const float pad = std::round(S * 0.4f), gap = std::round(S * 0.4f);
+    float textW = 0.0f;
+    for (int i = 0; i < Ships::kCount; i++) textW = std::max(textW, font->CalcTextSizeA(nameS, FLT_MAX, 0.0f, Ships::Get(i).name).x);
+    textW = std::max(textW, font->CalcTextSizeA(tagS, FLT_MAX, 0.0f, "CLICK: TEST FLY").x);
+    const float cardW = std::round(std::max(textW + pad * 2.0f, S * 6.0f));
+    const float iconH = std::round(cardW * 0.62f);
+    const float cardH = std::round(pad + iconH + pad * 0.5f + nameS + pad * 0.3f + tagS + pad);
+    const float rowW  = Ships::kCount * cardW + (Ships::kCount - 1) * gap;
+    const float headS = tagS;
+    const float boxPad = pad + (pixel ? 8.0f : 0.0f);                    // the pixel looks draw a thick double border, the cards stay inside it
+    const float headY  = boxPad + (pixel ? 4.0f : 0.0f);                 // clear of the inner border line of the pixel looks
+    const float boxW = rowW + boxPad * 2.0f, boxH = headY + headS * 1.6f + cardH + boxPad + (pixel ? 6.0f : 0.0f);
+
+    // the box: the bottom middle of the screen (the P key is in the corner on the left, the version and the hints on the right)
+    const float x0 = std::round(W * 0.5f - boxW * 0.5f);
+    const float y1 = std::round(H * 0.975f), y0 = y1 - boxH;
+
+    Theme::Frame(dl, ImVec2(x0, y0), ImVec2(x0 + boxW, y1), alpha);
+    DrawTracked(dl, font, headS, x0 + boxW * 0.5f, y0 + headY, "HANGAR", Theme::Fade(pal.text, alpha * 0.8f), headS * 0.35f);
+
+    const int equipped = Ships::Equipped();
+    const float cy0 = y0 + headY + headS * 1.6f;
+    const float line = std::max(1.0f, std::round(H / 1080.0f));          // 1 px at 1080p, 2 px at 4K
+    int over = -1;
+    for (int i = 0; i < Ships::kCount; i++) {
+        const ImVec2 a(x0 + boxPad + i * (cardW + gap), cy0), b(a.x + cardW, cy0 + cardH);
+        const bool hot = canUse && io.MousePos.x >= a.x && io.MousePos.x <= b.x && io.MousePos.y >= a.y && io.MousePos.y <= b.y;
+        if (hot) over = i;
+        const bool picked = (hangarView == i) || (hangarView < 0 && equipped == i);
+        const bool owned  = Ships::Owned(i);
+
+        // the card: the picked one is filled with the look's highlight, the others only have a thin border (no rounded corners)
+        if (picked || hot) dl->AddRectFilled(a, b, Theme::Fade(pal.accent, alpha * (picked ? 0.18f : 0.08f)));
+        dl->AddRect(a, b, Theme::Fade(picked ? pal.accent : pal.hint, alpha * (picked ? 1.0f : 0.7f)), 0.0f, 0, picked ? 2.0f : 1.0f);
+
+        // the icon: a faint Tron grid, and the ship on it as a wireframe (near lines bright, far lines dim)
+        {
+            const float sq = std::min(cardW - pad * 2.0f, iconH);
+            const ImVec2 ia(std::round(a.x + (cardW - sq) * 0.5f), std::round(a.y + pad + (iconH - sq) * 0.5f));
+            const ImVec2 ib(a.x + pad, a.y + pad), ie(b.x - pad, a.y + pad + iconH);   // the grid fills the whole icon area
+            const ImU32 gridCol = Theme::Fade(pal.accent, alpha * 0.10f);
+            const float cell = std::max(6.0f, std::round(iconH / 6.0f));
+            for (float gx = ib.x; gx <= ie.x + 0.5f; gx += cell) dl->AddLine(ImVec2(std::round(gx), ib.y), ImVec2(std::round(gx), ie.y), gridCol, 1.0f);
+            for (float gy = ie.y; gy >= ib.y - 0.5f; gy -= cell) dl->AddLine(ImVec2(ib.x, std::round(gy)), ImVec2(ie.x, std::round(gy)), gridCol, 1.0f);
+            const ShipIcons::Icon& icon = ShipIcons::Get(i);
+            const float bright = picked ? 1.0f : (hot ? 0.85f : 0.6f);
+            for (int s = 0; s < icon.count; s++) {
+                const ShipIcons::Seg& g = icon.segs[s];
+                dl->AddLine(ImVec2(ia.x + g.x0 * sq, ia.y + g.y0 * sq), ImVec2(ia.x + g.x1 * sq, ia.y + g.y1 * sq),
+                            Theme::Fade(pal.accent, alpha * g.a * bright), line);
+            }
+        }
+
+        // the name, and under it where the ship stands
+        const char* tag;
+        if (i == equipped)                                tag = owned ? "EQUIPPED" : "TEST FLYING";
+        else if (owned)                                   tag = (hangarView == i) ? "CLICK: EQUIP" : "READY";
+        else if (Ships::kTestBuild && hangarView == i)    tag = "CLICK: TEST FLY";
+        else                                              tag = "OUT OF STOCK";
+        const ImU32 nameCol = Theme::Fade(picked ? pal.accent : pal.text, alpha);
+        const ImU32 tagCol  = Theme::Fade((i == equipped) ? pal.accent : pal.text, alpha * ((i == equipped) ? 1.0f : 0.75f));   // the text color, so it reads in every look (the amber hint is too dark)
+        const float nw = font->CalcTextSizeA(nameS, FLT_MAX, 0.0f, Ships::Get(i).name).x;
+        const float tw = font->CalcTextSizeA(tagS, FLT_MAX, 0.0f, tag).x;
+        const float ty = a.y + pad + iconH + pad * 0.5f;
+        dl->AddText(font, nameS, ImVec2(std::round(a.x + (cardW - nw) * 0.5f), std::round(ty)), nameCol, Ships::Get(i).name);
+        dl->AddText(font, tagS,  ImVec2(std::round(a.x + (cardW - tw) * 0.5f), std::round(ty + nameS + pad * 0.3f)), tagCol, tag);
+    }
+
+    if (over != hangarHover) { hangarHover = over; if (over >= 0 && playHover) playHover(); }
+    if (canUse && over >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (playSelect) playSelect();
+        const bool picked = (hangarView == over) || (hangarView < 0 && equipped == over);
+        if (!picked) hangarView = over;                                   // first click: show this ship on the title
+        else if (over != equipped && Ships::Flyable(over)) {             // second click: fly it (yours, or a test flight in Debug)
+            SaveData::current.equippedShip = over;
+            SaveData::current.SaveMachineSettings();
+            hangarView = over;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

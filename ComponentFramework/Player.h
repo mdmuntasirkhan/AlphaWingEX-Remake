@@ -104,6 +104,12 @@ private:
 	float damageFlashTimer;
 	const float kFlashDuration = 0.25f;
 	bool pixelArt = false;   // pixel art mode (P key): bigger hexagons on the shield
+
+	// The Hangar ships (ShipCatalog.h). Index 1 and 2 = ship 1 and 2 (0 is the normal mesh above). A missing file stays nullptr.
+	Mesh* hangarMesh[3] = { nullptr, nullptr, nullptr };
+	Mesh* hangarGlow[3] = { nullptr, nullptr, nullptr };
+	int   shipModel = 0;   // which ship is drawn: 0 Alpha Wing EX
+	void  RenderHangarShip(Shader* shader, float tintR, float tintG, float tintB, float shade, bool glow) const;
 	bool inputEnabled = true;   // W A S D steer the ship (off while paused)
 public:
 	Player();
@@ -122,6 +128,9 @@ public:
 	// The scene tells the ship when the game is in pixel art mode, so the shield draws hexagons big enough to see
 	void SetPixelArt(bool on) { pixelArt = on; }
 	void SetInputEnabled(bool on) { inputEnabled = on; }   // off while the game is paused (slow motion behind the menu)
+	// Which ship is drawn (ShipCatalog.h). A ship whose mesh did not load falls back to Alpha Wing EX.
+	void SetShipModel(int ship) { shipModel = (ship > 0 && ship < 3 && hangarMesh[ship]) ? ship : 0; }
+	int  GetShipModel() const { return shipModel; }
 
 	// Getters
 	Vec3 GetPosition() const { return pos; }

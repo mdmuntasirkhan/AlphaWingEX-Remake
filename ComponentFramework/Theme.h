@@ -199,6 +199,20 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
         ImGui::Dummy(ImVec2(w, h));
     }
 
+    // How wide Title(text) is in the look that is on (a window that shows the title must be at least this wide inside)
+    inline float TitleWidth(const char* text) {
+        const float k  = MenuTextSize() / 24.0f;
+        const float px = std::max(32.0f, std::round(64.0f * k / 16.0f) * 16.0f);
+        switch (Current()) {
+        case SMOOTH: { const float s = 48.0f * k; const float n = (float)std::strlen(text);
+                       return 6.0f * k + TitleFont()->CalcTextSizeA(s, FLT_MAX, 0.0f, text).x + 10.0f * k * std::max(0.0f, n - 1.0f); }
+        case PIXEL:  return 6.0f + std::round(px / 16.0f) + TitleFont()->CalcTextSizeA(px, FLT_MAX, 0.0f, text).x;
+        case AMBER:  return 14.0f * k + TitleFont()->CalcTextSizeA(px, FLT_MAX, 0.0f, text).x;
+        case ASCII:  return AsciiBanner::Size(HintFont(), text, std::round(16.0f * k)).x;
+        }
+        return 0.0f;
+    }
+
     // ---- the small hint line ----
     inline void Hint(const char* text) {
         const Palette& p = Pal();
@@ -353,18 +367,21 @@ inline TitleLayoutInfo TitleLayout() {
     const float W = ds.x, H = ds.y;
     TitleLayoutInfo L;
     const float S = MenuTextSize();
-    L.cx        = W * 0.80f;
     L.titleSize = H * 0.05f;                       // 54 px at 1080p, 108 at 4K
     L.subSize   = H * 0.024f;
     L.rowH      = S * 2.1f;
     L.step      = L.rowH * 1.1f;
     L.pad       = H * 0.02f;
-    L.room      = (W - L.cx) * 2.0f * 0.92f;
+    L.room      = W * 0.368f;                     // the widest the name may be (the same as before, so its size does not change)
     if (Fonts::look != 0) L.subSize = std::max(16.0f, std::round(L.subSize / 8.0f) * 8.0f);   // pixel fonts: a multiple of 8, crisp
     // measure the name as it will really be drawn in this look (Smooth letters, pixel letters or the ASCII banner)
     float nameW = 0.0f;
     L.nameH = Header(nullptr, 0.0f, 0.0f, "ALPHA WING EX", 1.0f, L.room, L.titleSize, &nameW);
     L.boxW      = std::min(W * 0.36f, std::max(S * 12.0f, nameW));    // the menu is as wide as the name
+    // The group sits on the right: its right edge (the menu box, or the name if that is wider) is the same small distance
+    // from the screen edge in every look, so Smooth, Pixel, Amber and ASCII line up the same way.
+    const float rightMargin = std::max(24.0f, W * 0.03f);
+    L.cx        = W - rightMargin - std::max(L.boxW * 0.5f + L.pad, nameW * 0.5f);
     const float headerH = L.nameH + L.subSize * 1.9f;               // the name, REMAKE and the line
     const float gap     = H * 0.045f;
     const float menuH   = 4.0f * L.step + L.rowH + 2.0f * L.pad;     // 5 rows
