@@ -103,6 +103,7 @@ private:
 
 	float damageFlashTimer;
 	const float kFlashDuration = 0.25f;
+	bool pixelArt = false;   // pixel art mode (P key): bigger hexagons on the shield
 public:
 	Player();
 	~Player();
@@ -116,6 +117,9 @@ public:
 		const Matrix4& projectionMatrix,
 		const Matrix4& viewMatrix) const;
 	void HandleEvents(const SDL_Event& sdlEvent);
+
+	// The scene tells the ship when the game is in pixel art mode, so the shield draws hexagons big enough to see
+	void SetPixelArt(bool on) { pixelArt = on; }
 
 	// Getters
 	Vec3 GetPosition() const { return pos; }

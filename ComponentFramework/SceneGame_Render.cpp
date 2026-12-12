@@ -82,6 +82,7 @@ void SceneGame::Render() const {
     if (!TitleOn()) missileDock.Render(shader, projectionMatrix, viewMatrix);
 
     // Player always visible during any warp
+    player->SetPixelArt(postReady && look.on && look.style == 1);   // only pixel mode needs the bigger shield hexagons
     player->Render(shader, projectionMatrix, viewMatrix);
 
     // The satellite the ship is chasing in the title (the real lost-shard beacon is drawn further down)
@@ -201,7 +202,7 @@ void SceneGame::DrawLookTuner() {
     ImGui::SliderInt("Pixel size", &look.pixelSize, 2, 6);
     ImGui::SliderFloat("Color shades", &look.colorSteps, 0.0f, 16.0f, "%.0f");
     ImGui::SliderFloat("Dither", &look.dither, 0.0f, 1.0f);
-    ImGui::SliderInt("Letter size", &look.asciiSize, 1, 2);
+    ImGui::SliderInt("ASCII letter size", &look.asciiSize, 1, 4);   // whole steps only, so every letter stays sharp (1 = 6x12, 4 = 24x48)
     ImGui::SliderFloat("Letter outlines", &look.asciiEdge, 0.05f, 0.6f);
     ImGui::SliderFloat("Letter wind", &look.asciiWind, 0.0f, 1.0f);
     ImGui::Separator();

@@ -13,6 +13,7 @@ uniform vec3  viewPos;
 uniform float emissive;
 uniform float flash;
 uniform float fxTime;   // seconds, moves the bands on the shield
+uniform float pixelArt; // 1 = the game is in pixel art mode (P key): the shield draws bigger hexagons with thicker lines
 
 
 // ---- helpers for the shield (hexagon grid) ----
@@ -48,13 +49,19 @@ void main() {
         float a      = 0.14 + 0.55 * pow(rim, 2.0) + spec1 * 0.6 + spec2 * 0.4;
 
         // the hexagon grid, laid on the ball (longitude and latitude), with waves of light running through it
-        vec2  sph    = vec2(atan(u.x, u.z) * 2.2, asin(clamp(u.y, -1.0, 1.0)) * 2.2) * 3.0;
+        // In pixel art the picture is 3 times smaller, so the normal hexagons would be only 3 or 4 pixels wide and vanish.
+        // There they are 2 times bigger, with lines about one pixel thick and a bit brighter.
+        bool  px     = pixelArt > 0.5;
+        float hexSize = px ? 1.5 : 3.0;
+        vec2  sph    = vec2(atan(u.x, u.z) * 2.2, asin(clamp(u.y, -1.0, 1.0)) * 2.2) * hexSize;
         vec2  cell;
         float e      = hexEdge(sph, cell);
-        float line   = 1.0 - smoothstep(0.02, 0.07, e);                       // thin lines on the hexagon edges
-        float wave   = pow(0.5 + 0.5 * sin(length(cell) * 0.9 - fxTime * 3.0), 6.0);   // rings of light that travel out
+        float line   = px ? 1.0 - step(max(0.045, fwidth(e) * 0.7), e)        // hard line, about one pixel
+                          : 1.0 - smoothstep(0.02, 0.07, e);                  // thin soft lines on the hexagon edges
+        float wave   = pow(0.5 + 0.5 * sin(length(cell) * (px ? 1.6 : 0.9) - fxTime * 3.0), 6.0);   // rings of light that travel out
         float blink  = step(0.93, hash31(vec3(cell, floor(fxTime * 6.0))));    // now and then one cell lights up
-        float hexGlow = line * (0.18 + 0.82 * wave) + blink * (1.0 - smoothstep(0.0, 0.45, e)) * 0.35;
+        float base   = px ? 0.35 : 0.18;                                       // how bright a line is between the waves
+        float hexGlow = line * (base + (1.0 - base) * wave) + blink * (1.0 - smoothstep(0.0, 0.45, e)) * (px ? 0.5 : 0.35);
         hexGlow     *= 0.35 + 0.65 * facing;                                    // softer toward the edge, where it is squeezed
 
         col  = col + vec3(0.35, 0.75, 1.0) * hexGlow;

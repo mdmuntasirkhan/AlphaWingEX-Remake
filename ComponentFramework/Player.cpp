@@ -403,6 +403,7 @@ void Player::Render(Shader* shader,
 
 		glUniform1f(shader->GetUniformID("emissive"), 3.0f);        // 3 = the shield look: clear metal shell with a hexagon energy grid
 		glUniform1f(shader->GetUniformID("fxTime"), thrustTimer);   // moves the waves (thrustTimer just counts seconds)
+		glUniform1f(shader->GetUniformID("pixelArt"), pixelArt ? 1.0f : 0.0f);   // pixel art: bigger hexagons, so they do not vanish
 		glUniform4f(shader->GetUniformID("color"), 0.0f, 0.9f, 1.0f, 1.0f);
 
 		Matrix4 shieldMatrix = MMath::translate(pos) *
@@ -420,6 +421,7 @@ void Player::Render(Shader* shader,
 		// Reset alpha back to 1.0 for everything else
 		//glUniform1f(shader->GetUniformID("alphaValue"), 1.0f);
 		glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+		glUniform1f(shader->GetUniformID("pixelArt"), 0.0f);
 
 		// Restore state
 		glDisable(GL_CULL_FACE);

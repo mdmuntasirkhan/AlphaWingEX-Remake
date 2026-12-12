@@ -166,7 +166,7 @@ private:
 		float colorSteps = 8.0f;    // shades per color (8 = like an old console). 0 = all colors
 		float dither     = 0.5f;    // checker pattern between two shades (keeps the glass shield and faint glow visible)
 		// ASCII art: every small box of the screen becomes a letter (brightness picks the letter, edges get | / _ \)
-		int   asciiSize  = 1;       // 1 = small sharp letters, 2 = big letters
+		int   asciiSize  = 1;       // 1 to 4: 1 = small letters (6 x 12 pixels), 2, 3, 4 = 2, 3, 4 times bigger (whole steps keep them sharp)
 		float asciiEdge  = 0.22f;   // lower = more outline letters
 		float asciiWind  = 1.0f;    // how much the letters keep moving (waves, flicker, space dust)
 	} look;
