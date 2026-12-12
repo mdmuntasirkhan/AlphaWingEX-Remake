@@ -128,16 +128,15 @@ void SceneGame::Update(const float frameDt) {
         hitStopTimer -= deltaTime;
         worldDt = 0.0f;
     }
-    // Shield slow motion (SceneGame.h): the world slows on a curve as the shield runs low, the player keeps the normal time.
+    // Shield slow motion (SceneGame.h): the world glides into slow motion the moment the shield goes on, the player keeps the normal time.
     // The electric shield effect and the shield sounds follow the same shield use, so they move together with it.
     {
         float target = 1.0f;
         if (player->IsShieldActive() && !gamePaused && !gameOver) {
             const float used = 1.0f - player->GetShieldChargeFraction();             // 0 = full, 1 = empty
-            float k = std::clamp((used - kShieldSlowFrom) / (1.0f - kShieldSlowFrom), 0.0f, 1.0f);
-            k = k * k * (3.0f - 2.0f * k);                                           // smoothstep: soft at the start, soft into the end
-            k = std::pow(k, 1.3f);                                                   // and most of it near the end
-            target = 1.0f - (1.0f - kShieldSlowMin) * k;
+            float k = std::clamp((used - kShieldSlowDeepen) / (1.0f - kShieldSlowDeepen), 0.0f, 1.0f);
+            k = k * k * (3.0f - 2.0f * k);                                           // smoothstep: a soft step from On to End
+            target = kShieldSlowOn + (kShieldSlowEnd - kShieldSlowOn) * k;
         }
         const float rate = (target < shieldTimeScale) ? kShieldSlowFollow : kShieldSlowRecover;
         shieldTimeScale += (target - shieldTimeScale) * (1.0f - std::exp(-rate * frameDt));
@@ -319,8 +318,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
         std::vector<Vec3> bot02Targets = bot02->GetPositions();
         if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
 
-        // the player's lasers and missiles (fire rate, reload, flight) belong to the ship: they keep the player's time in the shield slow motion
-        bullet->Update(playerDt,
+        // the player's lasers and missiles slow down with the world too (like the pause), so you can watch them fly and aim
+        bullet->Update(deltaTime,
             asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
             bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));

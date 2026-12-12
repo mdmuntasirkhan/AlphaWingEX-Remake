@@ -196,14 +196,16 @@ private:
 	static constexpr float kSlowDownRate   = 7.0f;    // how fast it slides down when you pause (bigger = faster)
 	static constexpr float kSpeedUpRate    = 4.0f;    // how fast it comes back when you unpause (a little softer)
 
-	// Shield slow motion: the longer the shield is held, the slower the WORLD gets (enemies, bullets, asteroids, the sky).
-	// Nothing at first; it starts when kShieldSlowFrom of the shield is used and is strongest when the shield is almost empty.
-	// The ship, its shield, heat and missiles keep the normal time, so the shield does not last longer: you get more time to act.
+	// Shield slow motion: the moment the shield goes on, the WORLD glides into slow motion (enemies, bullets, asteroids, the sky)
+	// and stays slow the whole time the shield is held, a little deeper near the end, when the shield is almost empty.
+	// Everything slows like the pause slow motion, your lasers and missiles too, so you can watch them fly and aim.
+	// Only the ship itself (steering, shield, heat, lock-on) keeps the normal time, so the shield does not last longer.
 	// When the shield goes off, the world eases back to normal speed while the shield recharges.
 	float shieldTimeScale = 1.0f;
-	static constexpr float kShieldSlowFrom    = 0.35f;   // how much of the shield is used before the world starts to slow
-	static constexpr float kShieldSlowMin     = 0.40f;   // the slowest the world gets (0.40 = two and a half times slower), at the very end
-	static constexpr float kShieldSlowFollow  = 8.0f;    // how closely it follows the shield while it is on (bigger = closer)
+	static constexpr float kShieldSlowOn      = 0.25f;   // the world's speed while the shield is on (0.25 = four times slower)
+	static constexpr float kShieldSlowEnd     = 0.18f;   // and at the very end, when the shield is almost empty
+	static constexpr float kShieldSlowDeepen  = 0.60f;   // how much of the shield is used before it starts to go from On to End
+	static constexpr float kShieldSlowFollow  = 5.0f;    // how fast it glides in when the shield goes on (5 = most of the way in half a second)
 	static constexpr float kShieldSlowRecover = 1.8f;    // how fast the world comes back when the shield goes off (about 1.5 seconds)
 	float lookTime = 0.0f;          // seconds, moves the grain
 
