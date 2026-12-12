@@ -102,6 +102,21 @@ void SceneGame::Update(const float deltaTime) {
     }
     particles.Update(worldDt);
 
+    // The space journey (the background): it moves with the world, stops and hides during the warp, fades in after it.
+    // No black holes in the boss fight. A black hole pulls the player toward it.
+    if (journeyReady) {
+        const bool warp = environment->IsWarpActive();
+        journey.aspectGuess = currentAspect;
+        journey.SetAllowBlackHoles(!bossEncounter->IsActive());
+        journey.SetFadeTarget(warp ? 0.0f : 1.0f);
+        journey.Update(worldDt, warp ? 0.0f : 1.0f);
+        if (!warp && !gameOver) {
+            const Vec3 p = player->GetPosition();
+            const Vec3 g = journey.Gravity(p.x, p.y);
+            player->ApplyImpulse(Vec3(g.x * worldDt, g.y * worldDt, 0.0f));
+        }
+    }
+
     // The missiles in flight: an engine flame and a vapor trail that follows the curve (warp hides them, so no trail then)
     if (worldDt > 0.0f && !environment->IsWarpActive() && !TitleOn()) {
         const std::vector<Vec3>& mp = bullet->GetMissilePositions();

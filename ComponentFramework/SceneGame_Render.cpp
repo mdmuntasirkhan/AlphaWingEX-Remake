@@ -13,7 +13,8 @@ void SceneGame::RenderBackground() {
         glGetIntegerv(GL_VIEWPORT, v);
         // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
         const bool pixelGrid = look.style == 1 || look.style == 2;   // pixel and amber both draw the world small
-        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : 1.0f;   // ASCII reads the full size picture
+        // ASCII draws the world at half size: the letters hide the detail anyway, and it is 4 times less work
+        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : (look.style == 3 ? 0.5f : 1.0f);
         post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
@@ -27,28 +28,37 @@ void SceneGame::RenderBackground() {
     glGetIntegerv(GL_VIEWPORT, vp);
     int W = vp[2], H = vp[3];
 
-    // Nebula occupies the top 33% of screen.
-    // GL y=0 is at bottom, so top-33% maps to GL y = H*0.67 .. H
-    int solidBottom = (int)(H * 0.85f); // top 15%: solid blue
-    int gradBottom  = (int)(H * 0.67f); // top 33%: gradient starts here
+    // The sky: the space journey (random planets, a black hole, comets, the nebula) during the game.
+    // The old blue nebula band stays for the title, or when the journey shader is missing.
+    const bool skyByJourney = journeyReady && !TitleOn();
+    // the sky is soft, so it is drawn at half size and stretched (the pixel looks are already small: full size there)
+    const bool pixelLook = postReady && look.on && (look.style == 1 || look.style == 2);
+    if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), pixelLook ? 1.0f : 0.5f);
+    if (!skyByJourney) {
+        // Nebula occupies the top 33% of screen.
+        // GL y=0 is at bottom, so top-33% maps to GL y = H*0.67 .. H
+        int solidBottom = (int)(H * 0.85f); // top 15%: solid blue
+        int gradBottom  = (int)(H * 0.67f); // top 33%: gradient starts here
 
-    glEnable(GL_SCISSOR_TEST);
+        glEnable(GL_SCISSOR_TEST);
 
-    // Solid blue band (top 15%)
-    glScissor(0, solidBottom, W, H - solidBottom);
-    glClearColor(10.f/255.f, 30.f/255.f, 120.f/255.f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    // Gradient band (15%–33%): black at bottom, blue at top
-    int gradH = solidBottom - gradBottom;
-    const int steps = 24;
-    for (int i = 0; i < steps; i++) {
-        int y0 = gradBottom + (i * gradH) / steps;
-        int y1 = gradBottom + ((i + 1) * gradH) / steps;
-        float t = (float)i / (steps - 1); // 0=transparent(bottom), 1=solid(top)
-        glScissor(0, y0, W, y1 - y0);
-        glClearColor(10.f/255.f * t, 30.f/255.f * t, 120.f/255.f * t, 1.0f);
+        // Solid blue band (top 15%)
+        glScissor(0, solidBottom, W, H - solidBottom);
+        glClearColor(10.f/255.f, 30.f/255.f, 120.f/255.f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
+
+        // Gradient band (15%–33%): black at bottom, blue at top
+        int gradH = solidBottom - gradBottom;
+        const int steps = 24;
+        for (int i = 0; i < steps; i++) {
+            int y0 = gradBottom + (i * gradH) / steps;
+            int y1 = gradBottom + ((i + 1) * gradH) / steps;
+            float t = (float)i / (steps - 1); // 0=transparent(bottom), 1=solid(top)
+            glScissor(0, y0, W, y1 - y0);
+            glClearColor(10.f/255.f * t, 30.f/255.f * t, 120.f/255.f * t, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+
     }
 
     glDisable(GL_SCISSOR_TEST);
@@ -182,7 +192,9 @@ void SceneGame::Render() const {
 
     // Stars — ImGui draws these on top of 3D (fine; they're small background dots)
     // The title has its own 3D stars, the normal ones take over near the end of the title move
-    if (!TitleOn() || titleShot->Show2DStars()) environment->Render();
+    // During the game the journey has its own stars, so the old dots only show in the warp (the streaks)
+    const bool journeyStars = journeyReady && !TitleOn() && !environment->IsWarpActive();
+    if ((!TitleOn() || titleShot->Show2DStars()) && !journeyStars) environment->Render();
 }
 
 // F8: the look tuner. Move the sliders while playing, then send the numbers so they become the defaults.

@@ -148,48 +148,25 @@ public:
             "uniform float asciiSize;\n"
             "uniform float asciiEdge;\n"
             "uniform float asciiWind;\n"
-            "uniform sampler2D glyphs;\n"   // the letters, side by side, 6 x 12 pixels each (made in MakeGlyphs)
+            "uniform sampler2D glyphs;\n"
+            "uniform sampler2D cells;\n"     // the ASCII cell pass result (one texel per letter box)   // the letters, side by side, 6 x 12 pixels each (made in MakeGlyphs)
             "const float bayer[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0);\n"
             "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
             "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
             "float bright(vec3 c){ return max(c.r, max(c.g, c.b)); }\n"
             // the average color of one letter box (9 samples), with a little of the glow so bright things get bigger
-            "vec3 box9(vec2 p, vec2 b){ vec3 a = vec3(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) a += texture(scene, p + vec2(i, j) * b * 0.33).rgb; return a / 9.0 + texture(bloom, p).rgb * glow * 0.5; }\n"
-            "float box4(vec2 p, vec2 b){ return bright(texture(scene, p + b * vec2(-0.25, -0.25)).rgb + texture(scene, p + b * vec2(0.25, -0.25)).rgb + texture(scene, p + b * vec2(-0.25, 0.25)).rgb + texture(scene, p + b * vec2(0.25, 0.25)).rgb) * 0.25; }\n"
+            // ASCII: the letter and its color for every box were worked out once per box by the cell pass (cellFrag).
+            // Here every screen pixel only reads its box and the letter picture (2 reads instead of about 26).
             "vec3 asciiArt(){\n"
             "  vec2 cellPx = vec2(6.0, 12.0) * asciiSize;\n"            // one letter box, in screen pixels
             "  vec2 fc = uv * res;\n"
             "  vec2 id = floor(fc / cellPx);\n"                          // which letter box this pixel is in
-            "  vec2 b  = cellPx / res;\n"                                // the box size in picture units
-            "  vec2 cc = (id + 0.5) * b;\n"
-            "  vec2 s  = 0.5 + (cc - 0.5) * (1.0 - zoom) + shake;\n"     // the shake moves the picture under the letters
-            "  vec3 avg = box9(s, b);\n"
-            "  float L = bright(avg);\n"
-            // the edge: how much brighter the next box is, left to right and down to up
-            "  float gx = box4(s + vec2(b.x, 0.0), b) - box4(s - vec2(b.x, 0.0), b);\n"
-            "  float gy = box4(s + vec2(0.0, b.y), b) - box4(s - vec2(0.0, b.y), b);\n"
-            "  float t = clamp((L - 0.1) / 0.9, 0.0, 1.0);\n"
-            // the wind: soft waves run through the lit letters, and now and then a letter flickers to its neighbour
-            "  float wave = sin(id.x * 0.35 + id.y * 0.18 - time * 4.0) * 0.5 + sin(id.x * 0.11 - id.y * 0.27 - time * 2.3) * 0.5;\n"
-            "  float flick = hash(id + floor(time * 7.0)) > 0.93 ? 0.12 : 0.0;\n"
-            "  float tw = t + (wave * 0.08 + flick) * asciiWind * step(0.001, t);\n"
-            "  int g = int(min(sqrt(clamp(tw, 0.0, 1.0)) * 13.0, 9.0));\n"
-            "  if (length(vec2(gx, gy)) > asciiEdge && L > 0.15) {\n"   // on an edge: a line letter along the edge
-            "    float a = mod(degrees(atan(gy, gx)) + 180.0, 180.0);\n"
-            "    g = 10 + int(mod(a + 22.5, 180.0) / 45.0);\n"         // | then \ then _ then /
-            "  }\n"
-            "  vec3 hue = avg / max(L, 0.001);\n"
-            "  float k = min(1.0, 0.5 + L * 1.5);\n"
-            // space dust: dim specks that blow from right to left through the empty space
-            "  if (g == 0 && asciiWind > 0.0) {\n"
-            "    float lane = hash(vec2(id.y, 7.0));\n"                   // every row has its own speed
-            "    float x = id.x + floor(time * (6.0 + lane * 14.0));\n"
-            "    if (hash(vec2(x, id.y)) > 0.996) { g = 1 + int(lane * 2.0); hue = vec3(0.45, 0.55, 0.9); k = 0.55 * asciiWind; }\n"
-            "  }\n"
+            "  vec4 cellData = texelFetch(cells, ivec2(id), 0);\n"       // rgb = the letter color, a = which letter
+            "  int g = int(cellData.a + 0.5);\n"
             "  ivec2 lp = ivec2(mod(fc, cellPx) / asciiSize);\n"         // the pixel inside the letter
             "  float ink = texelFetch(glyphs, ivec2(g * 6 + lp.x, lp.y), 0).r;\n"
-            "  vec3 col = ink * hue * k;\n"
-            "  vec2 c = cc - 0.5;\n"
+            "  vec3 col = ink * cellData.rgb;\n"
+            "  vec2 c = (id + 0.5) * cellPx / res - 0.5;\n"
             "  col *= 1.0 - vig * smoothstep(0.35, 1.0, length(c * vec2(res.x / res.y, 1.0)));\n"
             "  return col * (1.0 - fade);\n"
             "}\n"
@@ -224,7 +201,7 @@ public:
             "      else hue = (col.r - col.g) / (mx - mn) + 4.0;\n"
             "      hue *= 60.0;\n"
             "    }\n"
-            "    bool danger = sat > 0.6 && mx > 0.12 && (hue < 10.0 || hue > 260.0);\n"
+            "    bool danger = sat > 0.6 && mx > 0.3 && (hue < 10.0 || hue > 260.0);\n"   // bright only, so a faint purple nebula stays amber
             "    col = danger ? (k >= 2 ? vec3(1.0, 0.25, 0.2) : vec3(0.62, 0.08, 0.06)) : shade[k];\n"
             "  } else if (steps > 0.5) {\n"                              // fewer shades: round each color to its step,
             "    ivec2 q = ivec2(mod(cell, 4.0));\n"                     // the checker pattern decides which way the in between shades go
@@ -236,9 +213,58 @@ public:
             "  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n"
             "}\n";
 
+        // The ASCII cell pass: ONE pixel per letter box. It works out which letter the box gets and its color,
+        // so the expensive part (about 26 reads of the picture) runs once per box instead of once per screen pixel.
+        const char* cellFrag =
+            "#version 450 core\n"
+            "out vec4 fragColor;\n"
+            "uniform sampler2D scene;\n"
+            "uniform sampler2D bloom;\n"
+            "uniform float glow;\n"
+            "uniform float time;\n"
+            "uniform vec2 res;\n"
+            "uniform vec2 shake;\n"
+            "uniform float zoom;\n"
+            "uniform float asciiSize;\n"
+            "uniform float asciiEdge;\n"
+            "uniform float asciiWind;\n"
+            "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
+            "float bright(vec3 c){ return max(c.r, max(c.g, c.b)); }\n"
+            "vec3 box9(vec2 p, vec2 b){ vec3 a = vec3(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) a += texture(scene, p + vec2(i, j) * b * 0.33).rgb; return a / 9.0 + texture(bloom, p).rgb * glow * 0.5; }\n"
+            "float box4(vec2 p, vec2 b){ return bright(texture(scene, p + b * vec2(-0.25, -0.25)).rgb + texture(scene, p + b * vec2(0.25, -0.25)).rgb + texture(scene, p + b * vec2(-0.25, 0.25)).rgb + texture(scene, p + b * vec2(0.25, 0.25)).rgb) * 0.25; }\n"
+            "void main(){\n"
+            "  vec2 cellPx = vec2(6.0, 12.0) * asciiSize;\n"
+            "  vec2 id = floor(gl_FragCoord.xy);\n"                     // this pixel IS one letter box
+            "  vec2 b  = cellPx / res;\n"
+            "  vec2 cc = (id + 0.5) * b;\n"
+            "  vec2 s  = 0.5 + (cc - 0.5) * (1.0 - zoom) + shake;\n"
+            "  vec3 avg = box9(s, b);\n"
+            "  float L = bright(avg);\n"
+            "  float gx = box4(s + vec2(b.x, 0.0), b) - box4(s - vec2(b.x, 0.0), b);\n"
+            "  float gy = box4(s + vec2(0.0, b.y), b) - box4(s - vec2(0.0, b.y), b);\n"
+            "  float t = clamp((L - 0.1) / 0.9, 0.0, 1.0);\n"
+            "  float wave = sin(id.x * 0.35 + id.y * 0.18 - time * 4.0) * 0.5 + sin(id.x * 0.11 - id.y * 0.27 - time * 2.3) * 0.5;\n"
+            "  float flick = hash(id + floor(time * 7.0)) > 0.93 ? 0.12 : 0.0;\n"
+            "  float tw = t + (wave * 0.08 + flick) * asciiWind * step(0.001, t);\n"
+            "  int g = int(min(sqrt(clamp(tw, 0.0, 1.0)) * 13.0, 9.0));\n"
+            "  if (length(vec2(gx, gy)) > asciiEdge && L > 0.15) {\n"
+            "    float a = mod(degrees(atan(gy, gx)) + 180.0, 180.0);\n"
+            "    g = 10 + int(mod(a + 22.5, 180.0) / 45.0);\n"
+            "  }\n"
+            "  vec3 hue = avg / max(L, 0.001);\n"
+            "  float k = min(1.0, 0.5 + L * 1.5);\n"
+            "  if (g == 0 && asciiWind > 0.0) {\n"
+            "    float lane = hash(vec2(id.y, 7.0));\n"
+            "    float x = id.x + floor(time * (6.0 + lane * 14.0));\n"
+            "    if (hash(vec2(x, id.y)) > 0.996) { g = 1 + int(lane * 2.0); hue = vec3(0.45, 0.55, 0.9); k = 0.55 * asciiWind; }\n"
+            "  }\n"
+            "  fragColor = vec4(hue * k, float(g));\n"
+            "}\n";
+
         MakeGlyphs();
         blurProg = IntroGl::BuildProgram(fsVert, blurFrag, "blur");
         compProg = IntroGl::BuildProgram(fsVert, compFrag, "composite");
+        cellProg = IntroGl::BuildProgram(fsVert, cellFrag, "asciiCells");
         glGenVertexArrays(1, &emptyVao);
         return blurProg != 0 && compProg != 0;
     }
@@ -249,6 +275,8 @@ public:
         FreeTarget(focusB);
         FreeTarget(bloomA);
         FreeTarget(bloomB);
+        FreeTarget(cells);
+        if (cellProg)  { glDeleteProgram(cellProg);          cellProg = 0; }
         if (glyphTex)  { glDeleteTextures(1, &glyphTex);     glyphTex = 0; }
         if (blurProg)  { glDeleteProgram(blurProg);          blurProg = 0; }
         if (compProg)  { glDeleteProgram(compProg);          compProg = 0; }
@@ -303,6 +331,36 @@ public:
         Blur(bloomB.tex, bloomA, wide / (float)scene.w, 0.0f, 0.0f);
         Blur(bloomA.tex, bloomB, 0.0f, wide / (float)scene.h, 0.0f);
 
+        // ASCII: work out every letter box once (a small picture, one pixel per box)
+        const bool doAscii = p.ascii > 0.5f && cellProg != 0;
+        if (doAscii) {
+            const float size = std::max(1.0f, std::floor(p.asciiSize));
+            const int cw = std::max(1, (int)std::ceil(vpW / (6.0f * size)));
+            const int ch = std::max(1, (int)std::ceil(vpH / (12.0f * size)));
+            if (cw != cells.w || ch != cells.h) {
+                MakeTarget(cells, cw, ch, false);
+                glBindTexture(GL_TEXTURE_2D, cells.tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, cells.fbo);
+            glViewport(0, 0, cells.w, cells.h);
+            glUseProgram(cellProg);
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, scene.tex);
+            glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, bloomB.tex);
+            glUniform1i(glGetUniformLocation(cellProg, "scene"), 0);
+            glUniform1i(glGetUniformLocation(cellProg, "bloom"), 2);
+            glUniform1f(glGetUniformLocation(cellProg, "glow"), p.glow);
+            glUniform1f(glGetUniformLocation(cellProg, "time"), p.time);
+            glUniform2f(glGetUniformLocation(cellProg, "res"), (float)vpW, (float)vpH);
+            glUniform2f(glGetUniformLocation(cellProg, "shake"), p.shakeX, p.shakeY);
+            glUniform1f(glGetUniformLocation(cellProg, "zoom"), p.zoom);
+            glUniform1f(glGetUniformLocation(cellProg, "asciiSize"), size);
+            glUniform1f(glGetUniformLocation(cellProg, "asciiEdge"), p.asciiEdge);
+            glUniform1f(glGetUniformLocation(cellProg, "asciiWind"), p.asciiWind);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+
         // onto the real screen
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(vpX, vpY, vpW, vpH);
@@ -334,6 +392,9 @@ public:
         glUniform1f(glGetUniformLocation(compProg, "asciiWind"), p.asciiWind);
         glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, glyphTex);
         glUniform1i(glGetUniformLocation(compProg, "glyphs"), 3);
+        glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, cells.tex);
+        glUniform1i(glGetUniformLocation(compProg, "cells"), 4);
+        if (!doAscii) glUniform1f(glGetUniformLocation(compProg, "ascii"), 0.0f);   // no cell pass, no letters
         // pixel art: blow the small picture up with hard edges (no smoothing between pixels)
         const GLint filter = p.pixel > 0.5f ? GL_NEAREST : GL_LINEAR;
         glActiveTexture(GL_TEXTURE0);
@@ -345,6 +406,7 @@ public:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         }
 
+        glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
@@ -361,7 +423,9 @@ private:
     };
 
     Target scene, focusA, focusB, bloomA, bloomB;
+    Target cells;          // ASCII: one texel per letter box (the letter and its color)
     GLuint blurProg = 0, compProg = 0, emptyVao = 0;
+    GLuint cellProg = 0;
     GLuint glyphTex = 0;   // the ASCII letters
 
     // The 14 ASCII letters, drawn by hand as tiny 6 x 12 pixel pictures (no font file needed).

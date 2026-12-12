@@ -30,6 +30,7 @@
 #include "SoundManager.h"
 #include "TitleShot.h"
 #include "IntroPost.h"
+#include "SpaceJourney.h"
 #include "Particles.h"
 #include <vector>
 #include <memory>
@@ -148,6 +149,8 @@ private:
 	// and the effects are glowing particles (Particles.h)
 	mutable IntroPost post;
 	bool  postReady = false;
+	mutable SpaceJourney journey;   // the background of the whole level: random planets, a black hole, comets, the nebula
+	bool  journeyReady = false;
 	mutable Particles particles;
 	struct Look {
 		bool  on        = true;     // the lens on or off (F8 tuner), to compare
