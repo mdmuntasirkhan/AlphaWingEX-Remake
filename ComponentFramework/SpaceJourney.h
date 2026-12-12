@@ -1,15 +1,15 @@
 #pragma once
 // SpaceJourney.h: the background of the whole level, a journey through space that never repeats the same way.
 //
-// The sky is drawn by one shader (shaders/spaceJourneyFrag.glsl), only from math, no image files:
-// a swirling nebula, two star layers, dust streaks close to the camera, and the "bodies" that drift past:
-// lava worlds with glowing cracks, gas giants with a storm and two moons, ice worlds with an aurora,
-// ringed planets, and now and then a black hole that bends the space around it. Every planet rotates.
+// The sky is drawn by one shader (shaders/spaceJourneyFrag.glsl): a swirling nebula, two star layers, dust streaks
+// close to the camera, and the "bodies" that drift past. The planets use real texture maps (textures/space, from
+// Solar System Scope, CC BY 4.0): lava worlds and desert worlds, gas giants with two moons, ice giants, ringed planets,
+// and now and then a black hole, ray traced like Gargantua in Interstellar. Every planet rotates.
 //
 // This file decides WHAT is in the sky, with a random number generator, so every run is different:
 //   - a new body comes in from the right after a random gap, of a random kind (never the same kind twice in a row),
 //     with a random size, height, spin, ring tilt and color
-//   - comets fly past at random times
+//   - an asteroid tumbles past at random times
 //   - the nebula slowly changes color now and then
 // Far things drift slowly and near things fast (parallax). Bigger bodies feel closer, so they drift faster.
 //
@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 #include "IntroPost.h"      // IntroGl::BuildProgram
+#include <SDL3_image/SDL_image.h>
 
 class SpaceJourney {
 public:
@@ -59,6 +60,7 @@ public:
         prog = IntroGl::BuildProgram(vert, frag.c_str(), "spaceJourney");
         if (!prog) return false;
         glGenVertexArrays(1, &vao);
+        LoadTextures();
         rng.seed(std::random_device{}());   // a new sky every run
         Reset();
         return true;
@@ -66,6 +68,7 @@ public:
 
     void OnDestroy() {
         FreeSky();
+        for (Tex& t : textures) { if (t.id) glDeleteTextures(1, &t.id); t.id = 0; }
         if (vao)      { glDeleteVertexArrays(1, &vao); vao = 0; }
         if (prog)     { glDeleteProgram(prog); prog = 0; }
     }
@@ -110,10 +113,10 @@ public:
             untilNext = Rand(kGapMin, kGapMax);
         }
 
-        // comets at random times
+        // an asteroid at random times (still called "comet" in the code and the shader)
         if (cometOn) {
-            cometPos.x += cometDir.x * 3.5f * dt * std::max(speed, 0.3f);
-            cometPos.y += cometDir.y * 3.5f * dt * std::max(speed, 0.3f);
+            cometPos.x += cometDir.x * 2.2f * dt * std::max(speed, 0.3f);
+            cometPos.y += cometDir.y * 2.2f * dt * std::max(speed, 0.3f);
             if (cometPos.x < -halfW - 16.0f || std::fabs(cometPos.y) > 12.0f) cometOn = false;
         } else if ((cometTimer -= dt * speed) <= 0.0f) {
             cometOn = true;
@@ -161,6 +164,7 @@ public:
         glBindFramebuffer(GL_FRAMEBUFFER, skyFbo);
         glViewport(0, 0, skyW, skyH);
         glUniform1i(glGetUniformLocation(prog, "passMode"), 0);
+        glUniform1f(glGetUniformLocation(prog, "pixWorld"), kViewH / (float)skyH);
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         // pass 1: full size
@@ -170,8 +174,16 @@ public:
         glBindTexture(GL_TEXTURE_2D, skyTex);
         glUniform1i(glGetUniformLocation(prog, "sky"), 0);
         glUniform1i(glGetUniformLocation(prog, "passMode"), 1);
+        glUniform1f(glGetUniformLocation(prog, "pixWorld"), kViewH / (float)std::max(1, vp[3]));
+        for (int i = 0; i < kTexCount; i++) {   // the planet textures on units 1 to 10
+            glActiveTexture(GL_TEXTURE1 + i);
+            glBindTexture(GL_TEXTURE_2D, textures[i].id);
+            glUniform1i(glGetUniformLocation(prog, textures[i].uniform), 1 + i);
+        }
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
+        for (int i = kTexCount - 1; i >= 0; i--) { glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, 0); }
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindVertexArray(0);
         glUseProgram(0);
@@ -289,6 +301,43 @@ private:
         glUniform1f(glGetUniformLocation(prog, "nebSeed"), nebSeed);
         glUniform4f(glGetUniformLocation(prog, "comet"), cometPos.x, cometPos.y, cometDir.x, cometDir.y);
         glUniform1f(glGetUniformLocation(prog, "cometOn"), cometOn ? 1.0f : 0.0f);
+    }
+    // The planet textures. The file names are the ones from solarsystemscope.com/textures (2K versions).
+    static constexpr int kTexCount = 10;
+    struct Tex { const char* uniform; const char* file; GLuint id; };
+    Tex textures[kTexCount] = {
+        { "texSun",     "textures/space/2k_sun.jpg",               0 },
+        { "texVenus",   "textures/space/2k_venus_surface.jpg",     0 },
+        { "texMars",    "textures/space/2k_mars.jpg",              0 },
+        { "texGas",     "textures/space/2k_jupiter.jpg",           0 },
+        { "texNeptune", "textures/space/2k_neptune.jpg",           0 },
+        { "texUranus",  "textures/space/2k_uranus.jpg",            0 },
+        { "texSaturn",  "textures/space/2k_saturn.jpg",            0 },
+        { "texRing",    "textures/space/2k_saturn_ring_alpha.png", 0 },
+        { "texMoon",    "textures/space/2k_moon.jpg",              0 },
+        { "texMercury", "textures/space/2k_mercury.jpg",           0 },
+    };
+    void LoadTextures() {
+        for (Tex& t : textures) {
+            SDL_Surface* raw = IMG_Load(t.file);
+            if (!raw) { std::cout << "SpaceJourney: " << t.file << " is missing (that planet will be dark)\n"; continue; }
+            SDL_Surface* s = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);   // always 4 bytes a pixel, top row first
+            SDL_DestroySurface(raw);
+            if (!s) continue;
+            glGenTextures(1, &t.id);
+            glBindTexture(GL_TEXTURE_2D, t.id);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, s->pitch / 4);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, s->w, s->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, s->pixels);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            glGenerateMipmap(GL_TEXTURE_2D);   // smaller copies, so far away planets do not shimmer
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);           // around the planet
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);    // the poles
+            SDL_DestroySurface(s);
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
     }
     // the small sky picture (made when the size changes, so it is mutable in the const Render)
     mutable GLuint skyFbo = 0, skyTex = 0;

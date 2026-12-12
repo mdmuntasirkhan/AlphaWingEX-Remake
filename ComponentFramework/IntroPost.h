@@ -112,9 +112,11 @@ public:
             "void main(){\n"
             "  vec3 sum = vec3(0.0);\n"
             "  float wsum = 0.0;\n"
-            "  for (int i = -4; i <= 4; i++) {\n"
+            "  vec2 dy = vec2(0.0, 1.0 / float(textureSize(src, 0).y));\n"   // the first glow pass reads the big picture: 2 rows (4 with the smoothing),
+            "  for (int i = -4; i <= 4; i++) {\n"                              // so thin bright lines between the small rows still glow and do not flicker
             "    float w = exp(-float(i * i) / 8.0);\n"   // a gaussian: the outer taps count less
-            "    vec3 c = texture(src, uv + stepUV * float(i)).rgb;\n"
+            "    vec2 q = uv + stepUV * float(i);\n"
+            "    vec3 c = thr > 0.0 ? (texture(src, q + dy).rgb + texture(src, q - dy).rgb) * 0.5 : texture(src, q).rgb;\n"
             "    c = max(c - vec3(thr), vec3(0.0));\n"
             "    sum += c * w;\n"
             "    wsum += w;\n"
@@ -152,7 +154,7 @@ public:
             "uniform sampler2D cells;\n"     // the ASCII cell pass result (one texel per letter box)   // the letters, side by side, 6 x 12 pixels each (made in MakeGlyphs)
             "const float bayer[16] = float[16](0.0,8.0,2.0,10.0, 12.0,4.0,14.0,6.0, 3.0,11.0,1.0,9.0, 15.0,7.0,13.0,5.0);\n"
             "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
-            "vec3 pic(vec2 p){ return mix(texture(scene, p).rgb, texture(focus, p).rgb, focusMix); }\n"
+            "vec3 pic(vec2 p){ vec3 a = texture(scene, p).rgb; return focusMix > 0.0 ? mix(a, texture(focus, p).rgb, focusMix) : a; }\n"
             "float bright(vec3 c){ return max(c.r, max(c.g, c.b)); }\n"
             // the average color of one letter box (9 samples), with a little of the glow so bright things get bigger
             // ASCII: the letter and its color for every box were worked out once per box by the cell pass (cellFrag).
@@ -177,10 +179,8 @@ public:
             "  vec2 cell = floor(s * srcRes);\n"                         // which big pixel we are in
             "  if (pixel > 0.5) { s = (cell + 0.5) / srcRes; c = s - 0.5; }\n"   // the whole big pixel reads one spot, so it is one flat color
             "  vec2 o = c * fringe * (0.3 + 4.0 * dot(c, c)) * (1.0 - pixel);\n"  // red and blue slide apart toward the edges, like a real lens (not in pixel art)
-            "  vec3 col;\n"
-            "  col.r = pic(s + o).r;\n"
-            "  col.g = pic(s).g;\n"
-            "  col.b = pic(s - o).b;\n"
+            "  vec3 col = pic(s);\n"                                     // one read when the color fringe is off (it is, by default)
+            "  if (dot(o, o) > 1e-10) { col.r = pic(s + o).r; col.b = pic(s - o).b; }\n"
             "  col += texture(bloom, s).rgb * glow;\n"
             "  float d = length(c * vec2(res.x / res.y, 1.0));\n"
             "  col *= 1.0 - vig * smoothstep(0.35, 1.0, d);\n"
@@ -295,8 +295,12 @@ public:
             MakeTarget(scene,  fw, fh, true);
             MakeTarget(focusA, fw, fh, false);
             MakeTarget(focusB, fw, fh, false);
-            MakeTarget(bloomA, std::max(2, fw / 2), std::max(2, fh / 2), false);
-            MakeTarget(bloomB, std::max(2, fw / 2), std::max(2, fh / 2), false);
+            // the glow is soft, so it is worked out on a small picture: never bigger than a quarter of the screen
+            // (Smooth was half the screen, 4 times more work for a glow that looks the same)
+            const int bw = std::max(2, std::min(fw / 2, w / 4));
+            const int bh = std::max(2, std::min(fh / 2, h / 4));
+            MakeTarget(bloomA, bw, bh, false);
+            MakeTarget(bloomB, bw, bh, false);
         }
         glBindFramebuffer(GL_FRAMEBUFFER, scene.fbo);
         glViewport(0, 0, scene.w, scene.h);
