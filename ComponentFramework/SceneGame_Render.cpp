@@ -259,6 +259,7 @@ void SceneGame::DrawLookBadge() {
 }
 
 void SceneGame::DrawGui() {
+    Fonts::SetLook(look.style);   // the text follows the look: Exo 2 when Smooth, the pixel font when Pixel or ASCII (and ASCII titles)
     if (showLookTuner) DrawLookTuner();
     DrawLookBadge();
     // the title shows only the title and the menu: no debug window

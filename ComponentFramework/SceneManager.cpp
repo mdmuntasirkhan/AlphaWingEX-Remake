@@ -98,20 +98,31 @@ bool SceneManager::Initialize(std::string name, int width, int height) {
 	ImGui::CreateContext();
 	ImGui::StyleColorsDark();
 
-	// Load Exo 2 at four sizes for crisp text at every scale.
-	// Place fonts/Exo2-Regular.ttf in ComponentFramework/fonts/ to activate.
-	// Falls back to the built-in ImGui default if the file is missing.
+	// Two font sets (see Fonts.h): Exo 2 for the Smooth look, the FSEX302 pixel font for the Pixel and ASCII looks.
+	// Falls back to the built-in ImGui default if Exo 2 is missing, and to Exo 2 if the pixel font is missing.
 	{
 		ImGuiIO& io = ImGui::GetIO();
-		Fonts::body = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 14.0f);
-		if (!Fonts::body) {
+		Fonts::Set& s = Fonts::smoothSet;
+		s.body = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 14.0f);
+		if (!s.body) {
 			io.Fonts->AddFontDefault();
 		} else {
-			Fonts::medium = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 22.0f);
-			Fonts::large  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 32.0f);
-			Fonts::title  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 40.0f);
-			Fonts::huge   = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 72.0f);
+			s.medium = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 22.0f);
+			s.large  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 32.0f);
+			s.title  = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 40.0f);
+			s.huge   = io.Fonts->AddFontFromFileTTF("fonts/Exo2-Regular.ttf", 72.0f);
 		}
+		Fonts::Set& p = Fonts::pixelSet;
+		p.body = io.Fonts->AddFontFromFileTTF("fonts/FSEX302.ttf", 16.0f);
+		if (p.body) {
+			p.medium = io.Fonts->AddFontFromFileTTF("fonts/FSEX302.ttf", 24.0f);
+			p.large  = io.Fonts->AddFontFromFileTTF("fonts/FSEX302.ttf", 32.0f);
+			p.title  = io.Fonts->AddFontFromFileTTF("fonts/FSEX302.ttf", 48.0f);
+			p.huge   = io.Fonts->AddFontFromFileTTF("fonts/FSEX302.ttf", 64.0f);
+		} else {
+			p = s;   // no pixel font file: the pixel looks use Exo 2 too
+		}
+		Fonts::Use(false);   // start smooth (the intro); the game scene switches to its look
 	}
 
 	ImGui_ImplSDL3_InitForOpenGL(window->getWindow(), SDL_GL_GetCurrentContext());

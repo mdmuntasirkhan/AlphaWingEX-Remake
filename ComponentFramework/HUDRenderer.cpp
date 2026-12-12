@@ -11,6 +11,8 @@
 #include "HUDRenderer.h"
 #include "imgui.h"
 #include "SaveData.h"
+#include "Fonts.h"
+#include "AsciiBanner.h"
 #include "SceneSwitcher.h"
 #include "GameConstants.h"
 #include "Version.h"
@@ -284,6 +286,7 @@ void HUDRenderer::DrawPauseMenu() {
     ImGuiIO& io   = ImGui::GetIO();
         float    panW = 380.0f;
         float    panH = pauseShowSettings ? 640.0f : 275.0f;
+        if (Fonts::IsAscii()) panH += 50.0f;   // the ASCII art title is taller
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -298,11 +301,21 @@ void HUDRenderer::DrawPauseMenu() {
         float btnX   = 8.0f;
 
         // "PAUSED" — large centred title, same style as title screen
-        ImGui::SetWindowFontScale(2.0f);
-        ImVec2 tSz = ImGui::CalcTextSize("PAUSED");
-        ImGui::SetCursorPosX((innerW - tSz.x) * 0.5f);
-        ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "PAUSED");
-        ImGui::SetWindowFontScale(1.0f);
+        if (Fonts::IsAscii() && Fonts::body) {
+            // ASCII look: the title as ASCII art, then an empty box of the same size so the buttons go under it
+            const float s = 16.0f;
+            const ImVec2 bs = AsciiBanner::Size(Fonts::body, "PAUSED", s);
+            const ImVec2 top = ImGui::GetCursorScreenPos();
+            AsciiBanner::Draw(ImGui::GetWindowDrawList(), Fonts::body, s, ImVec2(top.x + innerW * 0.5f, top.y),
+                              "PAUSED", IM_COL32(0, 217, 255, 255), ImGui::GetTime());
+            ImGui::Dummy(ImVec2(innerW, bs.y));
+        } else {
+            ImGui::SetWindowFontScale(2.0f);
+            ImVec2 tSz = ImGui::CalcTextSize("PAUSED");
+            ImGui::SetCursorPosX((innerW - tSz.x) * 0.5f);
+            ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "PAUSED");
+            ImGui::SetWindowFontScale(1.0f);
+        }
 
         ImGui::Spacing();
         ImGui::Separator();
@@ -451,17 +464,28 @@ void HUDRenderer::DrawGameOver() {
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(400, 220), ImGuiCond_Always);
+        // the ASCII art title needs a wider and taller window
+        ImGui::SetNextWindowSize(Fonts::IsAscii() ? ImVec2(480, 280) : ImVec2(400, 220), ImGuiCond_Always);
         ImGui::Begin("##gameover", nullptr,
             ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoMove   |
             ImGuiWindowFlags_NoTitleBar);
 
-        ImGui::SetWindowFontScale(2.0f);
-        ImVec2 goSz = ImGui::CalcTextSize("GAME OVER");
-        ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - goSz.x) * 0.5f);
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "GAME OVER");
-        ImGui::SetWindowFontScale(1.0f);
+        if (Fonts::IsAscii() && Fonts::body) {
+            const float s = 16.0f;
+            const float availW = ImGui::GetContentRegionAvail().x;
+            const ImVec2 bs = AsciiBanner::Size(Fonts::body, "GAME OVER", s);
+            const ImVec2 top = ImGui::GetCursorScreenPos();
+            AsciiBanner::Draw(ImGui::GetWindowDrawList(), Fonts::body, s, ImVec2(top.x + availW * 0.5f, top.y),
+                              "GAME OVER", IM_COL32(255, 40, 40, 255), ImGui::GetTime());
+            ImGui::Dummy(ImVec2(availW, bs.y));
+        } else {
+            ImGui::SetWindowFontScale(2.0f);
+            ImVec2 goSz = ImGui::CalcTextSize("GAME OVER");
+            ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - goSz.x) * 0.5f);
+            ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "GAME OVER");
+            ImGui::SetWindowFontScale(1.0f);
+        }
 
         ImGui::Spacing();
         ImGui::SetCursorPosX(100);

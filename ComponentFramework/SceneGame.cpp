@@ -376,6 +376,7 @@ void SceneGame::OnDestroy() {
     Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
     post.OnDestroy();
     particles.OnDestroy();
+    Fonts::SetLook(0);   // other scenes (intro, logos) use the smooth look and fonts
 
     // On a complete death: reset only run-specific fields so the next load starts fresh.
     // highScore was committed at gameover detection; shard pile was saved at last life loss.
