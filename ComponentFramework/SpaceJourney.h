@@ -48,6 +48,7 @@ public:
     static constexpr float kFeatureTimeMax = 30.0f;
     static constexpr float kSmallTimeMin   = 16.0f;   // seconds a small planet takes to cross the screen
     static constexpr float kSmallTimeMax   = 24.0f;
+    static constexpr float kTitleHoleCycle = 900.0f;  // the title's black hole crosses the screen once every 15 minutes
     static constexpr float kCalmMin        = 3.0f;    // seconds of calm between two beats
     static constexpr float kCalmMax        = 6.0f;
     static constexpr float kFeatureShare   = 0.7f;    // how many of the shows are a big planet (the rest are small groups)
@@ -100,6 +101,8 @@ public:
     // The hyperspace jump inside this sky: 0 = normal, 1 = full jump (long streaks, the planets left behind).
     // While it is up the journey flies much faster and no new planets come in.
     void SetWarp(float w) { warp = std::clamp(w, 0.0f, 1.0f); }
+    // Sky detail High or Ultra: the black hole is traced at full screen size (sharp). Low or Medium: on the small picture (cheap).
+    void SetSharpHole(bool on) { sharpHole = on; }
     float Warp() const { return warp; }
 
     // Back to the start of a journey: the sun behind you, the first planet soon.
@@ -131,6 +134,31 @@ public:
     // are what you look at), on from the title. They fade in and out; while they are off they wait (nothing drifts away).
     void SetBodiesVisible(bool on) { bodiesTarget = on ? 1.0f : 0.0f; }
 
+    // The title's own scene: the first thing the player meets is a black hole (Gargantua) with a gas giant and its
+    // moons below it. They stay where they are (only turning, the disk swirling, the moons going round), so the title
+    // can sit for hours with no cut and no repeat. When the pilot starts, ReleaseTitle sends them flying past, the
+    // jump takes over, and they are gone before the level (no pull on the ship in the game).
+    void StageTitle() {
+        bodies.clear(); pending.clear();
+        Body hole; hole.kind = BLACK_HOLE; hole.r = 0.72f; hole.x = -2.0f; hole.y = 3.4f; hole.drift = 0.0f;   // smaller: far away, calm
+        hole.spin = 0.2f; hole.tilt = 0.0f; hole.seed = Rand(0.0f, 100.0f); hole.hue = 0.0f;
+        // only a corner of the gas giant shows (about a quarter of it), so the title stays calm
+        Body giant; giant.kind = GAS; giant.r = 3.6f; giant.x = -HalfWidth() + 0.25f * 3.6f; giant.y = -kViewH * 0.5f + 0.25f * 3.6f; giant.drift = 0.0f;
+        giant.spin = 0.18f; giant.tilt = 0.12f; giant.seed = Rand(0.0f, 100.0f); giant.hue = 0.0f;
+        bodies.push_back(giant);
+        bodies.push_back(hole);
+        lastKind = BLACK_HOLE;
+        titleHold = true; titleStaged = true;
+        beat = CALM; beatTimer = 4.0f; lastShow = CLUSTER;
+    }
+    void ReleaseTitle() {
+        if (!titleHold) return;
+        titleHold = false;
+        const float halfW = HalfWidth();
+        for (Body& b : bodies) b.drift = (b.x + halfW + Extent(b) + 1.0f) / (3.5f * kSpeed);   // gone off the left in about 3.5 s
+    }
+    bool TitleHeld() const { return titleHold; }
+
     // speed: 1 = normal, 0 = stopped (for example during the warp)
     void Update(float dt, float speed) {
         time += dt;
@@ -139,6 +167,19 @@ public:
         const float step = dt * kSpeed * speed;
         journey += step * (1.0f + warp * warp * 30.0f);   // the stars rush past in the jump
         if (bodiesTarget < 0.5f) return;                  // the planets wait until they are shown (the stars still move)
+        if (titleHold) {
+            // the title scene: the gas giant stays in its corner; the black hole crosses the screen very slowly,
+            // once every kTitleHoleCycle seconds, and comes back from the right (off screen, so it is never seen jumping)
+            const float halfW = HalfWidth();
+            for (Body& b : bodies) {
+                if (b.kind != BLACK_HOLE) continue;
+                const float path = 2.0f * halfW + 2.0f * Extent(b);
+                b.x -= dt * path / kTitleHoleCycle;
+                if (b.x < -halfW - Extent(b)) b.x += path;
+            }
+            return;
+        }
+        if (titleStaged && warp > 0.95f) { bodies.clear(); titleStaged = false; }   // the title planets are left behind in the jump
 
         // everything drifts left, at its own speed, and is dropped when it is gone
         for (Body& b : bodies) b.x -= step * b.drift;
@@ -418,6 +459,7 @@ private:
         glUniform1f(glGetUniformLocation(prog, "fade"), fade);
         glUniform1f(glGetUniformLocation(prog, "warp"), warp);
         glUniform1f(glGetUniformLocation(prog, "bodyFade"), bodyFade);
+        glUniform1f(glGetUniformLocation(prog, "holeSharp"), sharpHole ? 1.0f : 0.0f);
 
         float a[kMaxBodies * 4] = {}, b[kMaxBodies * 4] = {};
         const int n = std::min((int)bodies.size(), kMaxBodies);
@@ -507,6 +549,8 @@ private:
     float fadeRate = 0.8f;
     float bodyFade = 0.0f, bodiesTarget = 1.0f;
     bool  created = false, ready = false;
+    bool  titleHold = false, titleStaged = false;
+    bool  sharpHole = true;
     Beat  beat = CALM, lastShow = CALM;
     float beatTimer = 6.0f, lastCross = 30.0f;
     std::vector<Pending> pending;

@@ -145,6 +145,7 @@ private:
 	// The HUD fly-in: nothing is on screen at the start, the pieces float in and snap onto the ship during the opening jump
 	HudAssemble hudAssemble;
 	bool titleWarpStarted = false;   // the title has started the one long opening jump
+	bool titleSkyStaged = false;     // the title's black hole and gas giant are placed in the space journey
 
 	// The look of the game: the whole picture goes through a camera lens (glow, grain, dark edges, the shake),
 	// and the effects are glowing particles (Particles.h)

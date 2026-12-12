@@ -25,7 +25,8 @@ private:
     enum Page { PAGE_FMOD = 0, PAGE_BUILT_WITH, PAGE_NOTICE, PAGE_COUNT };
 
     // seconds each page stays (including the fades), and the black pause between pages
-    static constexpr float kPageSeconds[PAGE_COUNT] = { 4.4f, 4.8f, 4.2f };
+    // The notice: 8 seconds (he asked for 8); a fast reader holds a key and is through in about 2 seconds.
+    static constexpr float kPageSeconds[PAGE_COUNT] = { 4.4f, 4.8f, 8.0f };
     static constexpr float kFadeSeconds = 0.8f;
     static constexpr float kGapSeconds  = 0.3f;
     static constexpr float kSkipFadeSeconds = 0.45f;    // the quick fade to black when a page is skipped
@@ -40,8 +41,8 @@ private:
     // The notice: holding any key (or a mouse button) makes its square fill faster and faster (1x up to kMaxHoldBoost)
     float  holdBoost = 1.0f;
     bool   holding = false;
-    static constexpr float kMaxHoldBoost = 9.0f;    // the fastest the notice runs while a key is held
-    static constexpr float kHoldRampPerSec = 7.0f;  // how fast it speeds up while held (slowly at first, then faster)
+    static constexpr float kMaxHoldBoost = 16.0f;   // the fastest the notice runs while a key is held (about 2 s to the end)
+    static constexpr float kHoldRampPerSec = 10.0f; // how fast it speeds up while held (slowly at first, then faster)
     int    skipTarget = 0;        // the page that starts after the skip fade
     float  skipT = 0.0f;          // seconds since the skip started
 

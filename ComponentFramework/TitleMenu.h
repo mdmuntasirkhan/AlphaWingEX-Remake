@@ -40,6 +40,8 @@ public:
 private:
     enum class Page { MAIN, NEW_GAME, LOAD, SETTINGS, CREDITS };
     bool pageOpen = false;   // BeginPage pushed the big menu text (EndPage pops it)
+    static constexpr float kPageBottom = 0.93f;   // a page never goes lower than this (part of the screen height); the hint is under it
+    int  settingsTab = 0;    // the Settings page: 0 AUDIO, 1 VIDEO, 2 GRAPHICS
 
     Result DrawMain(float alpha, bool canUse);
     Result DrawNewGame(float alpha, bool canUse);

@@ -159,29 +159,37 @@ bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
     ImGuiIO& io = ImGui::GetIO();
     // every page is as wide as its own content needs (it follows the text size), never wider than half the screen
     width = std::min(width, io.DisplaySize.x * 0.5f);
-    // on the right side of the screen, centered up and down, never past the right edge
-    // the top stays below the game title, the bottom above the ESC hint (a long page scrolls)
-    const float cx = std::min(io.DisplaySize.x * 0.80f, io.DisplaySize.x - width * 0.5f - 30.0f);
-    ImGui::SetNextWindowPos(ImVec2(cx, io.DisplaySize.y * 0.27f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, io.DisplaySize.y * 0.60f));
+    // The game name above never moves: every page opens exactly where the main menu box starts (Theme::TitleLayout),
+    // under the same middle line, never past the right edge. The bottom stays above the hint (a long page scrolls).
+    const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+    const float top = L.rowsTop - L.pad;
+    const float cx = std::min(L.cx, io.DisplaySize.x - width * 0.5f - 30.0f);
+    ImGui::SetNextWindowPos(ImVec2(cx, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, io.DisplaySize.y * kPageBottom - top));
     const bool open = ImGui::Begin(id, nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
     if (open) {
         Theme::DecorateWindow();   // the border of the look that is on
-        Theme::Title(heading);     // the page title in that look
+        Theme::Title(heading);     // the page title in that look: it is OUTSIDE the scrolling part, so it can never be hidden
         ImGui::Spacing();
         Theme::BeginMenu(id);      // the buttons on this page work with W/S (or the arrows) and Enter
         // everything inside the page in big, readable text
         ImGui::PushFont(Pick(Fonts::medium), Theme::MenuTextSize());
         Theme::PushMenuSpacing();
+        // The body of the page: as tall as it needs, but never taller than the room left under the title. On a small
+        // screen (or a very long page) only the body scrolls, with a scroll bar, and the title stays where it is.
+        const float winMaxH = io.DisplaySize.y * kPageBottom - top;
+        const float used = ImGui::GetCursorPosY() + ImGui::GetStyle().WindowPadding.y;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(60.0f, winMaxH - used)));
+        ImGui::BeginChild("##body", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoBackground);
         pageOpen = true;
     }
     return open;
 }
 
 void TitleMenu::EndPage() {
-    if (pageOpen) { Theme::PopMenuSpacing(); ImGui::PopFont(); pageOpen = false; }
+    if (pageOpen) { ImGui::EndChild(); Theme::PopMenuSpacing(); ImGui::PopFont(); pageOpen = false; }
     Theme::EndMenu();
     ImGui::End();
 }
@@ -190,7 +198,7 @@ void TitleMenu::DrawHint(const char* text, float alpha) {
     ImGuiIO& io = ImGui::GetIO();
     const float H = io.DisplaySize.y;
     const float hintSize = H * 0.022f;
-    DrawTracked(ImGui::GetForegroundDrawList(), Pick(Fonts::medium), hintSize, io.DisplaySize.x * 0.80f, H * 0.90f,
+    DrawTracked(ImGui::GetForegroundDrawList(), Pick(Fonts::medium), hintSize, io.DisplaySize.x * 0.80f, H * 0.955f,   // under every page (they end at kPageBottom)
                 text, Theme::Fade(Theme::Pal().hint, alpha), hintSize * 0.12f);
 }
 
@@ -207,12 +215,12 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
     const float cx       = W * 0.80f;
-    // the same text size as inside the pages (Theme::MenuTextSize), rows close together
-    const float itemSize = Theme::MenuTextSize();
-    const float rowH     = itemSize * 2.4f;   // some air around the text (1.75 old rows x 50 px was too much, 1.9 too tight)
-    const float step     = rowH * 1.22f;
-    const float rowW     = W * 0.28f;
-    const float y0       = H * 0.36f;
+    // the menu box is the bottom of one group with the game name (Theme::TitleLayout): same width, even rows
+    const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+    const float rowH     = L.rowH;
+    const float step     = L.step;
+    const float rowW     = L.boxW;
+    const float y0       = L.rowsTop;
     const bool  hasProfiles = !profiles.empty();
 
     auto overRow = [&](int i) {
@@ -240,7 +248,7 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
     }
 
     // the box behind the list, in the look that is on
-    const float pad = H * 0.022f;
+    const float pad = L.pad;
     Theme::Frame(dl, ImVec2(cx - rowW * 0.5f - pad, y0 - pad), ImVec2(cx + rowW * 0.5f + pad, y0 + (kItems - 1) * step + rowH + pad), alpha);
 
     for (int i = 0; i < kItems; i++) {
@@ -283,7 +291,8 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
 TitleMenu::Result TitleMenu::DrawNewGame(float alpha, bool canUse) {
     Result result = Result::NONE;
     const float W = ImGui::GetIO().DisplaySize.x;
-    const float panW = Theme::MenuTextSize() * 17.0f;   // fits "PILOT NAME" and the name box, no more
+    const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+    const float panW = std::max(L.boxW + 2.0f * L.pad, Theme::MenuTextSize() * 22.0f);   // START MISSION and BACK side by side fit
     const bool atCap = (int)profiles.size() >= SaveData::kMaxProfiles;
 
     PushStyle(alpha);
@@ -352,7 +361,8 @@ TitleMenu::Result TitleMenu::DrawNewGame(float alpha, bool canUse) {
 TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
     Result result = Result::NONE;
     ImGuiIO& io = ImGui::GetIO();
-    const float panW = Theme::MenuTextSize() * 19.0f;   // fits a name, a score and the X, no more
+    const Theme::TitleLayoutInfo LL = Theme::TitleLayout();
+    const float panW = std::max(LL.boxW + 2.0f * LL.pad, Theme::MenuTextSize() * 22.0f);   // the same width as New Game: a name, a score and the X
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
@@ -482,27 +492,52 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
     if (BeginPage("##tm_set", "SETTINGS", panW)) {
         const float innerW = ImGui::GetContentRegionAvail().x;
 
+        // Three tabs, so the page stays short and never runs off the screen: AUDIO, VIDEO, GRAPHICS.
+        // Click a tab, or switch with the left and right arrows (or A and D). The tab that is open is underlined.
+        {
+            static const char* tabs[3] = { "AUDIO##t0", "VIDEO##t1", "GRAPHICS##t2" };
+            const float sp = ImGui::GetStyle().ItemSpacing.x;
+            const float tw = (innerW - 2.0f * sp) / 3.0f;
+            for (int i = 0; i < 3; i++) {
+                if (i > 0) ImGui::SameLine();
+                if (Button(tabs[i], tw, 0.0f)) settingsTab = i;
+                if (settingsTab == i) {
+                    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(a.x, b.y - 4.0f), b, Theme::Pal().accent);
+                }
+            }
+            if (canUse && !ImGui::GetIO().WantTextInput) {
+                if (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_D)) settingsTab = (settingsTab + 1) % 3;
+                if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)  || ImGui::IsKeyPressed(ImGuiKey_A)) settingsTab = (settingsTab + 2) % 3;
+            }
+            ImGui::Spacing();
+        }
+
+        if (settingsTab == 0) {
         ImGui::Text("Music Volume");
         ImGui::SetNextItemWidth(innerW);
         if (ImGui::SliderFloat("##mv", &SaveData::current.musicVolume, 0.0f, 1.0f)) result = Result::VOLUMES_CHANGED;
         ImGui::Text("SFX Volume");
         ImGui::SetNextItemWidth(innerW);
         if (ImGui::SliderFloat("##sv", &SaveData::current.sfxVolume, 0.0f, 1.0f)) result = Result::VOLUMES_CHANGED;
+        }
 
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.45f, 0.88f, 1.0f, 1.0f), "VIDEO");
+        if (settingsTab == 1) {
 
+        // the labels sit in a column, the boxes start after the longest label
+        const float labelW = ImGui::GetCursorPosX() + std::max(ImGui::CalcTextSize("Resolution").x, ImGui::CalcTextSize("Frame Cap").x)
+                           + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+        ImGui::AlignTextToFramePadding();
         ImGui::Text("Resolution");
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(innerW - 100.0f);
+        ImGui::SameLine(labelW);
+        ImGui::SetNextItemWidth(innerW - labelW + ImGui::GetStyle().WindowPadding.x);
         ImGui::Combo("##res", &pendingResIndex, SaveData::kResolutionLabels, SaveData::kResolutionCount);
 
         ImGui::Checkbox("Fullscreen", &pendingFullscreen);
 
+        ImGui::AlignTextToFramePadding();
         ImGui::Text("Sync");
-        ImGui::SameLine();
+        ImGui::SameLine(labelW);
         if (ImGui::RadioButton("Adaptive##vs", pendingVsync == -1)) pendingVsync = -1;
         ImGui::SameLine();
         if (ImGui::RadioButton("VSync##vs",    pendingVsync ==  1)) pendingVsync =  1;
@@ -510,14 +545,15 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
         if (ImGui::RadioButton("Off##vs",      pendingVsync ==  0)) pendingVsync =  0;
 
         // The frame cap only matters when Sync is Off
+        ImGui::AlignTextToFramePadding();
         ImGui::Text("Frame Cap");
-        ImGui::SameLine();
+        ImGui::SameLine(labelW);
         {
             static const char* capLabels[] = { "Uncapped", "240 FPS", "144 FPS", "120 FPS", "60 FPS" };
             static const int   capValues[] = { 0, 240, 144, 120, 60 };
             int capIdx = 0;
             for (int ci = 0; ci < 5; ci++) if (capValues[ci] == pendingTargetFPS) { capIdx = ci; break; }
-            ImGui::SetNextItemWidth(innerW - 100.0f);
+            ImGui::SetNextItemWidth(innerW - labelW + ImGui::GetStyle().WindowPadding.x);
             if (ImGui::Combo("##cap", &capIdx, capLabels, 5)) pendingTargetFPS = capValues[capIdx];
         }
 
@@ -532,13 +568,15 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
                 SaveData::kResolutionW[pendingResIndex], SaveData::kResolutionH[pendingResIndex], pendingVsync);
         }
         ImGui::PopFont();
+        }
 
         // Graphics (shared with the pause menu): changes show at once, saved right away
+        if (settingsTab == 2) {
+            if (Gfx::Draw(-1.0f, innerW, Theme::Pal().accent, false)) SaveData::current.SaveMachineSettings();   // the tab already says GRAPHICS
+        }
+
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::Spacing();
-        if (Gfx::Draw(-1.0f, innerW, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
-
         ImGui::Spacing();
         ImGui::PushFont(Pick(Fonts::medium));
         bool back = Button("BACK", innerW, 44.0f);
@@ -550,7 +588,7 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
     if (!canUse) ImGui::EndDisabled();
     PopStyle();
 
-    DrawHint("ESC: back", alpha);
+    DrawHint("A/D: tab   ESC: back", alpha);
     return result;
 }
 
@@ -558,20 +596,21 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
 // CREDITS
 // ---------------------------------------------------------------------------------------------
 void TitleMenu::DrawCredits(float alpha, bool canUse) {
-    const float panW = Theme::MenuTextSize() * 20.0f;
+    const float panW = Theme::MenuTextSize() * 27.0f;   // the longest credits line fits in every font
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
     if (BeginPage("##tm_cred", "CREDITS", panW)) {
         const float innerW = ImGui::GetContentRegionAvail().x;
 
-        ImGui::PushFont(Pick(Fonts::title));
+        const float S = Theme::MenuTextSize();   // every line follows the menu text size (sharp and readable at 4K too)
+        ImGui::PushFont(Pick(Fonts::title), S * 1.5f);
         CenterText("Muntasir Khan", ImVec4(0.95f, 0.95f, 1.0f, 1.0f));
         ImGui::PopFont();
         ImGui::Spacing();
 
         static const char* kRoles[] = { "Lead Programmer", "Game Designer", "3D Artist", "Composer & Audio Designer" };
-        ImGui::PushFont(Pick(Fonts::medium));
+        ImGui::PushFont(Pick(Fonts::medium), S);
         for (const char* role : kRoles) CenterText(role, ImVec4(0.70f, 0.72f, 0.85f, 1.0f));
         ImGui::PopFont();
 

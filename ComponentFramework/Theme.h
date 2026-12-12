@@ -38,8 +38,8 @@ namespace Theme {
 // 24 pixels at 1080p, 32 at 1440p, 48 at 4K. The pixel fonts stay at a multiple of 8, so their letters stay crisp.
 inline float MenuTextSize() {
     const float H = ImGui::GetIO().DisplaySize.y;
-    if (Fonts::look == 1 || Fonts::look == 2 || Fonts::look == 3) return std::max(24.0f, std::floor(H * 0.0235f / 8.0f) * 8.0f);
-    return std::max(22.0f, std::round(H * 0.0235f));
+    if (Fonts::look == 1 || Fonts::look == 2 || Fonts::look == 3) return std::max(16.0f, std::floor(H * 0.0235f / 8.0f) * 8.0f);   // 16 at 720p
+    return std::max(16.0f, std::round(H * 0.0235f));                                                                               // 17 at 720p
 }
 // Bigger boxes around sliders and buttons to match the bigger text
 inline void PushMenuSpacing() {
@@ -49,6 +49,8 @@ inline void PushMenuSpacing() {
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize,  14.0f * s);
 }
 inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
+
+
 
     enum Look { SMOOTH = 0, PIXEL = 1, AMBER = 2, ASCII = 3 };
     inline int Current() { return Fonts::look; }
@@ -84,6 +86,7 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
 
     // Text with extra space between the letters (the smooth look)
     inline void Spaced(ImDrawList* dl, ImFont* f, float size, ImVec2 p, ImU32 col, const char* text, float track) {
+        if (size < 1.0f) return;
         char s[2] = { 0, 0 };
         for (const char* c = text; *c; c++) { s[0] = *c; dl->AddText(f, size, p, col, s); p.x += f->CalcTextSizeA(size, FLT_MAX, 0.0f, s).x + track; }
     }
@@ -169,26 +172,29 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
         const ImVec2 cur = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         float h = 0.0f;
+        const float k = MenuTextSize() / 24.0f;                              // grows with the screen like the rest of the menu
+        const float px = std::max(32.0f, std::round(64.0f * k / 16.0f) * 16.0f);   // pixel letters at a multiple of 16
         switch (Current()) {
         case SMOOTH: {
-            ImFont* f = TitleFont(); const float s = 48.0f;
-            Spaced(dl, f, s, ImVec2(cur.x + 6.0f, cur.y), p.title, text, 10.0f);
-            dl->AddRectFilled(ImVec2(cur.x + 6.0f, cur.y + s + 10.0f), ImVec2(cur.x + 106.0f, cur.y + s + 12.0f), IM_COL32(120, 200, 255, 255));
-            h = s + 26.0f; break; }
+            ImFont* f = TitleFont(); const float s = 48.0f * k;
+            Spaced(dl, f, s, ImVec2(cur.x + 6.0f * k, cur.y), p.title, text, 10.0f * k);
+            dl->AddRectFilled(ImVec2(cur.x + 6.0f * k, cur.y + s + 10.0f * k), ImVec2(cur.x + 106.0f * k, cur.y + s + 12.0f * k), IM_COL32(120, 200, 255, 255));
+            h = s + 26.0f * k; break; }
         case PIXEL: {
-            ImFont* f = TitleFont(); const float s = 64.0f;
-            dl->AddText(f, s, ImVec2(cur.x + 10.0f, cur.y + 4.0f), p.titleShadow, text);
+            ImFont* f = TitleFont(); const float s = px; const float sh = std::round(s / 16.0f);   // 4 px at 64, 8 px at 128
+            dl->AddText(f, s, ImVec2(cur.x + 6.0f + sh, cur.y + sh), p.titleShadow, text);
             dl->AddText(f, s, ImVec2(cur.x + 6.0f, cur.y), p.title, text);
-            h = s + 12.0f; break; }
+            h = s + 12.0f * k; break; }
         case AMBER: {
-            ImFont* f = TitleFont(); const float s = 64.0f;
-            dl->AddRectFilled(ImVec2(cur.x - 4.0f, cur.y), ImVec2(cur.x + w + 4.0f, cur.y + s + 20.0f), Pal().accent);
-            dl->AddText(f, s, ImVec2(cur.x + 14.0f, cur.y + 10.0f), p.title, text);
-            h = s + 32.0f; break; }
+            ImFont* f = TitleFont(); const float s = px;
+            dl->AddRectFilled(ImVec2(cur.x - 4.0f, cur.y), ImVec2(cur.x + w + 4.0f, cur.y + s + 20.0f * k), Pal().accent);
+            dl->AddText(f, s, ImVec2(cur.x + 14.0f * k, cur.y + 10.0f * k), p.title, text);
+            h = s + 32.0f * k; break; }
         case ASCII: {
-            const ImVec2 sz = AsciiBanner::Size(HintFont(), text, 16.0f);
-            AsciiBanner::Draw(dl, HintFont(), 16.0f, ImVec2(cur.x + w * 0.5f, cur.y + 6.0f), text, p.title, ImGui::GetTime());
-            h = sz.y + 16.0f; break; }
+            const float s = std::round(16.0f * k);
+            const ImVec2 sz = AsciiBanner::Size(HintFont(), text, s);
+            AsciiBanner::Draw(dl, HintFont(), s, ImVec2(cur.x + w * 0.5f, cur.y + 6.0f * k), text, p.title, ImGui::GetTime());
+            h = sz.y + 16.0f * k; break; }
         }
         ImGui::Dummy(ImVec2(w, h));
     }
@@ -227,6 +233,7 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
         const Palette& p = Pal();
         ImFont* f = ItemFont();
         const float s = std::min(MenuTextSize(), (b.y - a.y) * 0.85f);   // the same size as the text in the pages
+        if (s < 4.0f) return;   // a row with no height (clipped, or the first frame of a list): nothing to draw (a 0 size text stops ImGui)
         const float ty = (a.y + b.y - s) * 0.5f;
         ImU32 text = disabled ? Fade(p.text, 0.4f) : p.text;
         switch (Current()) {
@@ -282,27 +289,35 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
     }
 
     // The big name on the title screen ("ALPHA WING EX"), centered on cx with its top at y. Returns its height.
-    inline float Header(ImDrawList* dl, float cx, float y, const char* text, float alpha, float maxWidth) {
+    // size: the letter height for Smooth (0 = the old fixed 56). The pixel looks and ASCII scale from it.
+    // dl = nullptr only measures (nothing is drawn): the title layout uses it to know the real height and width
+    // of the name in the look that is on. outWidth (optional) gets the width.
+    inline float Header(ImDrawList* dl, float cx, float y, const char* text, float alpha, float maxWidth, float size = 0.0f, float* outWidth = nullptr) {
         const Palette& p = Pal();
+        const float k = size > 0.0f ? size / 56.0f : 1.0f;
         switch (Current()) {
         case SMOOTH: {
             ImFont* f = Fonts::title ? Fonts::title : ImGui::GetFont();
-            float s = 56.0f; float w = SpacedWidth(f, s, text, 12.0f);
+            float s = 56.0f * k; float w = SpacedWidth(f, s, text, 12.0f * k);
             if (w > maxWidth) { s *= maxWidth / w; w = maxWidth; }
-            Spaced(dl, f, s, ImVec2(cx - w * 0.5f, y), Fade(p.title, alpha), text, 12.0f * s / 56.0f);
+            if (outWidth) *outWidth = w;
+            if (dl) Spaced(dl, f, s, ImVec2(cx - w * 0.5f, y), Fade(p.title, alpha), text, 12.0f * s / 56.0f);
             return s * 1.25f; }
         case PIXEL: case AMBER: {
             ImFont* f = Fonts::huge ? Fonts::huge : ImGui::GetFont();
-            float s = 64.0f; float w = f->CalcTextSizeA(s, FLT_MAX, 0.0f, text).x;
+            float s = std::max(32.0f, std::round(64.0f * k / 16.0f) * 16.0f); float w = f->CalcTextSizeA(s, FLT_MAX, 0.0f, text).x;   // a multiple of 16: crisp pixel letters
             if (w > maxWidth) { s = std::max(32.0f, std::floor(s * maxWidth / w / 16.0f) * 16.0f); w = f->CalcTextSizeA(s, FLT_MAX, 0.0f, text).x; }
-            if (Current() == PIXEL) dl->AddText(f, s, ImVec2(cx - w * 0.5f + 5.0f, y + 5.0f), Fade(p.titleShadow, alpha), text);
-            dl->AddText(f, s, ImVec2(cx - w * 0.5f, y), Fade(Current() == PIXEL ? p.title : p.accent, alpha), text);
-            return s * 1.15f; }
+            if (outWidth) *outWidth = w;
+            const float sh = std::round(s / 13.0f);   // the pink shadow offset grows with the letters
+            if (dl && Current() == PIXEL) dl->AddText(f, s, ImVec2(cx - w * 0.5f + sh, y + sh), Fade(p.titleShadow, alpha), text);
+            if (dl) dl->AddText(f, s, ImVec2(cx - w * 0.5f, y), Fade(Current() == PIXEL ? p.title : p.accent, alpha), text);
+            return s * 1.15f + sh; }
         case ASCII: default: {
-            float s = 16.0f;
+            float s = std::max(12.0f, std::round(16.0f * k));
             const float w16 = AsciiBanner::Size(HintFont(), text, s).x;
             if (w16 > maxWidth) s = std::floor(s * maxWidth / w16);
-            AsciiBanner::Draw(dl, HintFont(), s, ImVec2(cx, y), text, Fade(p.title, alpha), ImGui::GetTime());
+            if (outWidth) *outWidth = AsciiBanner::Size(HintFont(), text, s).x;
+            if (dl) AsciiBanner::Draw(dl, HintFont(), s, ImVec2(cx, y), text, Fade(p.title, alpha), ImGui::GetTime());
             return AsciiBanner::Size(HintFont(), text, s).y + 8.0f; }
         }
     }
@@ -318,4 +333,43 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
         static const char* n[4] = { "SMOOTH", "PIXEL", "AMBER", "ASCII" };
         return n[std::max(0, std::min(3, look))];
     }
+// The title screen's right side as ONE group: the game name, REMAKE, a line, a gap, then the menu box.
+// Everything is measured from the screen height, so it looks the same at 1080p, 1440p and 4K, and the whole
+// group is centered up and down (it balances the ship on the left). TitleShot draws the name, TitleMenu the box.
+struct TitleLayoutInfo {
+    float cx;          // the middle of the group
+    float room;        // the widest the name may be
+    float nameH;       // the real height of the name in the look that is on (measured)
+    float top;         // where the name starts
+    float titleSize;   // the name's letter height
+    float subSize;     // REMAKE
+    float boxW;        // the width of the menu rows (about as wide as the name)
+    float rowH, step;  // one menu row, and the distance from one row to the next
+    float pad;         // inside the menu box, around the rows
+    float rowsTop;     // where the first menu row starts
+};
+inline TitleLayoutInfo TitleLayout() {
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const float W = ds.x, H = ds.y;
+    TitleLayoutInfo L;
+    const float S = MenuTextSize();
+    L.cx        = W * 0.80f;
+    L.titleSize = H * 0.05f;                       // 54 px at 1080p, 108 at 4K
+    L.subSize   = H * 0.024f;
+    L.rowH      = S * 2.1f;
+    L.step      = L.rowH * 1.1f;
+    L.pad       = H * 0.02f;
+    L.room      = (W - L.cx) * 2.0f * 0.92f;
+    if (Fonts::look != 0) L.subSize = std::max(16.0f, std::round(L.subSize / 8.0f) * 8.0f);   // pixel fonts: a multiple of 8, crisp
+    // measure the name as it will really be drawn in this look (Smooth letters, pixel letters or the ASCII banner)
+    float nameW = 0.0f;
+    L.nameH = Header(nullptr, 0.0f, 0.0f, "ALPHA WING EX", 1.0f, L.room, L.titleSize, &nameW);
+    L.boxW      = std::min(W * 0.36f, std::max(S * 12.0f, nameW));    // the menu is as wide as the name
+    const float headerH = L.nameH + L.subSize * 1.9f;               // the name, REMAKE and the line
+    const float gap     = H * 0.045f;
+    const float menuH   = 4.0f * L.step + L.rowH + 2.0f * L.pad;     // 5 rows
+    L.top     = std::max(H * 0.06f, H * 0.47f - (headerH + gap + menuH) * 0.5f);
+    L.rowsTop = L.top + headerH + gap + L.pad;
+    return L;
+}
 }

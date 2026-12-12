@@ -492,11 +492,12 @@ TitleShot::Action TitleShot::DrawMenu() {
         // The name, drawn by the look that is on (Theme.h): spaced Exo 2, yellow pixel letters with a pink shadow,
         // amber pixel letters, or ASCII art. It must fit the right side of the screen.
         (void)fTitle;
-        const float room = (W - cx) * 2.0f * 0.92f;
-        const float titleH = Theme::Header(dl, cx, H * 0.13f, "ALPHA WING EX", a, room) + H * 0.01f;
-        const float subSize = H * 0.026f;
-        DrawTracked(dl, fSmall, subSize, cx, H * 0.13f + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
-        const float lineY = H * 0.13f + titleH + subSize * 1.9f;
+        // the name, REMAKE and the line are the top of one group with the menu box (Theme::TitleLayout)
+        const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+        const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
+        const float subSize = L.subSize;
+        DrawTracked(dl, fSmall, subSize, cx, L.top + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
+        const float lineY = L.top + titleH + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 
         // The menu. It may take the mouse and the keys only while the title is up and the fade is nearly done.

@@ -29,6 +29,9 @@ void SceneGame::Update(const float frameDt) {
             journey.SetFadeTarget(1.0f);
             journey.SetFadeRate(0.8f);
             journey.SetBodiesVisible(true);   // the planets come in with the title
+            // the title's own scene: a black hole and a gas giant that stay while the menu is up, and fly past when the pilot starts
+            if (titleShot->IsTitle() && !titleSkyStaged) { journey.StageTitle(); titleSkyStaged = true; }
+            if (!titleShot->IsTitle()) journey.ReleaseTitle();
             journey.SetWarp(titleShot->Show2DStars() ? environment->WarpAmount() : titleShot->JumpAmount());
             journey.Update(deltaTime, 1.0f);
         }

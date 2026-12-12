@@ -70,35 +70,38 @@ inline bool Choice(const char* id, int& value, const char* const* names, int cou
 
 // Draws the GRAPHICS section. x = where the rows start (pause menu), width = how wide the sliders are.
 // Returns true when something changed (the caller saves settings.dat).
-inline bool Draw(float x, float width, ImU32 headerColor) {
+inline bool Draw(float x, float width, ImU32 headerColor, bool showHeader = true) {
     SaveData& s = SaveData::current;
     bool changed = false;
     auto row = [&]() { if (x >= 0.0f) ImGui::SetCursorPosX(x); };
 
-    row(); ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(headerColor), "GRAPHICS");
+    if (showHeader) { row(); ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(headerColor), "GRAPHICS"); }
 
-    row(); ImGui::Text("Quality");
-    ImGui::SameLine();
+    // one column of labels, every box or choice starts after the longest label (compact: one row per setting)
+    const float x0 = (x >= 0.0f ? x : ImGui::GetCursorPosX());
+    const float labelEnd = x0 + ImGui::CalcTextSize("Particles").x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    const float boxW = std::max(80.0f, width - (labelEnd - x0));   // the boxes end at the right edge in every font
+    row(); ImGui::AlignTextToFramePadding(); ImGui::Text("Quality");
+    ImGui::SameLine(labelEnd);
     int preset = std::clamp(s.gfxPreset, 0, (int)CUSTOM);
-    ImGui::SetNextItemWidth(std::max(120.0f, width - 100.0f));
+    ImGui::SetNextItemWidth(boxW);
     if (ImGui::Combo("##gfxpreset", &preset, kPresetNames, preset == CUSTOM ? 5 : 4) && preset != CUSTOM) {
         ApplyPreset(s, preset);
         changed = true;
     }
 
     bool one = false;   // a single option changed (the preset becomes Custom, or matches one again)
-    row(); ImGui::Text("Render scale (Smooth)");
-    row(); ImGui::SetNextItemWidth(width);
-    if (ImGui::SliderFloat("##gfxscale", &s.renderScale, 0.5f, 1.0f, "%.2f")) one = true;
+    row(); ImGui::AlignTextToFramePadding(); ImGui::Text("Scale");   // render scale (Smooth only)
+    ImGui::SameLine(labelEnd);
+    ImGui::SetNextItemWidth(boxW);
+    if (ImGui::SliderFloat("##gfxscale", &s.renderScale, 0.5f, 1.0f, "%.2f x")) one = true;
 
     static const char* glowNames[]  = { "Off", "Soft", "Full" };
     static const char* skyNames[]   = { "Low", "Medium", "High", "Ultra" };
     static const char* partNames[]  = { "Low", "Medium", "High" };
-    // the choices start at the same place on every row (after the longest label)
-    const float labelEnd = (x >= 0.0f ? x : ImGui::GetCursorPosX()) + ImGui::CalcTextSize("Particles").x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
-    row(); ImGui::Text("Glow");      ImGui::SameLine(labelEnd); one |= Choice("glow", s.glowQuality, glowNames, 3);
-    row(); ImGui::Text("Sky");       ImGui::SameLine(labelEnd); one |= Choice("sky",  s.skyDetail,   skyNames,  4);
-    row(); ImGui::Text("Particles"); ImGui::SameLine(labelEnd); one |= Choice("part", s.particles,   partNames, 3);
+    row(); ImGui::AlignTextToFramePadding(); ImGui::Text("Glow");      ImGui::SameLine(labelEnd); one |= Choice("glow", s.glowQuality, glowNames, 3);
+    row(); ImGui::AlignTextToFramePadding(); ImGui::Text("Sky");       ImGui::SameLine(labelEnd); one |= Choice("sky",  s.skyDetail,   skyNames,  4);
+    row(); ImGui::AlignTextToFramePadding(); ImGui::Text("Particles"); ImGui::SameLine(labelEnd); one |= Choice("part", s.particles,   partNames, 3);
 
     row();
     if (ImGui::Checkbox("Show FPS", &s.showFps)) changed = true;

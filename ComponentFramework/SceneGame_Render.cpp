@@ -37,6 +37,7 @@ void SceneGame::RenderBackground() {
     // the slow part of the sky is drawn at about a third of the screen size in every look (the target is full size in Smooth,
     // half in ASCII, a third in the pixel looks), the stars and dust stay sharp
     const float skyScale = std::min(1.0f, (pixelLook ? 1.0f : ((postReady && look.on && look.style == 3) ? 0.67f : 0.34f)) * Gfx::SkyFactor());
+    journey.SetSharpHole(SaveData::current.skyDetail >= 2);   // Sky High or Ultra: the sharp black hole
     if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), skyScale);
     if (!skyByJourney) {
         // Nebula occupies the top 33% of screen.

@@ -16,7 +16,8 @@ uniform float shipY;      // the ship's height, shifts the layers a little for d
 uniform vec2  view;       // the size of the screen in world units (width, height)
 uniform float fade;       // 0..1, the whole sky fades in after the warp
 uniform float bodyFade;   // 0..1, the planets, the sun, the black hole and the asteroid (off in the intro and the logos)
-uniform float warp;       // 0..1, the hyperspace jump in this same sky: the stars stretch into streaks, the planets fade away
+uniform float warp;
+uniform float holeSharp;  // 1 = the black hole is traced at full size in pass 1 (sharp: Sky High and Ultra), 0 = in the small pass 0 (cheap)       // 0..1, the hyperspace jump in this same sky: the stars stretch into streaks, the planets fade away
 uniform float pixWorld;   // how many world units one pixel of this pass covers (picks the texture detail)
 
 uniform int   bodyCount;  // planets and black holes on screen now (up to 6)
@@ -207,8 +208,9 @@ vec3 diskColor(float r, float ang, float hue){
   float t = clamp((r - kDiskIn) / (kDiskOut - kDiskIn), 0.0, 1.0);
   float spin = ang + time * 0.9 * pow(kDiskIn / r, 1.5);                 // the inside turns faster (Kepler)
   // hot clumps and streaks that travel around the disk (this is what you see moving)
-  float clumps = 0.45 + 0.55 * vnoise(vec2(spin * 5.0, r * 2.2));
-  float streak = 0.8 + 0.2 * vnoise(vec2(spin * 14.0, r * 9.0));
+  // long smooth bands that travel around (like the film), not fine grain: clumps stretched along the orbit
+  float clumps = 0.6 + 0.4 * vnoise(vec2(spin * 3.0, r * 1.6));
+  float streak = 0.9 + 0.1 * vnoise(vec2(spin * 6.0, r * 7.0));
   vec3 hot = mix(vec3(1.0, 0.93, 0.80), vec3(1.0, 0.55, 0.20), smoothstep(0.0, 0.9, t));
   float glow = smoothstep(0.0, 0.08, t) * pow(1.0 - t, 2.2) * 2.6;
   return hueShift(hot, hue * 0.4) * glow * clumps * streak;
@@ -294,7 +296,7 @@ void main(){
         col += (vec3(1.0, 0.72, 0.38) * (0.9 / (1.0 + d * d * 1.5)) * 0.55 + vec3(1.0, 0.6, 0.3) * rays * 0.08 / (1.0 + d * d * 0.4)) * bodyFade;
       } else if (kind == 5) {
         vec2 q = (p - c) / R;
-        if (dot(q, q) < 22.0 && bodyFade > 0.01) {
+        if (holeSharp < 0.5 && dot(q, q) < 12.0 && bodyFade > 0.01) {   // the cheap way (sharp: drawn in pass 1)
           vec4 bh = traceHole(q, bodyB[i].w) * bodyFade;
           col = col * (1.0 - bh.a) + bh.rgb;
           cover = max(cover, bh.a);
@@ -317,6 +319,17 @@ void main(){
   st *= mix(vec3(1.0), vec3(0.85, 0.95, 1.5), warp) * (1.0 + warp * 1.5);
   vec3 col = sk.rgb + st * (1.0 - sk.a) * fade;
   float hole = sk.a;
+  // the sharp black hole: traced for every screen pixel around it (only there, so the cost stays small)
+  if (holeSharp > 0.5 && bodyFade > 0.01 && warp < 0.98) {
+    for (int i = 0; i < bodyCount; i++) {
+      if (int(bodyA[i].w + 0.5) != 5) continue;
+      vec2 q = (p - bodyA[i].xy) / bodyA[i].z;
+      if (dot(q, q) > 12.0) continue;
+      vec4 bh = traceHole(q, bodyB[i].w) * bodyFade * (1.0 - smoothstep(0.15, 0.85, warp));
+      col = col * (1.0 - bh.a) + bh.rgb * fade;
+      hole = max(hole, bh.a);
+    }
+  }
   float covered = 0.0;   // how much a planet covers this pixel (the dust is fainter over planets)
 
   vec3 colNoBodies = col;   // the jump fades the planets out (they are left behind)
