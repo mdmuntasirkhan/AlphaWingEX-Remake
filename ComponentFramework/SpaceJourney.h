@@ -40,9 +40,12 @@ public:
     static constexpr float kGapMax       = 26.0f;
     static constexpr int   kMaxBodies    = 6;       // the shader takes up to 6
     static constexpr float kHoleChance   = 0.12f;   // how often a new body is a black hole
-    static constexpr float kHolePull     = 14.0f;   // the black hole's pull on the player
-    static constexpr float kHoleReach    = 10.0f;   // farther than this (world units) it does not pull
-    static constexpr float kHoleMaxPull  = 6.0f;    // the strongest pull (units per second, every second)
+    // The pull is felt against the ship's own engine: the ship's top speed is about thrust / friction = 15 / 8 = 1.9 units
+    // a second, and a pull P drifts it at P / 8. The strongest pull (11) drifts it at 1.4, so close to the hole you only
+    // just get away at full power, and farther out it is a steady lean you have to fight.
+    static constexpr float kHolePull     = 22.0f;   // the black hole's pull on the player (drops off as 1 / distance)
+    static constexpr float kHoleReach    = 13.0f;   // farther than this (world units) it does not pull (it fades out before)
+    static constexpr float kHoleMaxPull  = 11.0f;   // the strongest pull (units per second, every second)
 
     bool OnCreate() {
         std::ifstream file("shaders/spaceJourneyFrag.glsl");
@@ -201,7 +204,8 @@ public:
             const float dx = b.x - x, dy = b.y - y;
             const float d = std::sqrt(dx * dx + dy * dy);
             if (d > kHoleReach || d < 0.001f) continue;
-            const float pull = std::min(kHoleMaxPull, kHolePull / std::max(d * d, 1.5f));
+            const float edge = std::clamp((kHoleReach - d) / 3.0f, 0.0f, 1.0f);   // fades in over the last 3 units, no sudden tug
+            const float pull = std::min(kHoleMaxPull, kHolePull / std::max(d, 1.2f)) * edge;
             g.x += dx / d * pull;
             g.y += dy / d * pull;
         }
