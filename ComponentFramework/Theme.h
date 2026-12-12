@@ -286,6 +286,12 @@ namespace Theme {
         }
     }
 
+    // Any menu can ask to switch to the next look (the title list, the pause menu, the corner widget).
+    // The game scene picks the request up once a frame (TakeLookRequest) and changes the look.
+    inline int& LookRequests() { static int n = 0; return n; }
+    inline void RequestNextLook() { LookRequests()++; }
+    inline int  TakeLookRequests() { const int n = LookRequests(); LookRequests() = 0; return n; }
+
     // Short name of a look, for the look badge
     inline const char* Name(int look) {
         static const char* n[4] = { "SMOOTH", "PIXEL", "AMBER", "ASCII" };

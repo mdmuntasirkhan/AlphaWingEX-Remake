@@ -6,6 +6,7 @@
 
 // RenderBackground — pure OpenGL nebula drawn before 3D so it can't tint game objects
 void SceneGame::RenderBackground() {
+    gpuTimer.Mark(0, "Sky (planets, nebula)");
     // The whole game picture is drawn into the lens first (IntroPost). It is put on the screen at the end of Render(),
     // with the glow, the grain and the shake. Everything below draws into it as before.
     if (postReady && look.on) {
@@ -14,7 +15,7 @@ void SceneGame::RenderBackground() {
         // pixel art: the off-screen picture is smaller than the screen (a third, with pixel size 3)
         const bool pixelGrid = look.style == 1 || look.style == 2;   // pixel and amber both draw the world small
         // ASCII draws the world at half size: the letters hide the detail anyway, and it is 4 times less work
-        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : (look.style == 3 ? 0.5f : 1.0f);
+        const float scale = pixelGrid ? 1.0f / (float)std::max(1, look.pixelSize) : (look.style == 3 ? 0.5f : look.renderScale);
         post.Begin(v[0], v[1], v[2], v[3], scale);
     }
 
@@ -33,7 +34,10 @@ void SceneGame::RenderBackground() {
     const bool skyByJourney = journeyReady && !TitleOn();
     // the sky is soft, so it is drawn at half size and stretched (the pixel looks are already small: full size there)
     const bool pixelLook = postReady && look.on && (look.style == 1 || look.style == 2);
-    if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), pixelLook ? 1.0f : 0.5f);
+    // the slow part of the sky is drawn at about a third of the screen size in every look (the target is full size in Smooth,
+    // half in ASCII, a third in the pixel looks), the stars and dust stay sharp
+    const float skyScale = pixelLook ? 1.0f : ((postReady && look.on && look.style == 3) ? 0.67f : 0.34f);
+    if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), skyScale);
     if (!skyByJourney) {
         // Nebula occupies the top 33% of screen.
         // GL y=0 is at bottom, so top-33% maps to GL y = H*0.67 .. H
@@ -74,6 +78,7 @@ void SceneGame::RenderBackground() {
 // Render
 void SceneGame::Render() const {
     bool anyWarp = environment->IsWarpActive();
+    gpuTimer.Mark(1, "3D world (ship, enemies, particles)");
 
     glEnable(GL_DEPTH_TEST);
     glClear(GL_DEPTH_BUFFER_BIT); // color already set by RenderBackground
@@ -145,6 +150,7 @@ void SceneGame::Render() const {
     // The lens: the picture goes onto the real screen with the glow, grain, dark edges and the shake.
     // The HUD (the ships, numbers, rings) is drawn after this, so it does not shake or blur.
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);        // the wire mode (debug) must not reach the lens or the HUD
+    gpuTimer.Mark(2, "Lens (glow, look, letters)");
     if (postReady && look.on) {
         IntroPost::Params p;
         p.glow           = look.glow;
@@ -166,6 +172,7 @@ void SceneGame::Render() const {
         p.asciiWind      = look.asciiWind;
         post.End(p);
     }
+    gpuTimer.Mark(3, "HUD meshes, old stars");
     glUseProgram(shader->GetProgram());
 
     // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
@@ -195,6 +202,8 @@ void SceneGame::Render() const {
     // During the game the journey has its own stars, so the old dots only show in the warp (the streaks)
     const bool journeyStars = journeyReady && !TitleOn() && !environment->IsWarpActive();
     if ((!TitleOn() || titleShot->Show2DStars()) && !journeyStars) environment->Render();
+    gpuTimer.Mark(4, "end");
+    gpuTimer.EndFrame();
 }
 
 // F8: the look tuner. Move the sliders while playing, then send the numbers so they become the defaults.
@@ -220,6 +229,13 @@ void SceneGame::DrawLookTuner() {
     ImGui::SliderInt("ASCII letter size", &look.asciiSize, 1, 4);   // whole steps only, so every letter stays sharp (1 = 6x12, 4 = 24x48)
     ImGui::SliderFloat("Letter outlines", &look.asciiEdge, 0.05f, 0.6f);
     ImGui::SliderFloat("Letter wind", &look.asciiWind, 0.0f, 1.0f);
+    ImGui::Separator();
+    // Speed: what the graphics card spends its time on. Send me these numbers in Smooth (and the FPS).
+    ImGui::Text("Speed:  %.0f FPS   (%.2f ms a frame)", ImGui::GetIO().Framerate, 1000.0f / std::max(1.0f, ImGui::GetIO().Framerate));
+    ImGui::Text("Graphics card: %.2f ms in total", gpuTimer.Total());
+    for (int i = 0; i < gpuTimer.Parts(); i++)
+        ImGui::Text("  %-36s %6.2f ms", gpuTimer.Name(i), gpuTimer.Ms(i));
+    ImGui::SliderFloat("Render scale (Smooth)", &look.renderScale, 0.5f, 1.0f, "%.2f");
     ImGui::Separator();
     ImGui::SliderFloat("Shake", &look.shake, 0.0f, 3.0f);
     ImGui::SliderFloat("Kill pause", &look.hitStop, 0.0f, 3.0f);
@@ -277,10 +293,44 @@ void SceneGame::DrawLookBadge() {
     dl->AddText(font, hs, ImVec2(screen.x * 0.5f - hw * 0.5f, y + size + 9.0f), Theme::Fade(pal.hint, alpha), hint);
 }
 
+// The LOOK box in the top right corner: always on screen, in the colors of the look that is on.
+// It shows the look's name and the key, and clicking it changes the look like P does.
+void SceneGame::DrawLookWidget() {
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const Theme::Palette& pal = Theme::Pal();
+    ImFont* small = Fonts::body ? Fonts::body : ImGui::GetFont();
+    ImFont* big   = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+    const float smallSize = small->LegacySize, bigSize = big->LegacySize;
+    const char* name = Theme::Name(look.style);
+    const char* key  = "[P]";
+    const float nameW = big->CalcTextSizeA(bigSize, FLT_MAX, 0.0f, name).x;
+    const float keyW  = small->CalcTextSizeA(smallSize, FLT_MAX, 0.0f, key).x;
+    const float pad = 14.0f;
+    const float w = std::max(nameW + keyW + pad * 3.0f, 150.0f);
+    const float h = smallSize + bigSize + pad * 1.6f;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const ImVec2 a(screen.x - w - 18.0f, 18.0f), b(screen.x - 18.0f, 18.0f + h);
+
+    Theme::Frame(dl, a, b, 0.92f);
+    dl->AddText(small, smallSize, ImVec2(a.x + pad, a.y + pad * 0.6f), pal.hint, look.style == 3 ? "SYS> LOOK" : "LOOK");
+    const ImU32 nameCol = look.style == 0 ? pal.accent : (look.style == 2 ? pal.border : (look.style == 1 ? pal.selBg : pal.selText));
+    dl->AddText(big, bigSize, ImVec2(a.x + pad, a.y + pad * 0.6f + smallSize + 2.0f), nameCol, name);
+    dl->AddText(small, smallSize, ImVec2(b.x - pad - keyW, b.y - pad * 0.6f - smallSize), pal.hint, key);
+
+    // a click on the box changes the look too
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool over = io.MousePos.x >= a.x && io.MousePos.x <= b.x && io.MousePos.y >= a.y && io.MousePos.y <= b.y;
+    if (over) dl->AddRect(a, b, Theme::Fade(pal.accent, 0.9f), 0.0f, 0, 2.0f);
+    if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) Theme::RequestNextLook();
+}
+
 void SceneGame::DrawGui() {
+    // a menu or the corner box asked for the next look (the same as pressing P)
+    if (const int n = Theme::TakeLookRequests()) { look.style = (look.style + n) % 4; lookBadgeTime = ImGui::GetTime(); }
     Fonts::SetLook(look.style);   // the text follows the look: Exo 2 when Smooth, the pixel font when Pixel or ASCII (and ASCII titles)
     if (showLookTuner) DrawLookTuner();
     DrawLookBadge();
+    DrawLookWidget();
     // the title shows only the title and the menu: no debug window
     if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
 

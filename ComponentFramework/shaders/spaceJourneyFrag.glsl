@@ -19,6 +19,9 @@ uniform vec3  nebB;
 uniform float nebSeed;    // a new nebula shape after a change
 uniform vec4  comet;      // head x, head y, direction x, direction y
 uniform float cometOn;
+uniform int   passMode;   // 0 = the slow part (nebula, planets, comet) into a small picture,
+                          // 1 = full size: that small picture stretched + the stars and dust (sharp, and cheap)
+uniform sampler2D sky;    // pass 1 reads the small picture here (alpha = where a planet covers the stars)
 
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -66,11 +69,8 @@ vec3 iceWorld(vec3 n, float spin, float seed){
   return mix(vec3(0.55, 0.75, 0.95), vec3(0.9, 0.97, 1.0), fbm(vec2(lon * 2.5, n.y * 5.0) + seed));
 }
 
-void main(){
-  vec2 p = (uv - 0.5) * view;     // world units, like the game
-  vec2 p0 = p;
-
-  // GRAVITY: heavy things bend the light behind them, so the nebula, stars and dust curve around them
+// GRAVITY: heavy things bend the light behind them, so the nebula, stars and dust curve around them
+vec2 gravityBend(vec2 p){
   vec2 bend = vec2(0.0);
   for (int i = 0; i < bodyCount; i++) {
     float kind = bodyA[i].w, R = bodyA[i].z;
@@ -78,7 +78,30 @@ void main(){
     vec2 d = p - bodyA[i].xy; float l = max(length(d), kind > 4.5 ? 0.6 : R);
     bend += d / l * (mass / l);
   }
+  return bend;
+}
+
+void main(){
+  vec2 p = (uv - 0.5) * view;     // world units, like the game
+  vec2 p0 = p;
+  vec2 bend = gravityBend(p);
+
+  if (passMode == 1) {
+    // full size: the small picture, then the stars (hidden where a planet covers them) and the dust on top
+    vec4 sk = texture(sky, uv);
+    vec2 pb = p - bend;
+    vec3 st = starField(pb + vec2(journey * 0.25, shipY * 0.01), 0.55, 0.06, 0.55, 2.0) * 0.55
+            + starField(pb + vec2(journey * 0.6,  shipY * 0.03), 1.4,  0.07, 0.35, 3.0);
+    vec3 col = sk.rgb + st * (1.0 - sk.a) * fade;
+    vec2 pd = p0 - bend * 1.6 + vec2(journey * 2.0, shipY * 0.15);
+    vec2 g = vec2(pd.x / 6.0, pd.y / 0.6); vec2 id = floor(g); vec2 f = fract(g);
+    if (h21(id) < 0.10) { float y = abs(f.y - 0.5);
+      col += vec3(0.5, 0.6, 0.8) * smoothstep(0.08, 0.0, y) * smoothstep(0.0, 0.6, f.x) * smoothstep(1.0, 0.6, f.x) * 0.22 * fade; }
+    fragColor = vec4(col, 1.0);
+    return;
+  }
   p -= bend;
+  float cover = 0.0;   // 1 where a planet (or the black hole, or the sun) hides the stars behind it
 
   // 1. the nebula (very far, moves slowly, swirls, colors come from the C++ side)
   vec2 pn = p * 0.11 + vec2(journey * 0.006, shipY * 0.004);
@@ -89,9 +112,7 @@ void main(){
   col += nebA * smoothstep(0.42, 0.95, n1) * 0.6;
   col += nebB * smoothstep(0.48, 1.00, n2) * 0.5;
 
-  // 2. far stars and near stars
-  col += starField(p + vec2(journey * 0.25, shipY * 0.01), 0.55, 0.06, 0.55, 2.0) * 0.55;
-  col += starField(p + vec2(journey * 0.6,  shipY * 0.03), 1.4,  0.07, 0.35, 3.0);
+  // 2. the stars are added in pass 1, at full size
 
   // 3. the bodies, drawn where they really are
   p = p0;
@@ -103,23 +124,24 @@ void main(){
       vec2 q = p - c; float d = length(q) / R; float a = atan(q.y, q.x);
       float rays = 0.5 + 0.5 * sin(a * 12.0 + time * 0.6) * sin(a * 7.0 - time * 0.4);
       col += vec3(1.0, 0.75, 0.4) * (0.9 / (1.0 + d * d * 1.5)) * 0.6 + vec3(1.0, 0.6, 0.3) * rays * 0.15 / (1.0 + d * d * 0.4);
-      col = mix(col, vec3(1.0, 0.95, 0.85), smoothstep(1.0, 0.82, d));
+      col = mix(col, vec3(1.0, 0.95, 0.85), smoothstep(1.0, 0.82, d)); cover = max(cover, smoothstep(1.0, 0.82, d));
     } else if (kind == 1) {                // lava world: glowing cracks that pulse
-      if (ball(p, c, R, n, rim)) col = lavaWorld(n, spin, seed) * (0.25 + 0.85 * sunLight(n));
+      if (ball(p, c, R, n, rim)) { col = lavaWorld(n, spin, seed) * (0.25 + 0.85 * sunLight(n)); cover = 1.0; }
       else col += vec3(1.0, 0.35, 0.05) * rim * 0.25;
     } else if (kind == 2) {                // gas giant with a storm and two moons
       float a1 = time * 0.25 + seed, a2 = time * 0.17 + seed * 2.0;
       vec2 m1 = c + vec2(cos(a1) * R * 1.45, sin(a1) * R * 0.25); float z1 = sin(a1);
       vec2 m2 = c + vec2(cos(a2) * R * 1.8,  sin(a2) * R * 0.33); float z2 = sin(a2);
       vec3 mn; float mr;
-      if (z1 < 0.0 && ball(p, m1, R * 0.12, mn, mr)) col = vec3(0.75, 0.72, 0.7) * (0.15 + 0.85 * sunLight(mn));
-      if (z2 < 0.0 && ball(p, m2, R * 0.08, mn, mr)) col = vec3(0.8, 0.6, 0.45) * (0.15 + 0.85 * sunLight(mn));
-      if (ball(p, c, R, n, rim)) col = hueShift(gasGiant(n, spin, seed, vec3(0.78, 0.55, 0.35), vec3(0.95, 0.85, 0.65)), hue) * (0.12 + 0.9 * sunLight(n));
+      if (z1 < 0.0 && ball(p, m1, R * 0.12, mn, mr)) cover = 1.0, col = vec3(0.75, 0.72, 0.7) * (0.15 + 0.85 * sunLight(mn));
+      if (z2 < 0.0 && ball(p, m2, R * 0.08, mn, mr)) cover = 1.0, col = vec3(0.8, 0.6, 0.45) * (0.15 + 0.85 * sunLight(mn));
+      if (ball(p, c, R, n, rim)) { col = hueShift(gasGiant(n, spin, seed, vec3(0.78, 0.55, 0.35), vec3(0.95, 0.85, 0.65)), hue) * (0.12 + 0.9 * sunLight(n)); cover = 1.0; }
       else col += hueShift(vec3(0.9, 0.7, 0.5), hue) * rim * 0.2;
-      if (z1 >= 0.0 && ball(p, m1, R * 0.12, mn, mr)) col = vec3(0.75, 0.72, 0.7) * (0.15 + 0.85 * sunLight(mn));
-      if (z2 >= 0.0 && ball(p, m2, R * 0.08, mn, mr)) col = vec3(0.8, 0.6, 0.45) * (0.15 + 0.85 * sunLight(mn));
+      if (z1 >= 0.0 && ball(p, m1, R * 0.12, mn, mr)) cover = 1.0, col = vec3(0.75, 0.72, 0.7) * (0.15 + 0.85 * sunLight(mn));
+      if (z2 >= 0.0 && ball(p, m2, R * 0.08, mn, mr)) cover = 1.0, col = vec3(0.8, 0.6, 0.45) * (0.15 + 0.85 * sunLight(mn));
     } else if (kind == 3) {                // ice world with a shimmering aurora
       if (ball(p, c, R, n, rim)) {
+        cover = 1.0;
         col = hueShift(iceWorld(n, spin, seed), hue * 0.3) * (0.15 + 0.9 * sunLight(n));
         col += vec3(0.2, 1.0, 0.6) * smoothstep(0.55, 0.95, n.y) * (0.5 + 0.5 * sin(atan(n.x, n.z) * 8.0 + time * 2.5)) * 0.6;
       } else {
@@ -134,7 +156,7 @@ void main(){
                  * (0.7 + 0.3 * vnoise(vec2(atan(rq.y * 4.3, rq.x) * 30.0 + time * 0.8, rd * 24.0)));
       vec3 rc = hueShift(vec3(0.85, 0.78, 0.65), hue * 0.5);
       if (rq.y > 0.0) col = mix(col, rc, ring * 0.55);
-      if (ball(p, c, R, n, rim)) col = hueShift(gasGiant(n, spin, seed, vec3(0.45, 0.55, 0.75), vec3(0.75, 0.85, 0.95)), hue) * (0.12 + 0.9 * sunLight(n));
+      if (ball(p, c, R, n, rim)) { col = hueShift(gasGiant(n, spin, seed, vec3(0.45, 0.55, 0.75), vec3(0.75, 0.85, 0.95)), hue) * (0.12 + 0.9 * sunLight(n)); cover = 1.0; }
       else col += hueShift(vec3(0.6, 0.7, 0.9), hue) * rim * 0.2;
       if (rq.y <= 0.0) col = mix(col, rc, ring * 0.6);
     } else {                               // black hole: black center, a ring of bent light, a hot disk that swirls
@@ -144,7 +166,7 @@ void main(){
       float swirl = 0.55 + 0.45 * sin(atan(dq.y, dq.x) * 3.0 - time * 2.2 + dd * 2.5) * (0.6 + 0.4 * vnoise(vec2(a * 6.0 - time * 1.5, dd * 3.0)));
       vec3 hot = hueShift(mix(vec3(1.0, 0.35, 0.15), vec3(1.0, 0.85, 0.55), smoothstep(3.6, 1.2, dd)), hue * 0.4);
       if (q.y > 0.0 || d > 1.0) col += hot * disk * swirl * 1.1;
-      col = mix(col, vec3(0.0), smoothstep(1.05, 0.9, d));
+      col = mix(col, vec3(0.0), smoothstep(1.05, 0.9, d)); cover = max(cover, smoothstep(1.05, 0.9, d));
       col += vec3(1.0, 0.8, 0.6) * smoothstep(0.12, 0.0, abs(d - 1.12)) * (0.8 + 0.2 * sin(time * 3.0 + a * 4.0));
       if (q.y <= 0.0 && d > 0.9) col += hot * disk * swirl * 1.1;
     }
@@ -158,11 +180,7 @@ void main(){
     col += vec3(0.6, 0.85, 1.0) * tail * 0.7 + vec3(1.0) * smoothstep(0.18, 0.0, length(q));
   }
 
-  // 5. dust streaks very close to the camera (fastest), also bent by gravity
-  { vec2 pd = p0 - bend * 1.6 + vec2(journey * 2.0, shipY * 0.15);
-    vec2 g = vec2(pd.x / 6.0, pd.y / 0.6); vec2 id = floor(g); vec2 f = fract(g);
-    if (h21(id) < 0.10) { float y = abs(f.y - 0.5);
-      col += vec3(0.5, 0.6, 0.8) * smoothstep(0.08, 0.0, y) * smoothstep(0.0, 0.6, f.x) * smoothstep(1.0, 0.6, f.x) * 0.22; } }
+  // 5. the dust is added in pass 1, at full size
 
-  fragColor = vec4(col * fade, 1.0);
+  fragColor = vec4(col * fade, cover);
 }

@@ -58,14 +58,6 @@ public:
             "}\n";
         prog = IntroGl::BuildProgram(vert, frag.c_str(), "spaceJourney");
         if (!prog) return false;
-        // the sky is drawn into a smaller picture first (it is soft clouds and glow), then stretched over the screen
-        const char* copy =
-            "#version 450 core\n"
-            "in vec2 uv;\n"
-            "out vec4 fragColor;\n"
-            "uniform sampler2D sky;\n"
-            "void main(){ fragColor = vec4(texture(sky, uv).rgb, 1.0); }\n";
-        copyProg = IntroGl::BuildProgram(vert, copy, "spaceJourneyCopy");
         glGenVertexArrays(1, &vao);
         rng.seed(std::random_device{}());   // a new sky every run
         Reset();
@@ -76,7 +68,6 @@ public:
         FreeSky();
         if (vao)      { glDeleteVertexArrays(1, &vao); vao = 0; }
         if (prog)     { glDeleteProgram(prog); prog = 0; }
-        if (copyProg) { glDeleteProgram(copyProg); copyProg = 0; }
     }
 
     bool Ready() const { return prog != 0; }
@@ -145,67 +136,48 @@ public:
     }
 
     // Draws the sky over the whole picture. Call it right after the clear, before anything else.
-    // resScale: how big the sky picture is compared to the target (0.5 = half: 4 times less work, it is soft anyway).
-    // In the pixel looks the target is already small, so pass 1 there.
-    void Render(float shipY, float aspect, float resScale = 0.5f) const {
+    // Two passes with the same shader:
+    //   pass 0: the slow part (nebula, planets, comet) into a SMALL picture (resScale of the target, it is soft anyway)
+    //   pass 1: at full size, that picture stretched over the target, plus the stars and the dust, which stay sharp
+    // resScale 0.34 = a third: 9 times less work for the slow part.
+    void Render(float shipY, float aspect, float resScale = 0.34f) const {
         if (!prog) return;
         const GLboolean depthOn = glIsEnabled(GL_DEPTH_TEST);
+        const GLboolean blendOn = glIsEnabled(GL_BLEND);
         GLboolean depthWrite = GL_TRUE; glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrite);
         GLint prevFbo = 0; glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevFbo);
         GLint vp[4]; glGetIntegerv(GL_VIEWPORT, vp);
-        const bool small = copyProg != 0 && resScale < 0.99f;
-        if (small) {
-            const int w = std::max(2, (int)(vp[2] * resScale)), h = std::max(2, (int)(vp[3] * resScale));
-            if (w != skyW || h != skyH) MakeSky(w, h);
-            glBindFramebuffer(GL_FRAMEBUFFER, skyFbo);
-            glViewport(0, 0, skyW, skyH);
-        }
+        const int w = std::max(2, (int)(vp[2] * resScale)), h = std::max(2, (int)(vp[3] * resScale));
+        if (w != skyW || h != skyH) MakeSky(w, h);
+
         glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glUseProgram(prog);
-
-        glUniform1f(glGetUniformLocation(prog, "time"), time);
-        glUniform1f(glGetUniformLocation(prog, "journey"), journey);
-        glUniform1f(glGetUniformLocation(prog, "shipY"), shipY);
-        glUniform2f(glGetUniformLocation(prog, "view"), kViewH * aspect, kViewH);
-        glUniform1f(glGetUniformLocation(prog, "fade"), fade);
-
-        float a[kMaxBodies * 4] = {}, b[kMaxBodies * 4] = {};
-        const int n = std::min((int)bodies.size(), kMaxBodies);
-        for (int i = 0; i < n; i++) {
-            const Body& o = bodies[i];
-            a[i * 4 + 0] = o.x;    a[i * 4 + 1] = o.y;    a[i * 4 + 2] = o.r;    a[i * 4 + 3] = (float)o.kind;
-            b[i * 4 + 0] = o.spin; b[i * 4 + 1] = o.tilt; b[i * 4 + 2] = o.seed; b[i * 4 + 3] = o.hue;
-        }
-        glUniform1i(glGetUniformLocation(prog, "bodyCount"), n);
-        glUniform4fv(glGetUniformLocation(prog, "bodyA"), kMaxBodies, a);
-        glUniform4fv(glGetUniformLocation(prog, "bodyB"), kMaxBodies, b);
-
-        const float k = nebMix * nebMix * (3.0f - 2.0f * nebMix);   // smooth change of colors
-        const Vec3& a1 = Palette(nebFrom, 0); const Vec3& a2 = Palette(nebTo, 0);
-        const Vec3& b1 = Palette(nebFrom, 1); const Vec3& b2 = Palette(nebTo, 1);
-        glUniform3f(glGetUniformLocation(prog, "nebA"), a1.x + (a2.x - a1.x) * k, a1.y + (a2.y - a1.y) * k, a1.z + (a2.z - a1.z) * k);
-        glUniform3f(glGetUniformLocation(prog, "nebB"), b1.x + (b2.x - b1.x) * k, b1.y + (b2.y - b1.y) * k, b1.z + (b2.z - b1.z) * k);
-        glUniform1f(glGetUniformLocation(prog, "nebSeed"), nebSeed);
-        glUniform4f(glGetUniformLocation(prog, "comet"), cometPos.x, cometPos.y, cometDir.x, cometDir.y);
-        glUniform1f(glGetUniformLocation(prog, "cometOn"), cometOn ? 1.0f : 0.0f);
-
         glBindVertexArray(vao);
+        SetUniforms(shipY, aspect);
+
+        // pass 0: the small picture
+        glBindFramebuffer(GL_FRAMEBUFFER, skyFbo);
+        glViewport(0, 0, skyW, skyH);
+        glUniform1i(glGetUniformLocation(prog, "passMode"), 0);
         glDrawArrays(GL_TRIANGLES, 0, 3);
-        if (small) {   // stretch the small sky over the real target
-            glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
-            glViewport(vp[0], vp[1], vp[2], vp[3]);
-            glUseProgram(copyProg);
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, skyTex);
-            glUniform1i(glGetUniformLocation(copyProg, "sky"), 0);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-            glBindTexture(GL_TEXTURE_2D, 0);
-        }
+
+        // pass 1: full size
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, skyTex);
+        glUniform1i(glGetUniformLocation(prog, "sky"), 0);
+        glUniform1i(glGetUniformLocation(prog, "passMode"), 1);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        glBindTexture(GL_TEXTURE_2D, 0);
         glBindVertexArray(0);
         glUseProgram(0);
         glDepthMask(depthWrite);
         if (depthOn) glEnable(GL_DEPTH_TEST);
+        if (blendOn) glEnable(GL_BLEND);
     }
 
     // The pull of the black holes at a point (world units). Add it to the player's speed every frame: v += Gravity * dt.
@@ -289,7 +261,35 @@ private:
         return p[i < 0 ? 0 : (i > 5 ? 5 : i)][which];
     }
 
-    GLuint prog = 0, vao = 0, copyProg = 0;
+    GLuint prog = 0, vao = 0;
+
+    void SetUniforms(float shipY, float aspect) const {
+        glUniform1f(glGetUniformLocation(prog, "time"), time);
+        glUniform1f(glGetUniformLocation(prog, "journey"), journey);
+        glUniform1f(glGetUniformLocation(prog, "shipY"), shipY);
+        glUniform2f(glGetUniformLocation(prog, "view"), kViewH * aspect, kViewH);
+        glUniform1f(glGetUniformLocation(prog, "fade"), fade);
+
+        float a[kMaxBodies * 4] = {}, b[kMaxBodies * 4] = {};
+        const int n = std::min((int)bodies.size(), kMaxBodies);
+        for (int i = 0; i < n; i++) {
+            const Body& o = bodies[i];
+            a[i * 4 + 0] = o.x;    a[i * 4 + 1] = o.y;    a[i * 4 + 2] = o.r;    a[i * 4 + 3] = (float)o.kind;
+            b[i * 4 + 0] = o.spin; b[i * 4 + 1] = o.tilt; b[i * 4 + 2] = o.seed; b[i * 4 + 3] = o.hue;
+        }
+        glUniform1i(glGetUniformLocation(prog, "bodyCount"), n);
+        glUniform4fv(glGetUniformLocation(prog, "bodyA"), kMaxBodies, a);
+        glUniform4fv(glGetUniformLocation(prog, "bodyB"), kMaxBodies, b);
+
+        const float k = nebMix * nebMix * (3.0f - 2.0f * nebMix);   // smooth change of colors
+        const Vec3& a1 = Palette(nebFrom, 0); const Vec3& a2 = Palette(nebTo, 0);
+        const Vec3& b1 = Palette(nebFrom, 1); const Vec3& b2 = Palette(nebTo, 1);
+        glUniform3f(glGetUniformLocation(prog, "nebA"), a1.x + (a2.x - a1.x) * k, a1.y + (a2.y - a1.y) * k, a1.z + (a2.z - a1.z) * k);
+        glUniform3f(glGetUniformLocation(prog, "nebB"), b1.x + (b2.x - b1.x) * k, b1.y + (b2.y - b1.y) * k, b1.z + (b2.z - b1.z) * k);
+        glUniform1f(glGetUniformLocation(prog, "nebSeed"), nebSeed);
+        glUniform4f(glGetUniformLocation(prog, "comet"), cometPos.x, cometPos.y, cometDir.x, cometDir.y);
+        glUniform1f(glGetUniformLocation(prog, "cometOn"), cometOn ? 1.0f : 0.0f);
+    }
     // the small sky picture (made when the size changes, so it is mutable in the const Render)
     mutable GLuint skyFbo = 0, skyTex = 0;
     mutable int skyW = 0, skyH = 0;

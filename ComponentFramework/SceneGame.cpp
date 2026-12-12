@@ -167,6 +167,7 @@ bool SceneGame::OnCreate() {
     // The look: the camera lens (glow, grain) and the particles. If the lens can not be made, the game draws as before.
     postReady = post.OnCreate();
     if (!postReady) std::cout << "The glow (IntroPost) could not be made, the game draws without it\n";
+    gpuTimer.Init();
     journeyReady = journey.OnCreate();   // if the shader is missing the old background stays
     if (!particles.OnCreate()) std::cout << "The particle shader could not be made, no particles\n";
 
@@ -377,6 +378,7 @@ void SceneGame::OnDestroy() {
     Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
     post.OnDestroy();
     journey.OnDestroy();
+    gpuTimer.Destroy();
     particles.OnDestroy();
     Fonts::SetLook(0);   // other scenes (intro, logos) use the smooth look and fonts
 

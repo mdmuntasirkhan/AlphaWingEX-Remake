@@ -182,8 +182,10 @@ void TitleMenu::DrawHint(const char* text, float alpha) {
 // MAIN: the list with the highlight bar (drawn by hand, big and clean)
 // ---------------------------------------------------------------------------------------------
 TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
-    constexpr int kItems = 5;
-    static const char* labels[kItems] = { "NEW GAME", "LOAD GAME", "SETTINGS", "CREDITS", "EXIT" };
+    constexpr int kItems = 6;
+    // row 4 is the look of the game: it shows the look that is on, and picking it switches to the next one (like P)
+    const std::string lookRow = std::string("LOOK: ") + Theme::Name(Theme::Current());
+    const char* labels[kItems] = { "NEW GAME", "LOAD GAME", "SETTINGS", "CREDITS", lookRow.c_str(), "EXIT" };
 
     Result result = Result::NONE;
     ImGuiIO& io = ImGui::GetIO();
@@ -253,7 +255,8 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
                 page = Page::SETTINGS;
                 break;
             case 3: page = Page::CREDITS; break;
-            case 4: result = Result::QUIT; break;
+            case 4: Theme::RequestNextLook(); break;   // LOOK: the next look
+            case 5: result = Result::QUIT; break;
         }
     }
     return result;

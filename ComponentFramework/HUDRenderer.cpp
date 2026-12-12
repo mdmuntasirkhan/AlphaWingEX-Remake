@@ -311,6 +311,14 @@ void HUDRenderer::DrawPauseMenu() {
             *ctx.gamePaused = false;
         PlayHoverSound();
 
+        // the look of the game (the same as P): picking it switches to the next look, right here in the menu
+        {
+            const std::string lookLabel = std::string("LOOK:  ") + Theme::Name(Theme::Current()) + "##look";
+            ImGui::SetCursorPosX(btnX);
+            if (Theme::Item(lookLabel.c_str(), ImVec2(btnW, 40.0f))) Theme::RequestNextLook();
+            PlayHoverSound();
+        }
+
         ImGui::Spacing();
 
         ImGui::SetCursorPosX(btnX);
