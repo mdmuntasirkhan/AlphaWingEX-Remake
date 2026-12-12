@@ -180,7 +180,9 @@ private:
 	mutable GpuTimer gpuTimer;      // F8: how many milliseconds the graphics card spends on each part of the frame
 	double lookBadgeTime = -100.0;  // when P was last pressed (ImGui time), the look badge shows for a moment after that
 	void DrawLookBadge();           // the small "SMOOTH  PIXEL  AMBER  ASCII" bar at the top that shows which look is on
-	void DrawLookWidget();          // the little LOOK box in the top right corner, always on screen (click it or press P)
+	void DrawLookWidget();          // the P key in the bottom left corner, always on screen: it goes down when P is held (click it too)
+	float keyPress = 0.0f, keyVel = 0.0f, keyFlash = 0.0f;   // the P key spring (0 = up, 1 = down) and the flash after a look change
+	int   keyLastStyle = -1;
 	bool  showLookTuner = false;
 	float shakeAmount = 0.0f;       // how strong the shake is right now (it fades out by itself)
 	float shakeX = 0.0f, shakeY = 0.0f;

@@ -210,7 +210,7 @@ void SceneGame::Render() const {
 void SceneGame::DrawLookTuner() {
     ImGui::SetNextWindowPos(ImVec2(20.0f, 120.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Look (F8)", &showLookTuner)) { ImGui::End(); return; }
+    if (!ImGui::Begin("Look and speed (F8)", &showLookTuner)) { ImGui::End(); return; }
     ImGui::Checkbox("Lens on (glow, grain, shake)", &look.on);
     ImGui::SliderFloat("Glow", &look.glow, 0.0f, 3.0f);
     ImGui::SliderFloat("Glow threshold", &look.threshold, 0.0f, 1.5f);
@@ -296,33 +296,67 @@ void SceneGame::DrawLookBadge() {
 // The LOOK box in the top right corner: always on screen, in the colors of the look that is on.
 // It shows the look's name and the key, and clicking it changes the look like P does.
 void SceneGame::DrawLookWidget() {
+    // The P key in the bottom left corner: a real keyboard key with the name of the look next to it.
+    // Holding P (or the mouse button on it) pushes the key down, letting go makes it spring back up, in real time.
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     const Theme::Palette& pal = Theme::Pal();
+    const ImGuiIO& io = ImGui::GetIO();
     ImFont* small = Fonts::body ? Fonts::body : ImGui::GetFont();
     ImFont* big   = Fonts::medium ? Fonts::medium : ImGui::GetFont();
     const float smallSize = small->LegacySize, bigSize = big->LegacySize;
-    const char* name = Theme::Name(look.style);
-    const char* key  = "[P]";
-    const float nameW = big->CalcTextSizeA(bigSize, FLT_MAX, 0.0f, name).x;
-    const float keyW  = small->CalcTextSizeA(smallSize, FLT_MAX, 0.0f, key).x;
-    const float pad = 14.0f;
-    const float w = std::max(nameW + keyW + pad * 3.0f, 150.0f);
-    const float h = smallSize + bigSize + pad * 1.6f;
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const ImVec2 a(screen.x - w - 18.0f, 18.0f), b(screen.x - 18.0f, 18.0f + h);
 
-    Theme::Frame(dl, a, b, 0.92f);
-    dl->AddText(small, smallSize, ImVec2(a.x + pad, a.y + pad * 0.6f), pal.hint, look.style == 3 ? "SYS> LOOK" : "LOOK");
+    const float cap    = 52.0f;           // the key is a square this big
+    const float depth  = 7.0f;            // how tall the side of the key is (how far it can go down)
+    const float margin = 22.0f;
+    const ImVec2 base(margin, io.DisplaySize.y - margin - cap - depth);   // top left of the key when it is up
+
+    // is the key held? (the real P key, or the mouse button on the key)
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const bool mouseOver = io.MousePos.x >= base.x && io.MousePos.x <= base.x + cap &&
+                           io.MousePos.y >= base.y && io.MousePos.y <= base.y + cap + depth;
+    const bool held = (keys && keys[SDL_SCANCODE_P]) || (mouseOver && ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    if (mouseOver && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) Theme::RequestNextLook();
+
+    // a small spring: goes down fast, comes back up with a tiny bounce
+    const float dt = std::min(io.DeltaTime, 0.05f);
+    keyVel += ((held ? 1.0f : 0.0f) - keyPress) * 900.0f * dt;
+    keyVel *= std::exp(-28.0f * dt);
+    keyPress = std::clamp(keyPress + keyVel * dt, -0.15f, 1.0f);
+    // the key flashes for a moment after the look changes
+    keyFlash = std::max(0.0f, keyFlash - dt * 2.5f);
+    if (look.style != keyLastStyle) { if (keyLastStyle >= 0) keyFlash = 1.0f; keyLastStyle = look.style; }
+
+    const float down = std::max(0.0f, keyPress) * (depth - 1.0f);
+    const ImVec2 a(base.x, base.y + down), b(base.x + cap, base.y + down + cap);
+
+    // colors from the look that is on, so the key is drawn in each look's own style
     const ImU32 nameCol = look.style == 0 ? pal.accent : (look.style == 2 ? pal.border : (look.style == 1 ? pal.selBg : pal.selText));
-    dl->AddText(big, bigSize, ImVec2(a.x + pad, a.y + pad * 0.6f + smallSize + 2.0f), nameCol, name);
-    dl->AddText(small, smallSize, ImVec2(b.x - pad - keyW, b.y - pad * 0.6f - smallSize), pal.hint, key);
+    const float lit = std::max(std::max(0.0f, keyPress), keyFlash);
+    const ImVec4 up = Theme::V(pal.bg), on = Theme::V(look.style == 0 ? pal.accent : pal.selBg);
+    const float m = lit * 0.55f;
+    const ImVec4 face(up.x + (on.x - up.x) * m, up.y + (on.y - up.y) * m, up.z + (on.z - up.z) * m, 0.95f);
 
-    // a click on the box changes the look too
-    const ImGuiIO& io = ImGui::GetIO();
-    const bool over = io.MousePos.x >= a.x && io.MousePos.x <= b.x && io.MousePos.y >= a.y && io.MousePos.y <= b.y;
-    if (over) dl->AddRect(a, b, Theme::Fade(pal.accent, 0.9f), 0.0f, 0, 2.0f);
-    if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) Theme::RequestNextLook();
+    // the side of the key (what you see under the cap), then the cap on top
+    dl->AddRectFilled(ImVec2(base.x, base.y + depth), ImVec2(base.x + cap, base.y + depth + cap), Theme::Fade(pal.border, 0.45f));
+    dl->AddRect(ImVec2(base.x, base.y + depth), ImVec2(base.x + cap, base.y + depth + cap), Theme::Fade(pal.border, 0.6f), 0.0f, 0, 1.5f);
+    dl->AddRectFilled(a, b, ImGui::ColorConvertFloat4ToU32(face));
+    dl->AddRect(a, b, pal.border, 0.0f, 0, 2.0f);
+    dl->AddLine(ImVec2(a.x + 4.0f, a.y + 4.0f), ImVec2(b.x - 4.0f, a.y + 4.0f), Theme::Fade(pal.text, 0.25f * (1.0f - lit)), 1.0f);   // light on the top edge
+
+    // the letter in the middle of the cap
+    const char* letter = "P";
+    const ImVec2 ls = big->CalcTextSizeA(bigSize, FLT_MAX, 0.0f, letter);
+    const ImU32 letterCol = lit > 0.5f ? (look.style == 0 ? pal.bg : pal.selText) : nameCol;
+    dl->AddText(big, bigSize, ImVec2(a.x + (cap - ls.x) * 0.5f, a.y + (cap - ls.y) * 0.5f), letterCol, letter);
+
+    // next to the key: LOOK and the name of the look that is on
+    const char* name = Theme::Name(look.style);
+    const float tx = base.x + cap + 14.0f;
+    const float ty = base.y + depth + cap * 0.5f - (smallSize + bigSize + 2.0f) * 0.5f;
+    dl->AddText(small, smallSize, ImVec2(tx, ty), pal.hint, look.style == 3 ? "SYS> LOOK" : "LOOK");
+    dl->AddText(big, bigSize, ImVec2(tx, ty + smallSize + 2.0f), Theme::Fade(nameCol, 0.75f + 0.25f * keyFlash), name);
 }
+
 
 void SceneGame::DrawGui() {
     // a menu or the corner box asked for the next look (the same as pressing P)
