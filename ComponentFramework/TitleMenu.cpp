@@ -157,7 +157,8 @@ void TitleMenu::PopStyle() {
 
 bool TitleMenu::BeginPage(const char* id, const char* heading, float width) {
     ImGuiIO& io = ImGui::GetIO();
-    width = std::max(width, io.DisplaySize.x * 0.34f);   // room for the bigger text
+    // every page is as wide as its own content needs (it follows the text size), never wider than half the screen
+    width = std::min(width, io.DisplaySize.x * 0.5f);
     // on the right side of the screen, centered up and down, never past the right edge
     // the top stays below the game title, the bottom above the ESC hint (a long page scrolls)
     const float cx = std::min(io.DisplaySize.x * 0.80f, io.DisplaySize.x - width * 0.5f - 30.0f);
@@ -282,7 +283,7 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
 TitleMenu::Result TitleMenu::DrawNewGame(float alpha, bool canUse) {
     Result result = Result::NONE;
     const float W = ImGui::GetIO().DisplaySize.x;
-    const float panW = std::max(420.0f, W * 0.26f);
+    const float panW = Theme::MenuTextSize() * 17.0f;   // fits "PILOT NAME" and the name box, no more
     const bool atCap = (int)profiles.size() >= SaveData::kMaxProfiles;
 
     PushStyle(alpha);
@@ -351,7 +352,7 @@ TitleMenu::Result TitleMenu::DrawNewGame(float alpha, bool canUse) {
 TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
     Result result = Result::NONE;
     ImGuiIO& io = ImGui::GetIO();
-    const float panW = std::max(560.0f, io.DisplaySize.x * 0.40f);   // the same size as the Settings page
+    const float panW = Theme::MenuTextSize() * 19.0f;   // fits a name, a score and the X, no more
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
@@ -362,8 +363,9 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
         const float rowGap = ImGui::GetStyle().ItemSpacing.y;
         const float delW   = rowH;                                       // the X is a square
         const float loadW  = innerW - delW - ImGui::GetStyle().ItemSpacing.x - 14.0f;   // 14: room for the scroll bar
-        constexpr int kVisible = 5;                                      // the list always shows 5 rows (the page never changes size)
-        const float listH  = kVisible * (rowH + rowGap);
+        constexpr int kVisible = 5;                                      // at most 5 rows; more pilots scroll
+        const int shownRows = std::clamp((int)profiles.size(), 1, kVisible);   // with fewer pilots the list is shorter (no empty space)
+        const float listH  = shownRows * (rowH + rowGap);
 
         // W/S (or the arrows) moved the pick this frame? Then the list scrolls to keep the picked row in view.
         const bool keyMoved = ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
@@ -452,8 +454,6 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
             char line[48];
             snprintf(line, sizeof(line), "%s  %d-%d of %d  %s", first > 0 ? "^" : " ", first + 1, first + kVisible, total, first + kVisible < total ? "v" : " ");
             CenterText(line, Theme::V(Theme::Pal().hint));
-        } else {
-            ImGui::Dummy(ImVec2(1.0f, ImGui::GetTextLineHeight()));     // keeps BACK in the same place either way
         }
 
         ImGui::Spacing();
@@ -475,7 +475,7 @@ TitleMenu::Result TitleMenu::DrawLoad(float alpha, bool canUse) {
 // ---------------------------------------------------------------------------------------------
 TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
     Result result = Result::NONE;
-    const float panW = std::max(560.0f, ImGui::GetIO().DisplaySize.x * 0.40f);   // wide: the settings rows are long
+    const float panW = std::min(ImGui::GetIO().DisplaySize.x * 0.45f, Theme::MenuTextSize() * 26.0f);   // the longest settings row fits
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();
@@ -558,7 +558,7 @@ TitleMenu::Result TitleMenu::DrawSettings(float alpha, bool canUse) {
 // CREDITS
 // ---------------------------------------------------------------------------------------------
 void TitleMenu::DrawCredits(float alpha, bool canUse) {
-    const float panW = std::max(440.0f, ImGui::GetIO().DisplaySize.x * 0.26f);
+    const float panW = Theme::MenuTextSize() * 20.0f;
 
     PushStyle(alpha);
     if (!canUse) ImGui::BeginDisabled();

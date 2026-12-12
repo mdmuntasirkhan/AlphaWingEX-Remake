@@ -36,10 +36,22 @@ public:
     // ---- numbers to tune ----
     static constexpr float kViewH        = 13.98f;  // the screen height in world units where the ship flies (camera 15.7 away, FOV 48)
     static constexpr float kSpeed        = 1.0f;    // journey units per second (the stars and dust use it, see the shader)
-    static constexpr float kGapMin       = 10.0f;   // journey units between two new bodies (at kSpeed 1: seconds)
-    static constexpr float kGapMax       = 26.0f;
+    // The sky director (see Direct): the sky plays "beats", one after another, never the same twice in a row:
+    //   FEATURE: one big body (gas giant, ringed planet, a big rocky or ice world, sometimes a black hole) crosses
+    //            the screen in about 25 to 35 seconds, with maybe one small planet keeping it company
+    //   CLUSTER: two or three small planets drift past together
+    //   CALM:    nothing new comes in, only the stars, the nebula and the odd asteroid (breathing room)
+    // After every FEATURE or CLUSTER comes a CALM. The level director can use CurrentBeat() to match the enemies.
+    // The level is about 2 and a half minutes before the boss, so the beats are short enough for 6 or 7 big planets.
+    static constexpr float kFeatureTimeMin = 22.0f;   // seconds a big body takes to cross the screen
+    static constexpr float kFeatureTimeMax = 30.0f;
+    static constexpr float kSmallTimeMin   = 16.0f;   // seconds a small planet takes to cross the screen
+    static constexpr float kSmallTimeMax   = 24.0f;
+    static constexpr float kCalmMin        = 3.0f;    // seconds of calm between two beats
+    static constexpr float kCalmMax        = 6.0f;
+    static constexpr float kFeatureShare   = 0.7f;    // how many of the shows are a big planet (the rest are small groups)
     static constexpr int   kMaxBodies    = 6;       // the shader takes up to 6
-    static constexpr float kHoleChance   = 0.12f;   // how often a new body is a black hole
+    static constexpr float kHoleChance   = 0.16f;   // how often a big feature is a black hole
     // The pull is felt against the ship's own engine: the ship's top speed is about thrust / friction = 15 / 8 = 1.9 units
     // a second, and a pull P drifts it at P / 8. The strongest pull (11) drifts it at 1.4, so close to the hole you only
     // just get away at full power, and farther out it is a steady lean you have to fight.
@@ -83,7 +95,8 @@ public:
         bodies.clear();
         Body sun; sun.kind = SUN; sun.x = -7.5f; sun.y = 2.8f; sun.r = 1.0f; sun.drift = 0.25f;
         bodies.push_back(sun);
-        untilNext = Rand(4.0f, 8.0f);
+        beat = CALM; beatTimer = Rand(1.5f, 3.0f); lastShow = CLUSTER; pending.clear();   // a big planet comes first, right away
+        bigDeck.clear(); smallDeck.clear(); firstDeck = true; lastSmallY = 0.0f;
         lastKind = SUN;
         nebFrom = nebTo = (int)Rand(0.0f, 5.99f);
         nebMix = 1.0f; nebTimer = Rand(35.0f, 60.0f);
@@ -93,6 +106,11 @@ public:
 
     // No black holes while the boss is on (a pull there would not be fair)
     void SetAllowBlackHoles(bool on) { allowHoles = on; }
+    // Quiet: no new planets come in (the boss arena stays clean); what is on screen drifts away
+    void SetQuiet(bool on) { quiet = on; }
+
+    enum Beat { CALM = 0, FEATURE = 1, CLUSTER = 2 };
+    Beat CurrentBeat() const { return beat; }   // for the level director: fight harder in CALM, let the player look in FEATURE
     // 0 = hidden, 1 = full (the sky fades in after the warp)
     void SetFadeTarget(float f) { fadeTarget = f; }
 
@@ -109,12 +127,7 @@ public:
         for (int i = (int)bodies.size() - 1; i >= 0; i--)
             if (bodies[i].x < -halfW - Extent(bodies[i])) bodies.erase(bodies.begin() + i);
 
-        // a new body after a random gap, only when the last one has come in far enough (so they do not pile up)
-        untilNext -= step;
-        if (untilNext <= 0.0f && (int)bodies.size() < kMaxBodies && RightmostEdge() < halfW - 2.0f) {
-            Spawn(halfW);
-            untilNext = Rand(kGapMin, kGapMax);
-        }
+        Direct(step, halfW);
 
         // an asteroid at random times (still called "comet" in the code and the shader)
         if (cometOn) {
@@ -239,30 +252,129 @@ private:
         return e;
     }
 
-    void Spawn(float halfW) {
-        Body b;
-        do {
-            const float r = Rand(0.0f, 1.0f);
-            if (allowHoles && r < kHoleChance) b.kind = BLACK_HOLE;
-            else b.kind = LAVA + (int)Rand(0.0f, 3.99f);   // lava, gas, ice or ringed
-        } while (b.kind == lastKind);
-        lastKind = b.kind;
-        switch (b.kind) {
-            case LAVA:       b.r = Rand(1.4f, 2.4f); break;
-            case GAS:        b.r = Rand(2.8f, 4.2f); break;
-            case ICE:        b.r = Rand(1.2f, 2.2f); break;
-            case RINGED:     b.r = Rand(2.2f, 3.2f); break;
-            case BLACK_HOLE: b.r = Rand(0.7f, 1.1f); break;
+    // ---- the decks: every kind of planet is shown before any kind repeats ----
+    // Like a deck of cards: all the kinds go in, shuffled, and are drawn one by one; when the deck is empty it is
+    // shuffled again. So in one level the player sees every planet, in a different order every run.
+    // A "card" is a kind plus its look (the shader picks the look from the seed: see VariantSeed).
+    struct Card { int kind; float look; };   // look: 0..1, which texture of that kind (lava, desert, cratered / Neptune, Uranus)
+    std::vector<Card> bigDeck, smallDeck;
+    bool  firstDeck = true;
+    float lastSmallY = 0.0f;
+
+    void Shuffle(std::vector<Card>& d) { std::shuffle(d.begin(), d.end(), rng); }
+    Card DrawBig() {
+        if (bigDeck.empty()) {
+            bigDeck = { { GAS, 0.5f }, { RINGED, 0.5f }, { ICE, 0.25f }, { ICE, 0.75f }, { LAVA, 0.17f }, { LAVA, 0.5f } };
+            if (allowHoles) bigDeck.push_back({ BLACK_HOLE, 0.5f });
+            Shuffle(bigDeck);
+            // the first black hole comes early (the 2nd or 3rd big planet), so the player meets it soon
+            if (firstDeck && allowHoles) {
+                auto it = std::find_if(bigDeck.begin(), bigDeck.end(), [](const Card& c) { return c.kind == BLACK_HOLE; });
+                const int at = Rand(0.0f, 1.0f) < 0.5f ? 1 : 2;
+                std::iter_swap(it, bigDeck.end() - 1 - at);   // cards are drawn from the back
+            }
+            firstDeck = false;
+            // never the same kind twice in a row across two decks
+            if (bigDeck.back().kind == lastKind) std::swap(bigDeck.back(), bigDeck.front());
         }
-        b.drift = b.kind == BLACK_HOLE ? 0.5f : 0.35f + 0.12f * b.r;   // bigger feels closer, so it drifts faster
-        const float side = Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f;
-        b.y = b.kind == BLACK_HOLE ? Rand(-3.5f, 3.5f) : side * Rand(1.0f, 4.8f);
-        b.spin = (Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f) * Rand(0.08f, 0.25f);
-        b.tilt = (Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f) * Rand(0.1f, 0.45f);
-        b.seed = Rand(0.0f, 100.0f);
+        Card c = bigDeck.back(); bigDeck.pop_back();
+        if (c.kind == BLACK_HOLE && !allowHoles) return DrawBig();
+        return c;
+    }
+    Card DrawSmall() {
+        if (smallDeck.empty()) {
+            smallDeck = { { LAVA, 0.17f }, { LAVA, 0.5f }, { LAVA, 0.84f }, { ICE, 0.25f }, { ICE, 0.75f } };
+            Shuffle(smallDeck);
+        }
+        Card c = smallDeck.back(); smallDeck.pop_back();
+        return c;
+    }
+    // A seed that makes the shader pick this look: the shader uses fract(seed * 0.618) as the look,
+    // so seed = (look + a whole number) / 0.618. A little jitter keeps every planet different.
+    float VariantSeed(float look, float spread) {
+        const float l = std::clamp(look + Rand(-spread, spread), 0.01f, 0.99f);
+        return (l + std::floor(Rand(0.0f, 60.0f))) / 0.618f;
+    }
+
+    // ---- the sky director ----
+    // pending: small planets waiting to come in (a companion or the rest of a cluster), each after its own delay
+    struct Pending { float delay; bool small; float side; };
+
+    void Direct(float step, float halfW) {
+        // the small planets that were planned come in one by one
+        for (int i = (int)pending.size() - 1; i >= 0; i--) {
+            pending[i].delay -= step;
+            if (pending[i].delay <= 0.0f) {
+                if (!quiet && (int)bodies.size() < kMaxBodies) Spawn(halfW, true, pending[i].side);
+                pending.erase(pending.begin() + i);
+            }
+        }
+        beatTimer -= step;
+        if (beatTimer > 0.0f) return;
+
+        if (beat != CALM || quiet) {   // a show is over (or the boss wants it quiet): breathing room
+            beat = CALM;
+            beatTimer = Rand(kCalmMin, kCalmMax);
+            return;
+        }
+        // the calm is over: the next show, never the same kind twice in a row
+        // mostly big planets, a small group now and then, never two small groups in a row
+        beat = (lastShow == CLUSTER || Rand(0.0f, 1.0f) < kFeatureShare) ? FEATURE : CLUSTER;
+        lastShow = beat;
+        if (beat == FEATURE) {
+            const float side = Spawn(halfW, false, 0.0f);
+            beatTimer = lastCross * 0.42f;   // the next calm starts when the big one is a bit before half way across
+            if (Rand(0.0f, 1.0f) < 0.5f) pending.push_back({ Rand(4.0f, 9.0f), true, -side });   // a small companion on the other side
+        } else {
+            const int n = Rand(0.0f, 1.0f) < 0.5f ? 2 : 3;
+            float side = Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f;
+            Spawn(halfW, true, side);
+            float when = 0.0f;
+            for (int i = 1; i < n; i++) { when += Rand(3.0f, 6.0f); side = -side; pending.push_back({ when, true, side }); }
+            beatTimer = when + lastCross * 0.45f;
+        }
+    }
+
+    // A new body comes in from the right. small: a small rocky, lava or ice world. Else a big feature.
+    // side: 1 = upper half, -1 = lower half, 0 = pick. Returns the side it used.
+    float Spawn(float halfW, bool small, float side) {
+        Body b;
+        const Card card = small ? DrawSmall() : DrawBig();
+        b.kind = card.kind;
+        if (small) {
+            b.r = Rand(0.6f, 1.5f);
+        } else {
+            lastKind = b.kind;
+            switch (b.kind) {
+                case LAVA:       b.r = Rand(1.8f, 2.6f); break;
+                case GAS:        b.r = Rand(2.8f, 4.0f); break;
+                case ICE:        b.r = Rand(1.8f, 2.6f); break;
+                case RINGED:     b.r = Rand(2.2f, 3.0f); break;
+                case BLACK_HOLE: b.r = Rand(0.7f, 1.1f); break;
+            }
+        }
+        // how fast it drifts: so it crosses the whole screen (edge to edge) in the time picked for its size
+        const float cross = small ? Rand(kSmallTimeMin, kSmallTimeMax) : Rand(kFeatureTimeMin, kFeatureTimeMax);
+        lastCross = cross;
+        b.drift = (2.0f * halfW + 2.0f * Extent(b) + 0.5f) / (cross * kSpeed);
+        if (side == 0.0f) side = Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f;
+        if (b.kind == BLACK_HOLE) b.y = Rand(-3.0f, 3.0f);
+        else if (!small)          b.y = side * Rand(0.6f, 4.2f);
+        else {
+            // small planets: anywhere in their half, but never at the same height as the last small one
+            for (int tries = 0; tries < 8; tries++) {
+                b.y = side * Rand(1.0f, 5.8f);
+                if (std::fabs(b.y - lastSmallY) > 2.2f) break;
+            }
+            lastSmallY = b.y;
+        }
+        b.spin = (Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f) * Rand(0.14f, 0.34f);   // every planet turns, fast enough to see
+        b.tilt = (Rand(0.0f, 1.0f) < 0.5f ? 1.0f : -1.0f) * Rand(0.05f, 0.5f);
+        b.seed = VariantSeed(card.look, b.kind == LAVA ? 0.12f : 0.18f);
         b.hue  = Rand(0.0f, 1.0f) < 0.4f ? 0.0f : Rand(-1.2f, 1.2f);   // some keep their natural colors
         b.x = halfW + Extent(b) + 0.5f;
         bodies.push_back(b);
+        return side;
     }
 
     static const Vec3& Palette(int i, int which) {
@@ -370,9 +482,12 @@ private:
     std::vector<Body> bodies;
     float time = 0.0f, journey = 0.0f;
     float fade = 0.0f, fadeTarget = 1.0f;
-    float untilNext = 5.0f;
+    Beat  beat = CALM, lastShow = CALM;
+    float beatTimer = 6.0f, lastCross = 30.0f;
+    std::vector<Pending> pending;
     int   lastKind = SUN;
     bool  allowHoles = true;
+    bool  quiet = false;
     int   nebFrom = 0, nebTo = 0;
     float nebMix = 1.0f, nebTimer = 40.0f, nebSeed = 0.0f;
     bool  cometOn = false;

@@ -122,6 +122,7 @@ void SceneGame::Update(const float frameDt) {
         const bool warp = environment->IsWarpActive();
         journey.aspectGuess = currentAspect;
         journey.SetAllowBlackHoles(!bossEncounter->IsActive());
+        journey.SetQuiet(bossEncounter->IsActive());   // no new planets in the boss arena
         journey.SetFadeTarget(warp ? 0.0f : 1.0f);
         journey.Update(worldDt, warp ? 0.0f : 1.0f);
         if (!warp && !gameOver) {

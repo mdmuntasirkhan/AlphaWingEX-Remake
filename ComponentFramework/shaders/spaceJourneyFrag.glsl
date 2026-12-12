@@ -98,16 +98,19 @@ vec4 planet(vec2 p, vec2 c, float R, int kind, float spin, float tilt, float see
   if (!in_ && halo <= 0.0) return vec4(0.0);
   vec3 lightN = n;
   if (kind == 1) {
-    if (variant < 0.5) {                       // lava world (Venus' surface): dark crust, glowing cracks that pulse
+    if (variant < 0.34) {                      // lava world (Venus' surface): dark crust, glowing cracks that pulse
       vec3 t = mapRead(texVenus, n, spin, tilt, R);
       float L = dot(t, vec3(0.33));
       col = t * vec3(0.55, 0.42, 0.36) * dayLight(n);
       float crack = pow(1.0 - clamp(L * 1.6, 0.0, 1.0), 5.0);
       col += vec3(1.0, 0.32, 0.06) * crack * (0.7 + 0.3 * sin(time * 1.7 + L * 20.0)) * 1.4;
       air = vec3(1.0, 0.45, 0.15) * 0.5;
-    } else {                                   // rocky desert world (Mars)
+    } else if (variant < 0.67) {               // rocky desert world (Mars)
       col = hueShift(mapRead(texMars, n, spin, tilt, R), hue * 0.15) * dayLight(n);
       air = vec3(1.0, 0.6, 0.45) * 0.35;
+    } else {                                   // bare cratered world (Mercury), no air
+      col = hueShift(mapRead(texMercury, n, spin, tilt, R), hue * 0.1) * dayLight(n);
+      air = vec3(0.6, 0.6, 0.65) * 0.08;
     }
   } else if (kind == 2) {                      // gas giant (Jupiter), each one a little different
     vec3 t = mapRead(texGas, n, spin, tilt * 0.3, R);
@@ -137,6 +140,11 @@ vec4 ringAt(vec2 p, vec2 c, float R, float tilt, bool front){
   float u = (rd - 1.24) / (2.27 - 1.24);
   if (u < 0.0 || u > 1.0) return vec4(0.0);
   vec4 t = textureLod(texRing, vec2(u, 0.5), 0.0);
+  // the ring turns: clumps and gaps in the ice travel around, the inner part faster (like real rings)
+  float ang = atan(rq.y * 4.3, rq.x);
+  float speed = 0.35 / pow(max(rd, 1.0), 1.5);
+  float clumps = 0.8 + 0.4 * vnoise(vec2(ang * 9.0 - time * speed * 9.0, u * 38.0));
+  t.rgb *= clumps; t.a = clamp(t.a * (0.85 + 0.3 * clumps), 0.0, 1.0);
   float shadow = 1.0;
   if (!front && abs(rq.x) < 1.0) shadow = 0.35;                    // the planet's shadow falls on the back of the ring
   float a = t.a * 0.9;
