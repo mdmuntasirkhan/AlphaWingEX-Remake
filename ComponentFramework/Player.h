@@ -104,6 +104,7 @@ private:
 	float damageFlashTimer;
 	const float kFlashDuration = 0.25f;
 	bool pixelArt = false;   // pixel art mode (P key): bigger hexagons on the shield
+	bool inputEnabled = true;   // W A S D steer the ship (off while paused)
 public:
 	Player();
 	~Player();
@@ -120,6 +121,7 @@ public:
 
 	// The scene tells the ship when the game is in pixel art mode, so the shield draws hexagons big enough to see
 	void SetPixelArt(bool on) { pixelArt = on; }
+	void SetInputEnabled(bool on) { inputEnabled = on; }   // off while the game is paused (slow motion behind the menu)
 
 	// Getters
 	Vec3 GetPosition() const { return pos; }

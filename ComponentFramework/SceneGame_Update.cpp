@@ -5,7 +5,9 @@
 #include "SceneGameShared.h"
 
 // Update
-void SceneGame::Update(const float deltaTime) {
+void SceneGame::Update(const float frameDt) {
+    // frameDt is the real time of this frame. deltaTime becomes the WORLD time below (slowed down while paused).
+    float deltaTime = frameDt;
     debugOverlay->Update(deltaTime);
 
     // The title shot: while it is on, it owns the camera and the ship and nothing of the game runs.
@@ -49,10 +51,22 @@ void SceneGame::Update(const float deltaTime) {
         ApplyMusicGains();
     }
 
-    if (gamePaused) return;
+    // Slow motion pause. timeScale slides toward its target a little every frame (an exponential ease:
+    // fast at first, then gently settling), so the world glides into slow motion instead of stopping dead.
+    {
+        const float target = gamePaused ? kPauseTimeScale : 1.0f;
+        const float rate   = gamePaused ? kSlowDownRate : kSpeedUpRate;
+        timeScale += (target - timeScale) * (1.0f - std::exp(-rate * frameDt));
+        if (!gamePaused && timeScale > 0.998f) timeScale = 1.0f;
+        deltaTime = frameDt * timeScale;              // from here on, everything in the world uses the slowed time
+        player->SetInputEnabled(!gamePaused);         // the ship does not steer behind the menu
+        // the music: 0 = playing, 1 = fully paused. The FMOD Studio event can use a "paused" parameter for the
+        // beat loop (see FMOD_PAUSE_LOOP.md); if the event does not have it yet, nothing happens.
+        FMOD_manager->setBGMParameter("paused", (1.0f - timeScale) / (1.0f - kPauseTimeScale));
+    }
 
-    // Health regeneration (grows with the health upgrade)
-    player->SetHealth(player->GetHealth() + player->GetHealthRegen());
+    // Health regeneration (grows with the health upgrade), slowed with the world
+    player->SetHealth(player->GetHealth() + player->GetHealthRegen() * timeScale);
 
     // After the player is hit the music pitch drops, then glides back up
     if (hitPitchTimeRemain > 0.0f) {

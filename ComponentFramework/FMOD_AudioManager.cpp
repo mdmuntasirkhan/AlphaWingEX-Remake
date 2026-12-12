@@ -379,3 +379,14 @@ bool FMOD_AudioManager::setMasterPitch(const float newPitch)
 	CHECK(studioAudioSystem->setParameterByName("PitchLevel", newPitch));
 	return true;
 }
+
+bool FMOD_AudioManager::setBGMParameter(const std::string& name, const float value) {
+	if (!BGMInstance) return false;
+	const FMOD_RESULT r = BGMInstance->setParameterByName(name.c_str(), value);
+	if (r != FMOD_OK) {
+		static std::unordered_map<std::string, bool> told;   // say it once, not every frame
+		if (!told[name]) { told[name] = true; std::cerr << "FMOD: the music has no parameter \"" << name << "\" (" << FMOD_ErrorString(r) << ")" << std::endl; }
+		return false;
+	}
+	return true;
+}

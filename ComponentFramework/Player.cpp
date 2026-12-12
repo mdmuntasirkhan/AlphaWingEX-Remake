@@ -179,10 +179,11 @@ void Player::Update(float deltaTime) {
 	const bool* keys = SDL_GetKeyboardState(nullptr);
 
 	Vec3 inputDir(0.0f, 0.0f, 0.0f);
-	if (keys[SDL_SCANCODE_W]) inputDir.y += 1.0f;
-	if (keys[SDL_SCANCODE_S]) inputDir.y -= 1.0f;
-	if (keys[SDL_SCANCODE_A]) inputDir.x -= 1.0f;
-	if (keys[SDL_SCANCODE_D]) inputDir.x += 1.0f;
+	if (!inputEnabled) keys = nullptr;   // paused: no steering, the ship just drifts with the slowed world
+	if (keys && keys[SDL_SCANCODE_W]) inputDir.y += 1.0f;
+	if (keys && keys[SDL_SCANCODE_S]) inputDir.y -= 1.0f;
+	if (keys && keys[SDL_SCANCODE_A]) inputDir.x -= 1.0f;
+	if (keys && keys[SDL_SCANCODE_D]) inputDir.x += 1.0f;
 
 	// Push the ship
 	velocity += inputDir * thrustPower * deltaTime;

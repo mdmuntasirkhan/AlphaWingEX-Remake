@@ -3,10 +3,10 @@ shards 7
 highscore 7995
 health 80
 lives 3
-score 100
-posx -6.07555
-posy -3.27913
-wavetime 54.2745
+score 200
+posx -5.84267
+posy 2.49786
+wavetime 101.339
 haslostshards 1
 lostshardposx 1.74279
 lostshardposy -3.42853

@@ -77,13 +77,13 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             }
             break;
         case SDL_SCANCODE_Q:
-            Q_Held = true;
+            if (!gamePaused) Q_Held = true;   // no warp charge behind the pause menu
             break;
         case SDL_SCANCODE_F12:
             drawInWireMode = !drawInWireMode;
             break;
         case SDL_SCANCODE_SPACE:
-            FireLaser(kHeatLaserSpace);
+            if (!gamePaused) FireLaser(kHeatLaserSpace);
             break;
         case SDL_SCANCODE_TAB:
             // switch the lock to the next enemy (Shift + Tab: the previous one)
@@ -91,7 +91,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
                 targeting->CycleTarget((sdlEvent.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
             break;
         default:
-            player->HandleEvents(sdlEvent);
+            if (!gamePaused) player->HandleEvents(sdlEvent);   // the shield key and the rest of the ship keys
             break;
         }
         break;
@@ -104,6 +104,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         break;
 
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (gamePaused) break;   // clicks belong to the pause menu, they never fire behind it
         if (sdlEvent.button.button == SDL_BUTTON_LEFT) {
             if (!ImGui::GetIO().WantCaptureMouse) {
                 FireLaser(kHeatLaserClick);

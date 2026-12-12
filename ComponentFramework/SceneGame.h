@@ -185,6 +185,12 @@ private:
 	float shakeAmount = 0.0f;       // how strong the shake is right now (it fades out by itself)
 	float shakeX = 0.0f, shakeY = 0.0f;
 	float hitStopTimer = 0.0f;      // while above 0 the world stands still (a kill feels heavy)
+	// Slow motion pause (like Cyberpunk): pausing does not freeze the world, time slides down to 5 percent speed
+	// and keeps crawling behind the menu; unpausing slides it back up to 1. Every world timer uses deltaTime * timeScale.
+	float timeScale = 1.0f;
+	static constexpr float kPauseTimeScale = 0.05f;   // how slow the world gets while paused (0.05 = 20 times slower)
+	static constexpr float kSlowDownRate   = 7.0f;    // how fast it slides down when you pause (bigger = faster)
+	static constexpr float kSpeedUpRate    = 4.0f;    // how fast it comes back when you unpause (a little softer)
 	float lookTime = 0.0f;          // seconds, moves the grain
 
 	// Electricity around the shield. It follows how much of the shield is used (not the heat).
