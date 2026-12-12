@@ -12,6 +12,8 @@
 // All sizes are relative to the shield ellipse, so the bars follow the shield at any resolution.
 #include "imgui.h"
 #include <cmath>
+#include <cfloat>
+#include <cstdio>
 #include <algorithm>
 
 namespace ShieldBars {
@@ -167,6 +169,49 @@ inline void Draw(ImDrawList* dl, ImVec2 center, float rx, float ry, float health
         if (vtxAfterHealth) *vtxAfterHealth = dl->VtxBuffer.Size;
         DrawBlade(dl, bottom, shield01, sc, scale);
     }
+}
+
+// The ASCII look of the two bars (Fonts::IsAscii()): one thin row of characters along the same curve.
+// The letters get lighter from the back to the tip ('#' then '=' then '-'), so the bar still looks thick at the back
+// and thin at the front. The used up part (it drains from the tip) shows as dim dots. A small label sits at the back end.
+inline void DrawAsciiBar(ImDrawList* dl, ImFont* font, float size, const Frame& f, float value01, const Colors& col, const char* label) {
+    const Style& st = CurrentStyle();
+    const float r = 1.0f + st.gap + st.wMin * 0.5f;                          // on the middle line of the thin end of the real bar
+    const float cw = font->CalcTextSizeA(size, FLT_MAX, 0.0f, "#").x;
+    auto point = [&](float s) {
+        const float a = AngleAt(f, st, s);
+        return ImVec2(f.c.x + r * f.rx * std::cos(a), f.c.y + r * f.ry * std::sin(a));
+    };
+    // the length of the curve, so the letters sit one letter width apart
+    float length = 0.0f;
+    ImVec2 prev = point(0.0f);
+    for (int k = 1; k <= 40; k++) { const ImVec2 p = point(k / 40.0f); length += std::sqrt((p.x - prev.x) * (p.x - prev.x) + (p.y - prev.y) * (p.y - prev.y)); prev = p; }
+    const int n = std::max(2, (int)(length / (cw * 1.05f)));
+    const ImVec4 dim = ImVec4(0.30f, 0.40f, 0.50f, 0.70f);
+    for (int i = 0; i <= n; i++) {
+        const float s = (float)i / (float)n;                                   // 0 = back, 1 = tip
+        const bool on = value01 > 0.0f && s <= value01;
+        const char* ch = !on ? "." : (s < 0.30f ? "#" : (s < 0.65f ? "=" : "-"));
+        const ImVec2 p = point(s);
+        dl->AddText(font, size, ImVec2(p.x - cw * 0.5f, p.y - size * 0.5f), on ? col.border : ImGui::ColorConvertFloat4ToU32(dim), ch);
+    }
+    // the label, just outside the back end
+    const ImVec2 back = point(0.0f);
+    const ImVec2 ls = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label);
+    dl->AddText(font, size, ImVec2(back.x - ls.x - cw * 0.8f, back.y - size * 0.5f + (f.top ? -size * 0.6f : size * 0.6f)), col.border, label);
+}
+
+inline void DrawAscii(ImDrawList* dl, ImFont* font, ImVec2 center, float rx, float ry, float health01, float shield01, bool shieldOffline, int* vtxAfterHealth = nullptr) {
+    if (!font) font = ImGui::GetFont();
+    health01 = std::min(1.0f, std::max(0.0f, health01));
+    shield01 = std::min(1.0f, std::max(0.0f, shield01));
+    const float size = 16.0f;                                                  // the pixel font is sharp at 16
+    char hl[16], sl[16];
+    std::snprintf(hl, sizeof(hl), "HP %d", (int)std::lround(health01 * 100.0f));
+    std::snprintf(sl, sizeof(sl), "SH %d", (int)std::lround(shield01 * 100.0f));
+    DrawAsciiBar(dl, font, size, Frame{ center, rx, ry, true }, health01, HealthColors(health01), hl);
+    if (vtxAfterHealth) *vtxAfterHealth = dl->VtxBuffer.Size;
+    DrawAsciiBar(dl, font, size, Frame{ center, rx, ry, false }, shield01, ShieldColors(shieldOffline), sl);
 }
 
 }   // namespace ShieldBars

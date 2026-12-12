@@ -1,6 +1,7 @@
 #include "TitleMenu.h"
 #include "TitleUi.h"
 #include "Fonts.h"
+#include "TermUi.h"
 #include "SaveData.h"
 #include "SceneSwitcher.h"
 #include "imgui.h"
@@ -110,7 +111,7 @@ void TitleMenu::HoverSound() {
 }
 
 bool TitleMenu::Button(const char* label, float w, float h) {
-    const bool pressed = ImGui::Button(label, ImVec2(w, h));
+    const bool pressed = TermUi::Button(label, ImVec2(w, h));   // ASCII look: "> [ LABEL ] _", otherwise a normal button
     HoverSound();
     if (pressed && playSelect) playSelect();
     return pressed;
@@ -120,12 +121,13 @@ bool TitleMenu::Button(const char* label, float w, float h) {
 // The transparent box the pages sit in. It uses the same blue as the main list.
 // ---------------------------------------------------------------------------------------------
 void TitleMenu::PushStyle(float alpha) {
+    const bool term = TermUi::On();   // ASCII look: square corners, a dark terminal screen and a clear cyan border
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 3.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 2.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, term ? 0.0f : 3.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, term ? 0.0f : 2.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f, 16.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg,         ImVec4(0.02f, 0.05f, 0.12f, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_Border,           ImVec4(0.35f, 0.80f, 1.00f, 0.25f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg,         term ? ImVec4(0.01f, 0.03f, 0.055f, 0.92f) : ImVec4(0.02f, 0.05f, 0.12f, 0.45f));
+    ImGui::PushStyleColor(ImGuiCol_Border,           term ? ImVec4(0.00f, 0.85f, 1.00f, 0.85f) : ImVec4(0.35f, 0.80f, 1.00f, 0.25f));
     ImGui::PushStyleColor(ImGuiCol_PopupBg,          ImVec4(0.03f, 0.06f, 0.14f, 0.96f));
     ImGui::PushStyleColor(ImGuiCol_Button,           ImVec4(0.16f, 0.43f, 0.78f, 0.28f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,    ImVec4(0.20f, 0.50f, 0.90f, 0.50f));
@@ -138,7 +140,7 @@ void TitleMenu::PushStyle(float alpha) {
     ImGui::PushStyleColor(ImGuiCol_CheckMark,        ImVec4(0.45f, 0.85f, 1.00f, 1.00f));
     ImGui::PushStyleColor(ImGuiCol_Header,           ImVec4(0.16f, 0.43f, 0.78f, 0.45f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,    ImVec4(0.20f, 0.50f, 0.90f, 0.65f));
-    ImGui::PushStyleColor(ImGuiCol_Text,             ImVec4(0.86f, 0.93f, 1.00f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_Text,             term ? ImVec4(0.67f, 0.92f, 1.00f, 1.00f) : ImVec4(0.86f, 0.93f, 1.00f, 1.00f));
 }
 
 void TitleMenu::PopStyle() {
@@ -221,6 +223,15 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
         const float ry  = y0 + i * step;
         const bool  sel = (i == selected);
         const bool  off = (i == 1 && !hasProfiles);   // nothing to load yet
+        if (TermUi::On()) {
+            // ASCII look: "> [ NEW GAME ] _" for the picked row, "[ LOAD GAME ]" in dim cyan for the others
+            const std::string text = sel ? "> [ " + std::string(labels[i]) + " ]" + (TermUi::CursorOn() ? " _" : "  ")
+                                         : "  [ " + std::string(labels[i]) + " ]  ";
+            ImU32 color = sel ? Col(0, 217, 255, alpha) : Col(70, 130, 150, alpha);
+            if (off) color = Col(50, 70, 80, alpha * 0.7f);
+            DrawTracked(dl, Pick(Fonts::large), itemSize, cx, ry + (rowH - itemSize) * 0.5f, text.c_str(), color, 0.0f);
+            continue;
+        }
         if (sel) {
             dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx + rowW * 0.5f, ry + rowH), Col(40, 110, 200, alpha * 0.28f));
             dl->AddRectFilled(ImVec2(cx - rowW * 0.5f, ry), ImVec2(cx - rowW * 0.5f + H * 0.005f, ry + rowH), Col(120, 220, 255, alpha));

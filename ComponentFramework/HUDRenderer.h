@@ -2,6 +2,7 @@
 #define HUDRENDERER_H
 
 #include <functional>
+#include <string>
 #include <SDL3/SDL_stdinc.h>
 #include <Matrix.h>
 
@@ -125,6 +126,13 @@ public:
 private:
     void PlayHoverSound();
     bool LostShards(int& lost) const;     // true while shards are lost (the beacon is coming or can be picked up), lost is how many
+
+    // ASCII look: messages type themselves out. Each slot remembers which text it shows and since when,
+    // so a new text starts typing from the first letter. Slot 0 = banners and boss warning, slot 1 = attack warnings.
+    double TypedSeconds(int slot, const char* key);
+    std::string typedKey[2];
+    double typedStart[2] = { 0.0, 0.0 };
+    double typedLastSeen[2] = { -100.0, -100.0 };
 
     Context ctx;
 
