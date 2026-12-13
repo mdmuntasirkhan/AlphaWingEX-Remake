@@ -851,8 +851,12 @@ bool HUDRenderer::DrawUpgradeMenu() {
     const float scale = 0.40f + 0.60f * progress;
     
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const float width = std::min(840.0f, viewport->WorkSize.x * 0.94f);
-    const float height = std::min(510.0f, viewport->WorkSize.y * 0.94f);
+    const float themeTextSize = Theme::MenuTextSize();
+    const float menuTextSize = Theme::Current() == Theme::SMOOTH
+        ? std::clamp(themeTextSize * 1.4f, 26.0f, 46.0f)
+        : std::clamp(themeTextSize + 16.0f, 32.0f, 48.0f);
+    const float width = std::min(std::max(1120.0f, menuTextSize * 32.0f), viewport->WorkSize.x * 0.94f);
+    const float height = std::min(760.0f, viewport->WorkSize.y * 0.94f);
     ImGui::GetBackgroundDrawList()->AddRectFilled(
         viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y),
         IM_COL32(0, 0, 0, static_cast<int>(160.0f * progress)));
@@ -861,7 +865,7 @@ bool HUDRenderer::DrawUpgradeMenu() {
     Theme::PushWindowStyle();
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, progress);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * scale, 18.0f * scale));
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    ImGui::PushFont(Fonts::body, menuTextSize * scale);
     
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ready)
@@ -873,11 +877,11 @@ bool HUDRenderer::DrawUpgradeMenu() {
         ImDrawList* panelDraw = ImGui::GetWindowDrawList();
         const ImVec2 header = ImGui::GetCursorScreenPos();
         const float contentWidth = ImGui::GetContentRegionAvail().x;
-        const float closeSize = 30.0f * scale;
+        const float closeSize = 42.0f * scale;
         const float gap = 11.0f * scale;
         const float titleWidth = std::max(1.0f, contentWidth - 2.0f * (closeSize + gap));
         const float titleHeight = Theme::Header(panelDraw, header.x + contentWidth * 0.5f,
-            header.y, "UPGRADES", progress, titleWidth, 34.0f * scale);
+            header.y, "UPGRADES", progress, titleWidth, 50.0f * scale);
         
         ImGui::SetCursorScreenPos(ImVec2(header.x + contentWidth - closeSize, header.y));
         const bool closeClicked = ready && 
@@ -901,25 +905,66 @@ bool HUDRenderer::DrawUpgradeMenu() {
         if (ready)
             ImGui::SetItemTooltip("Continue warp  [Esc]");
         
+        const auto centerText = [](const char* text) {
+            const float room = ImGui::GetContentRegionAvail().x;
+            const float textWidth = ImGui::CalcTextSize(text).x;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (room - textWidth) * 0.5f));
+        };
         ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + std::max(titleHeight, closeSize) + gap));
-        ImGui::TextDisabled("Shards: %d", shardCount);
+        char shardLabel[40];
+        std::snprintf(shardLabel, sizeof(shardLabel), "Shards: %d", shardCount);
+        centerText(shardLabel);
+        ImGui::TextUnformatted(shardLabel);
         ImGui::Separator();
-        const float availableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
-        const int columns = std::clamp(static_cast<int>((availableWidth + gap) / (155.0f * scale + gap)), 1, maxColumns);
-        const float cardWidth = std::clamp((availableWidth - (columns - 1) * gap) / columns,
-            1.0f, 190.0f * scale);
+
+        ImFont* font = ImGui::GetFont();
         const float fontSize = ImGui::GetFontSize();
         const float padding = 12.0f * scale;
+        const float availableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+        const float minCardWidth = std::max(210.0f * scale, 8.5f * fontSize);
+        const int columns = std::clamp(static_cast<int>((availableWidth + gap) / (minCardWidth + gap)), 1, maxColumns);
+        const float cardWidth = std::clamp((availableWidth - (columns - 1) * gap) / columns,
+            1.0f, minCardWidth + 40.0f * scale);
+        const float labelWidth = std::max(1.0f, cardWidth - 2.0f * padding);
+
+        // Measure and draw with the same line breaks so the pips always clear the longest name.
+        const auto cardLabel = [font, fontSize, labelWidth](const std::string& name,
+            ImDrawList* draw = nullptr, ImVec2 top = ImVec2(), ImU32 color = 0) {
+            const char* line = name.c_str();
+            const char* end = line + name.size();
+            float height = 0.0f;
+            while (line < end) {
+                const char* next = font->CalcWordWrapPosition(fontSize, line, end, labelWidth);
+                const char* lineEnd = next;
+                while (lineEnd > line && lineEnd[-1] == ' ')
+                    --lineEnd;
+                if (draw && lineEnd > line) {
+                    const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, line, lineEnd).x;
+                    draw->AddText(font, fontSize, ImVec2(top.x - width * 0.5f, top.y + height),
+                        color, line, lineEnd);
+                }
+                height += fontSize;
+                line = next;
+                while (line < end && *line == ' ')
+                    ++line;
+            }
+            return height;
+        };
+
         const float pipSize = 10.0f * scale;
         const float pipStep = 15.0f * scale;
         int maxLevels = 0;
-        for (int index = 0; index < upgradeCount; ++index)
-             maxLevels = std::max(maxLevels, upgradeTree.getNode(static_cast<Upgrade>(index)).maxLevel);
+        float labelHeight = fontSize;
+        for (int index = 0; index < upgradeCount; ++index) {
+            const auto& node = upgradeTree.getNode(static_cast<Upgrade>(index));
+            maxLevels = std::max(maxLevels, node.maxLevel);
+            labelHeight = std::max(labelHeight, cardLabel(node.name));
+        }
         const int levelRows = (maxLevels + pipsPerRow - 1) / pipsPerRow;
-        const float cardHeight = 2.0f * padding + 3.0f * fontSize + 10.0f * scale + levelRows * pipStep;
+        const float cardHeight = 2.0f * padding + labelHeight + fontSize + 10.0f * scale + levelRows * pipStep;
         
-        const float actionHeight = std::max(ImGui::GetFrameHeight(), 36.0f * scale);
-        const float footerHeight = ImGui::GetTextLineHeightWithSpacing() +
+        const float actionHeight = std::max(ImGui::GetFrameHeight(), 1.5f * fontSize);
+        const float footerHeight = 2.0f * ImGui::GetTextLineHeightWithSpacing() +
             actionHeight + 2.0f * ImGui::GetStyle().ItemSpacing.y + gap;
         const float gridHeight = std::max(1.0f, ImGui::GetContentRegionAvail().y - footerHeight);
         if (ImGui::BeginChild("##upgrade_grid", ImVec2(0.0f, gridHeight))) {
@@ -955,14 +1000,16 @@ bool HUDRenderer::DrawUpgradeMenu() {
                     draw->AddRect(lo, hi, color(highlighted ? palette.accent : palette.border),
                         rounding, 0, (highlighted ? 2.0f : 1.0f) * scale);
                     draw->PushClipRect(lo, hi, true);
-                    const ImVec2 label(lo.x + padding, lo.y + padding);
-                    draw->AddText(ImGui::GetFont(), fontSize, label, color(palette.text), node.name.c_str(),
-                        nullptr, std::max(1.0f, cardWidth - 2.0f * padding));
+                    const float cardCenter = (lo.x + hi.x) * 0.5f;
+                    cardLabel(node.name, draw, ImVec2(cardCenter, lo.y + padding), color(palette.text));
                     
-                    const float pipTop = label.y + 2.0f * fontSize + 6.0f * scale;
+                    const float pipTop = lo.y + padding + labelHeight + 6.0f * scale;
                     for (int level = 0; level < node.maxLevel; ++level) {
-                        const ImVec2 pip(label.x + level % pipsPerRow * pipStep,
-                            pipTop + level / pipsPerRow * pipStep);
+                        const int row = level / pipsPerRow;
+                        const int inPipRow = std::min(pipsPerRow, node.maxLevel - row * pipsPerRow);
+                        const float rowWidth = (inPipRow - 1) * pipStep + pipSize;
+                        const ImVec2 pip(cardCenter - rowWidth * 0.5f + level % pipsPerRow * pipStep,
+                            pipTop + row * pipStep);
                         const ImVec2 pipEnd(pip.x + pipSize, pip.y + pipSize);
                         if (level < node.currentLevel)
                              draw->AddRectFilled(pip, pipEnd, color(palette.accent));
@@ -976,7 +1023,9 @@ bool HUDRenderer::DrawUpgradeMenu() {
                         std::snprintf(status, sizeof(status), "MAX LEVEL");
                     else
                         std::snprintf(status, sizeof(status), "%d shards", ctx.upgradeTree->getCurrentCost(id));
-                    draw->AddText(ImVec2(label.x, hi.y - padding - fontSize), color(palette.text, 0.8f), status);
+                    const float statusWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, status).x;
+                    draw->AddText(font, fontSize, ImVec2(cardCenter - statusWidth * 0.5f, hi.y - padding - fontSize),
+                        color(palette.text), status);
                     draw->PopClipRect();
                     
                 }
@@ -993,15 +1042,28 @@ bool HUDRenderer::DrawUpgradeMenu() {
         const auto& node = upgradeTree.getNode(selectedUpgrade);
         const int cost = upgradeTree.getCurrentCost(selectedUpgrade);
         const bool maxed = node.currentLevel >= node.maxLevel;
-        const bool canBuy = !maxed && ctx.upgradeTree->canUnlock(selectedUpgrade) && *ctx.shardCount >= cost;
-        ImGui::Text("%s  %d/%d", node.name.c_str(), node.currentLevel, node.maxLevel);
-        ImGui::SameLine();
+        const bool unlocked = upgradeTree.canUnlock(selectedUpgrade);
+        const bool canBuy = !maxed && unlocked && shardCount >= cost;
+        char selectedLabel[96];
+        std::snprintf(selectedLabel, sizeof(selectedLabel), "%s  %d/%d",
+            node.name.c_str(), node.currentLevel, node.maxLevel);
+        centerText(selectedLabel);
+        ImGui::TextUnformatted(selectedLabel);
+
+        const char* status = nullptr;
         if (maxed)
-            ImGui::TextDisabled("MAX LEVEL");
-        else if (!(ctx.upgradeTree->canUnlock(selectedUpgrade)))
-            ImGui::TextDisabled("LOCKED");
-        else if (*ctx.shardCount < cost)
-            ImGui::TextDisabled("NOT ENOUGH SHARDS");
+            status = "MAX LEVEL";
+        else if (!unlocked)
+            status = "LOCKED";
+        else if (shardCount < cost)
+            status = "NOT ENOUGH SHARDS";
+
+        if (status) {
+            centerText(status);
+            ImGui::TextDisabled("%s", status);
+        } else {
+            ImGui::Dummy(ImVec2(0.0f, fontSize));
+        }
         
         const float actionSpacing = ImGui::GetStyle().ItemSpacing.x;
         const float actionWidth = std::max(1.0f, (ImGui::GetContentRegionAvail().x - actionSpacing) * 0.5f);
@@ -1009,14 +1071,14 @@ bool HUDRenderer::DrawUpgradeMenu() {
         ImGui::BeginDisabled(!ready || !canBuy);
         const bool buyClicked = ImGui::InvisibleButton("Upgrade##confirm", actionSize);
         Theme::DrawItem(panelDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), "UPGRADE",
-            ImGui::IsItemHovered(), progress, !ready || !canBuy);
+            ImGui::IsItemHovered(), progress, !ready || !canBuy, fontSize);
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("Upgrade  [Enter]");
         
         ImGui::SameLine();
         const bool returnClicked = ImGui::InvisibleButton("Resume warp##upgrade", actionSize);
         Theme::DrawItem(panelDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), "RETURN",
-            ImGui::IsItemHovered(), progress);
+            ImGui::IsItemHovered(), progress, false, fontSize);
         ImGui::SetItemTooltip("Continue warp  [Esc]");
 
         closeRequested = closeClicked || returnClicked;

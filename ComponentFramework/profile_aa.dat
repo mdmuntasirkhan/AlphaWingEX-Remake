@@ -1,12 +1,12 @@
 profile aa
 shards 1
 highscore 6815
-health 140
+health 100
 lives 3
 score 450
-posx -5.58764
-posy -0.911436
-wavetime 70.9112
+posx -5.20636
+posy 0.783551
+wavetime 81.045
 haslostshards 1
 lostshardposx -11.3154
 lostshardposy -2.06062
