@@ -63,8 +63,8 @@ void SceneGame::SaveGame() {
     if (shardBeacon->IsActive()) {
         // Beacon is visible — sync from beacon object; reload should show it immediately
         SaveData::current.hasLostShards  = true;
-        SaveData::current.lostShardPosX  = shardBeacon->GetPosition().x;
-        SaveData::current.lostShardPosY  = shardBeacon->GetPosition().y;
+        SaveData::current.lostShardPosX  = shardBeacon->GetHome().x;   // where it was dropped (not where the arc pulled it)
+        SaveData::current.lostShardPosY  = shardBeacon->GetHome().y;
         SaveData::current.lostShardCount = shardBeacon->GetCount();
         SaveData::current.deathLevelTime = 0.0f;
     } else if (beaconTriggerTime > 0.0f) {
@@ -89,23 +89,25 @@ void SceneGame::ResetBossFight() {
     bossEncounter->Reset();
     bossSpider->Reset();
     bossBullets->Clear();
+    enemyShots.Clear();
     bossArena->SetExtent(-1000.0f, 1000.0f);
 
     // in the F5 test scene the section starts by itself
     if (bossTestMode) bossEncounter->Start(1.0f);
 }
 
+// A kill drops power cells (PowerCells.h). Only kills call this, never a hit that does not kill.
+// `count` is the old shard number for the thing (1 or 2 small asteroid, 3 asteroid, 5 bot, 8 big bot, 40 the boss).
+// Far fewer cells come out than that, so the screen stays clean: a small asteroid drops one about half the time,
+// an asteroid or a Bot01 one, a Bot02 two, a big one three, the boss ten (two big cells worth 5).
 void SceneGame::SpawnShards(const Vec3& pos, int count) {
-    for (int i = 0; i < count; i++) {
-        Shard s;
-        s.pos = pos;
-        float angle = (float)(rand() % 360) * 3.14159f / 180.0f;
-        float spd   = 0.3f + (rand() % 50) * 0.01f;   // 0.30 .. 0.80 units/s drift
-        s.vel       = Vec3(cosf(angle) * spd, sinf(angle) * spd, 0.0f);
-        s.angle     = (float)(rand() % 360);
-        s.spinSpeed = (float)((rand() % 241) - 120);    // -120..+120 deg/s
-        shards.push_back(s);
-    }
+    int cells;
+    if      (count <= 2)  cells = (rand() % 2);
+    else if (count <= 4)  cells = 1;
+    else if (count <= 6)  cells = 2;
+    else if (count <= 10) cells = 3;
+    else                  cells = 10;
+    if (cells > 0) powerCells.Spawn(pos, cells);
 }
 
 // An explosion sized by how many shards the thing drops (that already says how big it was):

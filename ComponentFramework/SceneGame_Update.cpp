@@ -18,22 +18,22 @@ void SceneGame::Update(const float frameDt) {
         viewMatrix       = titleShot->GetView();
         projectionMatrix = titleShot->GetProjection();
         player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime, titleShot->GetShipYaw());
-        if (titleShot->Show2DStars()) {
-            // The 2D stars take over from the title streaks, already at full jump speed, and the one long jump starts here
-            if (!titleWarpStarted) { environment->TriggerWarpEnter(kOpeningWarpSeconds, kOpeningWarpFadeIn); titleWarpStarted = true; }
-            environment->Update(deltaTime);
-        }
+        // The flight from the title into the game is the level's jump (TitleJump.h): the level must not start a second one
+        if (titleShot->GetState() == TitleShot::State::TRANSITION) titleWarpStarted = true;
+        if (titleShot->Show2DStars()) environment->Update(deltaTime);   // the normal stars come back near the end of the flight
         // The one space goes on behind the title: the planets drift, and when Start is pressed the jump builds up
         // in this same sky (the stars stretch into streaks), then the level's jump takes over at full speed.
         if (journeyReady) {
             journey.aspectGuess = currentAspect;
-            journey.SetFadeTarget(1.0f);
-            journey.SetFadeRate(0.8f);
+            // the sky goes away while the camera is behind the ship (it is a flat sky, it only fits the side view) and comes back after
+            const bool flying = titleShot->GetState() == TitleShot::State::TRANSITION;
+            journey.SetFadeTarget(titleShot->SkyAmount());
+            journey.SetFadeRate(flying ? 4.0f : 0.8f);
             journey.SetBodiesVisible(true);   // the planets come in with the title
             // the title's own scene: a black hole and a gas giant that stay while the menu is up, and fly past when the pilot starts
             if (titleShot->IsTitle() && !titleSkyStaged) { journey.StageTitle(); titleSkyStaged = true; }
             if (!titleShot->IsTitle()) journey.ReleaseTitle();
-            journey.SetWarp(titleShot->Show2DStars() ? environment->WarpAmount() : titleShot->JumpAmount());
+            journey.SetWarp(0.0f);            // the flight draws its own light, the flat sky never stretches
             journey.Update(deltaTime, 1.0f);
         }
         if (FMOD_manager) FMOD_manager->Update();
@@ -228,6 +228,7 @@ void SceneGame::Update(const float frameDt) {
     if (gameOver) return;
 
     UpdateWorld(worldDt, playerDt);      // level timeline, player, enemies, bullets, boss, stars
+    UpdateEnemyShots(worldDt);           // the new enemy bullets: they move, and they hit the ship or the shield
     UpdateShardsAndBeacon(worldDt);      // shards, the lost shard beacon, game over check
 
     // Who hits whom (the order matters, it is the same as before)
@@ -260,9 +261,10 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
 
     // Trigger warp animations requested by the level script
     if (levelDirector->PopWarpEnterRequest()) {
-        // Coming from the title, the jump is already running (it began while the title flew into the game), so it just goes on:
-        // there is only one jump, with no pause and no second start. Without the title (retry, test scenes) it starts here.
-        if (environment->IsWarpActive()) hudAssemble.Begin(0.9f, 1.0f);   // the HUD forms during the rest of the long jump
+        // Coming from the title, the flight into the game already was the jump (TitleJump.h): no second jump, the HUD just forms.
+        // Without the title (retry, test scenes) the level's own jump starts here.
+        if (titleWarpStarted) { titleWarpStarted = false; hudAssemble.Begin(); }
+        else if (environment->IsWarpActive()) hudAssemble.Begin(0.9f, 1.0f);
         else { environment->TriggerWarpEnter(6.0f); hudAssemble.Begin(); }
     }
     if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
@@ -405,8 +407,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
             // The screen is black now: bank every shard on the screen and save. This is the checkpoint.
             if (bossEncounter->PopCheckpoint()) {
                 bossBullets->Clear();
-                shardCount += (int)shards.size();
-                shards.clear();
+                shardCount += powerCells.TotalValue();
+                powerCells.Clear();
                 SaveGame();
             }
 
@@ -426,46 +428,31 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
     environment->Update(deltaTime);
 }
 
+// The new enemy bullets (EnemyShots.h). They move in world time, so the shield slow motion and the pause slow them down.
+// The shield eats them (a spark and the shield sound), without the shield they hurt. Nothing moves during a jump.
+void SceneGame::UpdateEnemyShots(const float worldDt) {
+    shotTime += worldDt;
+    if (environment->IsWarpActive() || TitleOn()) return;
+    const Vec3 p = player->GetPosition();
+    enemyShots.Update(worldDt, p, GameConst::kWorldBoundX + 3.0f, GameConst::kWorldBoundY + 3.0f);
+
+    const EnemyShots::HitReport r = enemyShots.CollidePlayer(p, player->IsShieldActive(),
+                                                           player->GetShieldRadiusX(), player->GetShieldRadiusY());
+    for (const Vec3& at : r.absorbed) particles.HitSparks(at);
+    if (!r.absorbed.empty() && shieldHitCooldownTimer <= 0.0f) {
+        FMOD_manager->PlaySFXEvent(FxSFXShieldHit);
+        shieldHitCooldownTimer = kShieldHitCooldown;
+    }
+    if (r.hits > 0) {
+        DamagePlayer(r.damage);
+        particles.PlayerHit(p);
+    }
+}
+
 // Shard physics, the lost shard beacon and the game over check
 void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
-    // Shard physics — drift, magnet pull, collect, cull
-    Vec3 ppos = player->GetPosition();
-    for (int i = (int)shards.size() - 1; i >= 0; i--) {
-
-        shards[i].pos   += shards[i].vel * deltaTime;
-        shards[i].angle += shards[i].spinSpeed * deltaTime;
-
-        // Magnet attachment pull (inverse linear. closer = stronger)
-        float dx   = ppos.x - shards[i].pos.x;
-        float dy   = ppos.y - shards[i].pos.y;
-        float dist = sqrtf(dx*dx + dy*dy);
-        if (dist < kMagnetRadius && dist > 0.01f) {
-            float pull = 5.0f / dist;
-            shards[i].vel.x += (dx / dist) * pull * deltaTime;
-            shards[i].vel.y += (dy / dist) * pull * deltaTime;
-            // Clamp so they don't rocket past the ship
-            float vspd = sqrtf(shards[i].vel.x * shards[i].vel.x +
-                               shards[i].vel.y * shards[i].vel.y);
-            if (vspd > 6.0f) {
-                shards[i].vel.x = shards[i].vel.x / vspd * 6.0f;
-                shards[i].vel.y = shards[i].vel.y / vspd * 6.0f;
-            }
-        }
-
-        // Collect
-        if (dx*dx + dy*dy < kCollectRadius * kCollectRadius) {
-            shardCount++;
-            particles.ShardPickup(shards[i].pos);
-            shards.erase(shards.begin() + i);
-            continue;
-        }
-
-        // Cull off-screen
-        if (shards[i].pos.x < GameConst::kCullX || shards[i].pos.x > GameConst::kSpawnX ||
-            shards[i].pos.y < -10.0f || shards[i].pos.y >  10.0f) {
-            shards.erase(shards.begin() + i);
-        }
-    }
+    UpdatePowerCells(deltaTime);   // the power cells: magnetic fields, arcs, collect
+    const Vec3 ppos = player->GetPosition();
 
     // Shard beacon — activate when level timeline reaches recorded death moment
     if (!shardBeacon->IsActive() && beaconTriggerTime > 0.0f &&
@@ -477,11 +464,27 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
         beaconTriggerTime = 0.0f;
     }
 
-    // Update animation, then check pickup
+    // Update animation, the magnetic field (an arc reels it to the ship, it snaps if you pull away), then check pickup
     shardBeacon->Update(deltaTime);
+    const EnemyShots::Color cyan{ PowerCells::kBody[0], PowerCells::kBody[1], PowerCells::kBody[2] };
+    if (shardBeacon->UpdateMagnet(deltaTime, ppos)) {
+        const Vec3 b = shardBeacon->GetPosition();
+        enemyShots.Pop(Vec3((b.x + ppos.x) * 0.5f, (b.y + ppos.y) * 0.5f, b.z), cyan, 0.8f);   // the arc broke
+    }
+    const Vec3 beaconAt = shardBeacon->GetPosition();
     int recovered = shardBeacon->TryCollect(ppos);
     if (recovered > 0) {
         shardCount += recovered;
+        // it opens: a ring of light, and the cells it held stream into the counter one after the other (the number rolls up)
+        enemyShots.Ripple(beaconAt, cyan, 2.2f);
+        enemyShots.Pop(beaconAt, EnemyShots::Color{ 0.8f, 0.95f, 1.0f }, 1.4f);
+        particles.Explosion(beaconAt, 0.6f);
+        int left = recovered, i = 0;
+        while (left > 0) {
+            const int v = left >= 5 ? 5 : 1;
+            cellFlyers.push_back({ beaconAt, -0.06f * (float)i, v });
+            left -= v; i++;
+        }
         SaveData::current.hasLostShards  = false;
         SaveData::current.lostShardPosX  = 0.0f;
         SaveData::current.lostShardPosY  = 0.0f;
@@ -510,4 +513,27 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
         // shardCount == 0: any existing beacon from a prior run survives untouched
         gameOver = true;
     }
+}
+
+// The power cells (PowerCells.h): each one locks to the ship with an arc when you fly into its field, and the arc
+// snaps if you pull away too hard. A collected cell counts right away (so it is never lost), and a small copy flies
+// to the counter on the HUD, where the number rolls up when it lands.
+void SceneGame::UpdatePowerCells(const float worldDt) {
+    const Vec3 ppos = player->GetPosition();
+    powerCells.Update(worldDt, ppos, GameConst::kCullX, GameConst::kSpawnX, 10.0f, cellsCollected, cellsSnapped);
+    const EnemyShots::Color cyan{ PowerCells::kBody[0], PowerCells::kBody[1], PowerCells::kBody[2] };
+    for (const PowerCells::Event& e : cellsCollected) {
+        shardCount += e.value;
+        cellFlyers.push_back({ ppos, 0.0f, e.value });
+        enemyShots.Ripple(ppos, cyan, e.value > 1 ? 1.1f : 0.7f);   // a ring of light on the ship
+    }
+    for (const Vec3& at : cellsSnapped) {                              // the arc broke: a little burst of sparks where it was
+        enemyShots.Pop(at, cyan, 0.5f);
+        enemyShots.Muzzle(at, EnemyShots::Color{ 0.8f, 0.95f, 1.0f }, 0.35f);
+    }
+    for (int i = (int)cellFlyers.size() - 1; i >= 0; i--) {
+        cellFlyers[i].t += worldDt / kCellFlyTime;   // a flyer can start below 0: it waits its turn (the beacon's cells go one by one)
+        if (cellFlyers[i].t >= 1.0f) { cellCounterPop = 1.0f; cellFlyers.erase(cellFlyers.begin() + i); }
+    }
+    cellCounterPop = std::max(0.0f, cellCounterPop - worldDt * 3.5f);
 }

@@ -48,7 +48,14 @@ public:
     static constexpr float kFeatureTimeMax = 30.0f;
     static constexpr float kSmallTimeMin   = 16.0f;   // seconds a small planet takes to cross the screen
     static constexpr float kSmallTimeMax   = 24.0f;
-    static constexpr float kTitleHoleCycle = 900.0f;  // the title's black hole crosses the screen once every 15 minutes
+    // The title's black hole: it glides in from the right and settles into its place, then floats slowly around it forever
+    static constexpr float kTitleHoleArrive = 9.0f;     // seconds it takes to come in and settle
+    static constexpr float kTitleHoleRestX  = -2.0f;    // where it settles (world units, the middle of the screen is 0)
+    static constexpr float kTitleHoleRestY  = 3.4f;
+    static constexpr float kTitleHoleFloatX = 0.35f;    // how far it floats around that place, left and right...
+    static constexpr float kTitleHoleFloatY = 0.18f;    // ...and up and down
+    static constexpr float kTitleHolePeriodX = 70.0f;   // seconds for one float left and right (slow, calm)
+    static constexpr float kTitleHolePeriodY = 45.0f;   // a different number up and down, so the loop never looks mechanical
     static constexpr float kCalmMin        = 3.0f;    // seconds of calm between two beats
     static constexpr float kCalmMax        = 6.0f;
     static constexpr float kFeatureShare   = 0.7f;    // how many of the shows are a big planet (the rest are small groups)
@@ -140,7 +147,7 @@ public:
     // jump takes over, and they are gone before the level (no pull on the ship in the game).
     void StageTitle() {
         bodies.clear(); pending.clear();
-        Body hole; hole.kind = BLACK_HOLE; hole.r = 0.72f; hole.x = -2.0f; hole.y = 3.4f; hole.drift = 0.0f;   // smaller: far away, calm
+        Body hole; hole.kind = BLACK_HOLE; hole.r = 0.72f; hole.x = kTitleHoleRestX; hole.y = kTitleHoleRestY; hole.drift = 0.0f;   // smaller: far away, calm
         hole.spin = 0.2f; hole.tilt = 0.0f; hole.seed = Rand(0.0f, 100.0f); hole.hue = 0.0f;
         // only a corner of the gas giant shows (about a quarter of it), so the title stays calm
         Body giant; giant.kind = GAS; giant.r = 3.6f; giant.x = -HalfWidth() + 0.25f * 3.6f; giant.y = -kViewH * 0.5f + 0.25f * 3.6f; giant.drift = 0.0f;
@@ -149,6 +156,7 @@ public:
         bodies.push_back(hole);
         lastKind = BLACK_HOLE;
         titleHold = true; titleStaged = true;
+        titleClock = 0.0f;   // the black hole's arrival starts when the title planets show (Update)
         beat = CALM; beatTimer = 4.0f; lastShow = CLUSTER;
     }
     void ReleaseTitle() {
@@ -168,14 +176,22 @@ public:
         journey += step * (1.0f + warp * warp * 30.0f);   // the stars rush past in the jump
         if (bodiesTarget < 0.5f) return;                  // the planets wait until they are shown (the stars still move)
         if (titleHold) {
-            // the title scene: the gas giant stays in its corner; the black hole crosses the screen very slowly,
-            // once every kTitleHoleCycle seconds, and comes back from the right (off screen, so it is never seen jumping)
+            // The title scene: the gas giant stays in its corner. The black hole comes in from the right (from off screen,
+            // a little higher), on a gentle curve, slowing down as it arrives (ease out), and settles into its place in
+            // kTitleHoleArrive seconds. Then it floats slowly around that place forever (two slow waves, real time, no jump).
+            titleClock += dt;
             const float halfW = HalfWidth();
             for (Body& b : bodies) {
                 if (b.kind != BLACK_HOLE) continue;
-                const float path = 2.0f * halfW + 2.0f * Extent(b);
-                b.x -= dt * path / kTitleHoleCycle;
-                if (b.x < -halfW - Extent(b)) b.x += path;
+                const float sx = halfW + Extent(b) + 0.5f, sy = kTitleHoleRestY + 1.4f;   // the start: just off the right edge
+                const float k = std::min(1.0f, titleClock / kTitleHoleArrive);
+                const float e = 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k);             // fast at first, very soft at the end
+                const float bow = std::sin(3.14159265f * e) * 0.8f;                     // the path bends a little (not a straight line)
+                const float idle = std::max(0.0f, titleClock - kTitleHoleArrive);
+                const float fx = kTitleHoleFloatX * std::sin(6.2831853f * idle / kTitleHolePeriodX);
+                const float fy = kTitleHoleFloatY * std::sin(6.2831853f * idle / kTitleHolePeriodY);
+                b.x = sx + (kTitleHoleRestX - sx) * e + fx;
+                b.y = sy + (kTitleHoleRestY - sy) * e - bow + fy;
             }
             return;
         }
@@ -550,6 +566,7 @@ private:
     float bodyFade = 0.0f, bodiesTarget = 1.0f;
     bool  created = false, ready = false;
     bool  titleHold = false, titleStaged = false;
+    float titleClock = 0.0f;   // seconds the title planets have been showing (the black hole's arrival and float)
     bool  sharpHole = true;
     Beat  beat = CALM, lastShow = CALM;
     float beatTimer = 6.0f, lastCross = 30.0f;

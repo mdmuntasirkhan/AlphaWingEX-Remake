@@ -8,6 +8,7 @@
 #include <vector>
 #include "ShardBeacon.h"
 #include "TitleMenu.h"
+#include "TitleJump.h"     // the flight from the title into the game (Slipstream)
 #include <functional>
 
 using namespace MATH;
@@ -18,8 +19,9 @@ class Shader;
 //
 //   TITLE       the camera floats around the ship in a living 3D space, the menu fades in on the right.
 //               It never loops. The world keeps evolving until the player presses Start or quits.
-//   TRANSITION  Start was pressed. The menu fades out, the camera flows into the normal game view,
-//               the ship eases into the left quarter of the screen, the stars speed up into the warp.
+//   TRANSITION  Start was pressed. One shot with no cut (TitleJump.h): the camera swings round behind the ship,
+//               a gate of light opens, the ship flies through a slipstream of white light, then the camera swings
+//               round to the side and lands exactly on the game camera, with the ship in the left quarter.
 //   DONE        the camera is exactly the gameplay camera and the scene takes over (control is handed over).
 //
 // This class only makes the camera, the ship pose, the 3D star streaks and the menu. The game scene
@@ -35,7 +37,7 @@ public:
         VOLUMES_CHANGED    // a sound slider moved
     };
 
-    static constexpr float kTransitionSeconds = 5.6f;
+    static constexpr float kTransitionSeconds = TitleJump::kTotal;
 
     TitleShot();
     ~TitleShot();
@@ -87,18 +89,14 @@ public:
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
     bool  IsTitle()  const { return state == State::TITLE; }
-    // The normal 2D stars take over near the end of the transition
-    bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > kStarsFrom); }
+    // The normal 2D stars come back with the sky near the end of the flight (they only fit the side view)
+    bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > 10.8f); }
+    // How much of the normal sky shows (1 in the title and at the end, 0 while the camera is behind the ship)
+    float SkyAmount() const { return state == State::TRANSITION ? TitleJump::Sky(transTime) : 1.0f; }
     // The shared space journey draws the sky: the title's own nebula, light and streaks are not drawn
     void  SetExternalSky(bool on) { externalSky = on; }
-    // How far the jump has built up while the title flies into the game: 0 in the title, 1 when the level's jump takes over
-    float JumpAmount() const {
-        if (state == State::DONE) return 1.0f;
-        if (state != State::TRANSITION) return 0.0f;
-        float k = (transTime - 0.8f) / (kStarsFrom - 0.8f);
-        k = k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k);
-        return k * k * (3.0f - 2.0f * k);
-    }
+    // How deep in the slipstream the ship is (0 to 1). The level does not start a second jump: this flight is the jump.
+    float JumpAmount() const { return state == State::TRANSITION ? TitleJump::Jump(transTime) : 0.0f; }
 
     void StartGame();   // begins the flight from the title into the game
 
@@ -178,6 +176,12 @@ private:
 
     // Menu (NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT)
     TitleMenu menu;
+
+    // The flight into the game (TitleJump.h) and the light it draws
+    TitleJump jump;
+    mutable std::vector<TitleJump::Piece> jumpPieces;
+    void DrawJumpLight(float W, float H) const;   // the gate, the threads and the far stars (into verts)
+    void FlushVerts() const;                      // draws verts (soft additive streaks and sprites) and empties it
 };
 
 #endif // TITLESHOT_H

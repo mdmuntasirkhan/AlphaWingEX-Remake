@@ -148,7 +148,6 @@ void SceneGame::CollideShotsWithEnemies() {
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
-                    SpawnShards(deathPos, 2);
                     Boom(deathPos, 2);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
@@ -219,7 +218,6 @@ void SceneGame::CollideShotsWithEnemies() {
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
-                    SpawnShards(deathPos, 2);
                     Boom(deathPos, 2);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
@@ -251,7 +249,6 @@ void SceneGame::CollideShotsWithEnemies() {
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
-                    SpawnShards(deathPos, 1);
                     Boom(deathPos, 1);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
@@ -676,7 +673,6 @@ void SceneGame::CollideBot02() {
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
-                    SpawnShards(deathPos, 3);
                     Boom(deathPos, 3);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
@@ -757,7 +753,6 @@ void SceneGame::CollideBoss() {
                 MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 bool killed = bossSpider->TakeDamage(BossSpider::kMissileDamage);
-                SpawnShards(bossSpider->GetPosition(), 3);
                 Boom(bossSpider->GetPosition(), 3);
                 if (killed) FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 else FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
@@ -777,7 +772,6 @@ void SceneGame::CollideBoss() {
             bossBullets->RemoveAt(b);   // bb is gone after this
 
             bool killed = bossSpider->TakeDamage(damage);
-            SpawnShards(hitPos, 2);
             Boom(hitPos, 2);
             FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
             if (killed) {

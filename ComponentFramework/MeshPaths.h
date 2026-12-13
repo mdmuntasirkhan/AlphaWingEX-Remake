@@ -16,6 +16,10 @@ namespace MeshPath {
 	constexpr const char* kPlayerBullet     = "meshes/AlphaWingEX/Temp_AlphaWing_Bullet.obj";
 	constexpr const char* kPlayerMissile    = "meshes/AlphaWingEX/Temp_AlphaWing_PlayerShip_Missile.obj";
 
+	// The power cells you collect (PowerCells.h), and the counter icon on the HUD
+	constexpr const char* kPowerCellBody    = "meshes/PowerCell/PowerCell_Body.obj";
+	constexpr const char* kPowerCellCore    = "meshes/PowerCell/PowerCell_Core.obj";
+
 	// The locked Hangar ships (ShipCatalog.h). One mesh with its colors inside, and its glowing parts on their own.
 	constexpr const char* kShipFighter      = "meshes/AlphaWingEX/Options/AlphaWingEX_Fighter.obj";
 	constexpr const char* kShipFighterGlow  = "meshes/AlphaWingEX/Options/AlphaWingEX_Fighter_Glow.obj";

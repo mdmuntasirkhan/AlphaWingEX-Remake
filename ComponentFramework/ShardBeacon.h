@@ -8,10 +8,10 @@
 
 using namespace MATH;
 
-// Satellite beacon placed at the player's death position when shards are dropped.
+// Satellite beacon placed at the player's death position when power cells (shards) are dropped.
 // Composed of three Blender exported mesh parts that render together as one object.
-// Slowly rotates on the Y-axis and pulses a gold glow so it reads clearly against
-// the level background. TryCollect() handles pickup detection each frame.
+// Slowly rotates on the Y-axis and pulses a cyan glow (the color of the cells it holds).
+// In the game it has a magnetic field (UpdateMagnet): fly in and an arc reels it to the ship. TryCollect() picks it up.
 class ShardBeacon {
 private:
     Mesh* dishMesh;
@@ -25,7 +25,17 @@ private:
     float spinAngle;
 
     static constexpr float kSpinSpeed = 28.0f;
-    static constexpr float kBeaconScale = 0.25f;
+    static constexpr float kBeaconScale = 0.25f;   // the size in the title (the game sets its own, SetScale)
+    float scale = kBeaconScale;
+
+    // Its magnetic field (the game only, UpdateMagnet): fly inside and an arc locks it to the ship and reels it in.
+    // Pull away too hard and the arc snaps; it then drifts slowly back to where it was dropped.
+    Vec3  home;          // where it was dropped
+    Vec3  vel;
+    bool  locked = false;
+    float link = 0.0f;   // 0 to 1, grows while locked (the pull and the arc grow with it)
+    float sinceSnap = 99.0f;
+    float closeness = 0.0f;   // 0 to 1, how close the ship is to the field (the glow gets brighter)
 
 public:
     ShardBeacon();
@@ -67,8 +77,20 @@ public:
     bool IsActive()    const { return active; }
     int  GetCount()    const { return count; }
     Vec3 GetPosition() const { return pos; }
+    Vec3 GetHome()     const { return home; }     // where it was dropped (saved with the game)
 
-    static constexpr float kPickupRadius = 1.2f;
+    // The game's beacon is bigger than the title's (a lost bag of power cells must be easy to see)
+    void SetScale(float s) { scale = s; }
+
+    // The magnetic field. Call every frame in the game (after Update). Returns true on the frame the arc snaps.
+    bool UpdateMagnet(float deltaTime, const Vec3& playerPos);
+    bool  IsLocked() const { return active && locked; }
+    float GetLink()  const { return link; }
+
+    static constexpr float kField        = 3.0f;   // inside this the arc locks on (world units from its middle)
+    static constexpr float kSnap         = 4.6f;   // a locked beacon further than this: the arc snaps
+    static constexpr float kPull         = 9.0f;   // how hard it is reeled in
+    static constexpr float kPickupRadius = 0.7f;   // it reaches the ship (about where the meshes touch)
 };
 
 #endif // SHARDBEACON_H
