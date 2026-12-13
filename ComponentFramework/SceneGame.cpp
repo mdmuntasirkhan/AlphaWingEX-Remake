@@ -274,6 +274,7 @@ bool SceneGame::OnCreate() {
     // The shard beacon, then the pilot's saved state goes onto the world (also done again when a pilot is picked on the title)
     shardBeacon = new ShardBeacon();
     if (!shardBeacon->OnCreate()) return false;
+    shardBeacon->SetScale(0.5f);   // twice the title's size: a lost bag of power cells must be easy to see
     ApplySaveToWorld();
 
     // Level director — loads all environment chunk meshes up front, no runtime stutter when events fire

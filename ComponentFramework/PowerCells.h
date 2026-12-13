@@ -155,8 +155,8 @@ public:
             glUniform4f(uColor, kBody[0], kBody[1], kBody[2], 1.0f);
             body->Render();
             const float dx = ship.x - c.pos.x, dy = ship.y - c.pos.y;
-            const float near = std::clamp(1.0f - (std::sqrt(dx * dx + dy * dy) - kField) / 2.5f, 0.0f, 1.0f);
-            float k = 0.72f + 0.22f * std::sin(time * 6.0f + c.seed * 20.0f) + 0.15f * near + 0.3f * c.link;
+            const float closeness = std::clamp(1.0f - (std::sqrt(dx * dx + dy * dy) - kField) / 2.5f, 0.0f, 1.0f);
+            float k = 0.72f + 0.22f * std::sin(time * 6.0f + c.seed * 20.0f) + 0.15f * closeness + 0.3f * c.link;
             if (c.big) k += 0.15f;
             glUniform1f(uEmit, 2.0f);
             glUniform4f(uColor, std::min(1.0f, kCore[0] * k), std::min(1.0f, kCore[1] * k), std::min(1.0f, kCore[2] * k), 1.0f);

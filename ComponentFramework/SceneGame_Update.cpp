@@ -429,11 +429,27 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
         beaconTriggerTime = 0.0f;
     }
 
-    // Update animation, then check pickup
+    // Update animation, the magnetic field (an arc reels it to the ship, it snaps if you pull away), then check pickup
     shardBeacon->Update(deltaTime);
+    const EnemyShots::Color cyan{ PowerCells::kBody[0], PowerCells::kBody[1], PowerCells::kBody[2] };
+    if (shardBeacon->UpdateMagnet(deltaTime, ppos)) {
+        const Vec3 b = shardBeacon->GetPosition();
+        enemyShots.Pop(Vec3((b.x + ppos.x) * 0.5f, (b.y + ppos.y) * 0.5f, b.z), cyan, 0.8f);   // the arc broke
+    }
+    const Vec3 beaconAt = shardBeacon->GetPosition();
     int recovered = shardBeacon->TryCollect(ppos);
     if (recovered > 0) {
         shardCount += recovered;
+        // it opens: a ring of light, and the cells it held stream into the counter one after the other (the number rolls up)
+        enemyShots.Ripple(beaconAt, cyan, 2.2f);
+        enemyShots.Pop(beaconAt, EnemyShots::Color{ 0.8f, 0.95f, 1.0f }, 1.4f);
+        particles.Explosion(beaconAt, 0.6f);
+        int left = recovered, i = 0;
+        while (left > 0) {
+            const int v = left >= 5 ? 5 : 1;
+            cellFlyers.push_back({ beaconAt, -0.06f * (float)i, v });
+            left -= v; i++;
+        }
         SaveData::current.hasLostShards  = false;
         SaveData::current.lostShardPosX  = 0.0f;
         SaveData::current.lostShardPosY  = 0.0f;
@@ -481,7 +497,7 @@ void SceneGame::UpdatePowerCells(const float worldDt) {
         enemyShots.Muzzle(at, EnemyShots::Color{ 0.8f, 0.95f, 1.0f }, 0.35f);
     }
     for (int i = (int)cellFlyers.size() - 1; i >= 0; i--) {
-        cellFlyers[i].t += worldDt / kCellFlyTime;
+        cellFlyers[i].t += worldDt / kCellFlyTime;   // a flyer can start below 0: it waits its turn (the beacon's cells go one by one)
         if (cellFlyers[i].t >= 1.0f) { cellCounterPop = 1.0f; cellFlyers.erase(cellFlyers.begin() + i); }
     }
     cellCounterPop = std::max(0.0f, cellCounterPop - worldDt * 3.5f);

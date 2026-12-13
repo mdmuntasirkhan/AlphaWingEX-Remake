@@ -63,8 +63,8 @@ void SceneGame::SaveGame() {
     if (shardBeacon->IsActive()) {
         // Beacon is visible — sync from beacon object; reload should show it immediately
         SaveData::current.hasLostShards  = true;
-        SaveData::current.lostShardPosX  = shardBeacon->GetPosition().x;
-        SaveData::current.lostShardPosY  = shardBeacon->GetPosition().y;
+        SaveData::current.lostShardPosX  = shardBeacon->GetHome().x;   // where it was dropped (not where the arc pulled it)
+        SaveData::current.lostShardPosY  = shardBeacon->GetHome().y;
         SaveData::current.lostShardCount = shardBeacon->GetCount();
         SaveData::current.deathLevelTime = 0.0f;
     } else if (beaconTriggerTime > 0.0f) {

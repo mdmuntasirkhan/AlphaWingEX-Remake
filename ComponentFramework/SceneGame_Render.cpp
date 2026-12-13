@@ -147,6 +147,9 @@ void SceneGame::Render() const {
         cellArcs.clear();
         for (const PowerCells::Arc& a : cellLinks)
             cellArcs.push_back({ a.a, a.b, 0.55f, 0.92f, 1.0f, a.strength, a.seed });
+        if (shardBeacon->IsActive() && shardBeacon->GetLink() > 0.02f)   // the lost-cell beacon's magnetic arc
+            cellArcs.push_back({ shardBeacon->GetPosition(), player->GetPosition(), 0.55f, 0.92f, 1.0f, shardBeacon->GetLink(),
+                                 std::fmod(std::floor(shotTime * 20.0f) * 0.37f, 1.0f) });
         shotRenderer.Render(enemyShots, projectionMatrix, viewMatrix, player->GetPosition(), shotTime,
                             SaveData::current.glowQuality == 0 ? 0.5f : 1.0f,
                             timeScale * shieldTimeScale,   // slow motion shortens the trails
@@ -549,6 +552,7 @@ void SceneGame::DrawCellFlyers(ImDrawList* dl) const {
         dl->AddConvexPolyFilled(pts, 6, col);
     };
     for (const CellFlyer& f : cellFlyers) {
+        if (f.t < 0.0f) continue;                                                // still waiting its turn
         const ImVec2 s = toScreen(f.from);
         const ImVec2 mid((s.x + ex) * 0.5f, std::min(s.y, ey) - 120.0f * S);   // it arcs up on its way
         auto at = [&](float t) {
