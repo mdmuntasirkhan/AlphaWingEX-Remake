@@ -806,3 +806,229 @@ double HUDRenderer::TypedSeconds(int slot, const char* key) {
     typedLastSeen[slot] = now;
     return now - typedStart[slot];
 }
+
+void HUDRenderer::resetUpgradeMenu() {
+    upgradeMenuTime = 0.0f;
+    selectedUpgrade = UpgradeTree::Upgrade::MAX_HP;
+}
+
+bool HUDRenderer::DrawUpgradeMenu() {
+    if (!ctx.upgradeTree || !ctx.shardCount || !ctx.tryPurchaseUpgrade) return true;
+
+    const UpgradeTree &upgradeTree = *ctx.upgradeTree;
+    const int shardCount = *ctx.shardCount;
+    bool closeRequested = false;
+
+    constexpr float duration = 0.22f;
+    using Upgrade = UpgradeTree::Upgrade;
+    constexpr int upgradeCount = static_cast<int>(Upgrade::COUNT);
+    constexpr int maxColumns = 4;
+    constexpr int pipsPerRow = 5;
+    
+    upgradeMenuTime = std::min(upgradeMenuTime + ImGui::GetIO().DeltaTime, duration);
+    const bool ready = upgradeMenuTime >= duration;
+    const float remaining = 1.0f - upgradeMenuTime / duration;
+    const float progress = 1.0f - remaining * remaining * remaining;
+    const float scale = 0.40f + 0.60f * progress;
+    
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float width = std::min(840.0f, viewport->WorkSize.x * 0.94f);
+    const float height = std::min(510.0f, viewport->WorkSize.y * 0.94f);
+    ImGui::GetBackgroundDrawList()->AddRectFilled(
+        viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y),
+        IM_COL32(0, 0, 0, static_cast<int>(160.0f * progress)));
+    ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(width * scale, height * scale));
+    Theme::PushWindowStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, progress);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * scale, 18.0f * scale));
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    if (!ready)
+        flags |= ImGuiWindowFlags_NoInputs;
+    
+    if (ImGui::Begin("##Upgrades", nullptr, flags)) {
+        Theme::DecorateWindow();
+        const auto& palette = Theme::Pal();
+        ImDrawList* panelDraw = ImGui::GetWindowDrawList();
+        const ImVec2 header = ImGui::GetCursorScreenPos();
+        const float contentWidth = ImGui::GetContentRegionAvail().x;
+        const float closeSize = 30.0f * scale;
+        const float gap = 11.0f * scale;
+        const float titleWidth = std::max(1.0f, contentWidth - 2.0f * (closeSize + gap));
+        const float titleHeight = Theme::Header(panelDraw, header.x + contentWidth * 0.5f,
+            header.y, "UPGRADES", progress, titleWidth, 34.0f * scale);
+        
+        ImGui::SetCursorScreenPos(ImVec2(header.x + contentWidth - closeSize, header.y));
+        const bool closeClicked = ready && 
+            ImGui::InvisibleButton("Close upgrade menu##corner", ImVec2(closeSize, closeSize));
+        
+        if (!ready)
+            ImGui::Dummy(ImVec2(closeSize, closeSize));
+        const bool closeHot = ready && ImGui::IsItemHovered();
+        const ImVec2 closeMin = ImGui::GetItemRectMin();
+        const ImVec2 closeMax = ImGui::GetItemRectMax();
+        panelDraw->AddRectFilled(closeMin, closeMax,
+            Theme::Fade(closeHot ? palette.selBg : palette.bg, progress));
+        panelDraw->AddRect(closeMin, closeMax,
+            Theme::Fade(closeHot ? palette.accent : palette.border, progress));
+        const float inset = closeSize * 0.30f;
+        const ImU32 crossColor = Theme::Fade(closeHot ? palette.selText : palette.text, progress);
+        panelDraw->AddLine(ImVec2(closeMin.x + inset, closeMin.y + inset),
+            ImVec2(closeMax.x - inset, closeMax.y - inset), crossColor, 2.0f * scale);
+        panelDraw->AddLine(ImVec2(closeMin.x + inset, closeMax.y - inset),
+            ImVec2(closeMax.x - inset, closeMin.y + inset), crossColor, 2.0f * scale);
+        if (ready)
+            ImGui::SetItemTooltip("Continue warp  [Esc]");
+        
+        ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + std::max(titleHeight, closeSize) + gap));
+        ImGui::TextDisabled("Shards: %d", ctx.shardCount);
+        ImGui::Separator();
+        const float availableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+        const int columns = std::clamp(static_cast<int>((availableWidth + gap) / (155.0f * scale + gap)), 1, maxColumns);
+        const float cardWidth = std::clamp((availableWidth - (columns - 1) * gap) / columns,
+            1.0f, 190.0f * scale);
+        const float fontSize = ImGui::GetFontSize();
+        const float padding = 12.0f * scale;
+        const float pipSize = 10.0f * scale;
+        const float pipStep = 15.0f * scale;
+        int maxLevels = 0;
+        for (int index = 0; index < upgradeCount; ++index)
+             maxLevels = std::max(maxLevels, upgradeTree.getNode(static_cast<Upgrade>(index)).maxLevel);
+        const int levelRows = (maxLevels + pipsPerRow - 1) / pipsPerRow;
+        const float cardHeight = 2.0f * padding + 3.0f * fontSize + 10.0f * scale + levelRows * pipStep;
+        
+        const float actionHeight = std::max(ImGui::GetFrameHeight(), 36.0f * scale);
+        const float footerHeight = ImGui::GetTextLineHeightWithSpacing() +
+            actionHeight + 2.0f * ImGui::GetStyle().ItemSpacing.y + gap;
+        const float gridHeight = std::max(1.0f, ImGui::GetContentRegionAvail().y - footerHeight);
+        if (ImGui::BeginChild("##upgrade_grid", ImVec2(0.0f, gridHeight))) {
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const auto color = [progress](ImU32 rgba, float opacity = 1.0f) {
+                return Theme::Fade(rgba, progress * opacity);
+            };
+            
+            for (int first = 0; first < upgradeCount; first += columns) {
+                const int inRow = std::min(columns, upgradeCount - first);
+                const float rowWidth = inRow * cardWidth + (inRow - 1) * gap;
+                const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+                const float left = rowStart.x + std::max(0.0f, (ImGui::GetContentRegionAvail().x - rowWidth) * 0.5f);
+                
+                for (int cell = 0; cell < inRow; ++cell) {
+                    const int index = first + cell;
+                    const auto id = static_cast<Upgrade>(index);
+                    const auto& node = upgradeTree.getNode(id);
+                    const ImVec2 lo(left + cell * (cardWidth + gap), rowStart.y);
+                    const ImVec2 hi(lo.x + cardWidth, lo.y + cardHeight);
+                    ImGui::SetCursorScreenPos(lo);
+                    ImGui::PushID(index);
+                    const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cardWidth, cardHeight));
+                    if (ready && clicked)
+                        selectedUpgrade = id;
+                    const bool highlighted = selectedUpgrade == id || ImGui::IsItemHovered();
+                    ImGui::PopID();
+                    
+                    const float rounding = Theme::Current() == Theme::SMOOTH ? 4.0f * scale : 0.0f;
+                    draw->AddRectFilled(lo, hi,
+                        highlighted ? color(palette.selBg, 0.34f) : color(palette.accent, 0.07f),
+                        rounding);
+                    draw->AddRect(lo, hi, color(highlighted ? palette.accent : palette.border),
+                        rounding, 0, (highlighted ? 2.0f : 1.0f) * scale);
+                    draw->PushClipRect(lo, hi, true);
+                    const ImVec2 label(lo.x + padding, lo.y + padding);
+                    draw->AddText(ImGui::GetFont(), fontSize, label, color(palette.text), node.name.c_str(),
+                        nullptr, std::max(1.0f, cardWidth - 2.0f * padding));
+                    
+                    const float pipTop = label.y + 2.0f * fontSize + 6.0f * scale;
+                    for (int level = 0; level < node.maxLevel; ++level) {
+                        const ImVec2 pip(label.x + level % pipsPerRow * pipStep,
+                            pipTop + level / pipsPerRow * pipStep);
+                        const ImVec2 pipEnd(pip.x + pipSize, pip.y + pipSize);
+                        if (level < node.currentLevel)
+                             draw->AddRectFilled(pip, pipEnd, color(palette.accent));
+                        else
+                             draw->AddRect(pip, pipEnd, color(palette.border));
+                        
+                    }
+                    
+                    char status[40];
+                    if (node.currentLevel >= node.maxLevel)
+                        std::snprintf(status, sizeof(status), "MAX LEVEL");
+                    else
+                        std::snprintf(status, sizeof(status), "%d shards", ctx.upgradeTree->getCurrentCost(id));
+                    draw->AddText(ImVec2(label.x, hi.y - padding - fontSize), color(palette.text, 0.8f), status);
+                    draw->PopClipRect();
+                    
+                }
+                
+                ImGui::SetCursorScreenPos(ImVec2(rowStart.x, rowStart.y + cardHeight));
+                ImGui::Dummy(ImVec2(1.0f, gap));
+                
+            }
+            
+        }
+        ImGui::EndChild();
+        ImGui::Separator();
+        
+        const auto& node = upgradeTree.getNode(selectedUpgrade);
+        const int cost = upgradeTree.getCurrentCost(selectedUpgrade);
+        const bool maxed = node.currentLevel >= node.maxLevel;
+        const bool canBuy = !maxed && ctx.upgradeTree->canUnlock(selectedUpgrade) && *ctx.shardCount >= cost;
+        ImGui::Text("%s  %d/%d", node.name.c_str(), node.currentLevel, node.maxLevel);
+        ImGui::SameLine();
+        if (maxed)
+            ImGui::TextDisabled("MAX LEVEL");
+        else if (!(ctx.upgradeTree->canUnlock(selectedUpgrade)))
+            ImGui::TextDisabled("LOCKED");
+        else if (*ctx.shardCount < cost)
+            ImGui::TextDisabled("NOT ENOUGH SHARDS");
+        
+        const float actionSpacing = ImGui::GetStyle().ItemSpacing.x;
+        const float actionWidth = std::max(1.0f, (ImGui::GetContentRegionAvail().x - actionSpacing) * 0.5f);
+        const ImVec2 actionSize(actionWidth, actionHeight);
+        ImGui::BeginDisabled(!ready || !canBuy);
+        const bool buyClicked = ImGui::InvisibleButton("Upgrade##confirm", actionSize);
+        Theme::DrawItem(panelDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), "UPGRADE",
+            ImGui::IsItemHovered(), progress, !ready || !canBuy);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Upgrade  [Enter]");
+        
+        ImGui::SameLine();
+        const bool returnClicked = ImGui::InvisibleButton("Resume warp##upgrade", actionSize);
+        Theme::DrawItem(panelDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), "RETURN",
+            ImGui::IsItemHovered(), progress);
+        ImGui::SetItemTooltip("Continue warp  [Esc]");
+
+        closeRequested = closeClicked || returnClicked;
+        if (!closeRequested && ready && canBuy && (buyClicked || ImGui::IsKeyPressed(ImGuiKey_Enter, false)))
+            ctx.tryPurchaseUpgrade(selectedUpgrade);
+        
+    }
+    ImGui::End();
+    
+    ImGui::PopFont();
+    ImGui::PopStyleVar(2);
+    Theme::PopWindowStyle();
+    
+    return closeRequested;
+}
+
+void HUDRenderer::DrawUpgradeDebug() const {
+    if (!ctx.upgradeTree || !ctx.shardCount || !ctx.player)
+            return;
+    
+    ImGui::Separator();
+    constexpr auto maxHealthUpgrade = UpgradeTree::Upgrade::MAX_HP;
+    const auto& healthNode = ctx.upgradeTree->getNode(maxHealthUpgrade);
+    const int healthUpgradeCost = ctx.upgradeTree->getCurrentCost(maxHealthUpgrade);
+    ImGui::Text("%s Lv %d/%d  |  Max HP %.0f", healthNode.name.c_str(),
+        healthNode.currentLevel, healthNode.maxLevel, ctx.player->GetMaxHealth());
+    ImGui::Text("Shards: %d", *ctx.shardCount);
+    if (healthNode.currentLevel == healthNode.maxLevel)
+        ImGui::TextDisabled("Max Health upgrade complete");
+    else
+        ImGui::TextDisabled("Next cost: %d shards", healthUpgradeCost);
+    ImGui::TextDisabled("I: Set shards to 9999 for testing");
+    
+}

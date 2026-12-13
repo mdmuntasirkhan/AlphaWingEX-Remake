@@ -339,6 +339,10 @@ bool SceneGame::OnCreate() {
     hudCtx.gameOver          = &gameOver;
     hudCtx.score             = &score;
     hudCtx.shardCount        = &shardCount;
+    hudCtx.upgradeTree       = &upgradeTree;
+    hudCtx.tryPurchaseUpgrade = [this](UpgradeTree::Upgrade id) {
+            return upgradeMenuOpen && upgradeTree.purchaseUpgrade(id, shardCount, *player);
+        };
     hudCtx.currentPhase      = &currentPhase;
     hudCtx.prevLives         = &prevLives;
     hudCtx.autoSaveTimer     = &autoSaveTimer;

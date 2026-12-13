@@ -14,11 +14,23 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         if (!debugKey) return;
     }
 
+    if (shopWarp) {
+        if (upgradeMenuOpen && sdlEvent.type == SDL_EVENT_KEY_DOWN && !sdlEvent.key.repeat &&
+            sdlEvent.key.scancode == SDL_SCANCODE_ESCAPE) {
+            CloseUpgradeMenu();
+        }
+            return;
+    }
+
     switch (sdlEvent.type) {
     case SDL_EVENT_KEY_DOWN:
         switch (sdlEvent.key.scancode) {
         case SDL_SCANCODE_ESCAPE:
-            if (!gameOver) gamePaused = !gamePaused;
+            if (!gameOver && !sdlEvent.key.repeat) {
+                gamePaused = !gamePaused;
+                Q_Held = false;
+                Q_HoldTimer = 0.0f;
+            }
             break;
         case SDL_SCANCODE_F9:
             if (!showDebugOverlay) {
@@ -77,7 +89,8 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             }
             break;
         case SDL_SCANCODE_Q:
-            if (!gamePaused) Q_Held = true;   // no warp charge behind the pause menu
+            if (!sdlEvent.key.repeat && !gamePaused && !gameOver && !environment->IsWarpActive())
+                Q_Held = true;
             break;
         case SDL_SCANCODE_F12:
             drawInWireMode = !drawInWireMode;

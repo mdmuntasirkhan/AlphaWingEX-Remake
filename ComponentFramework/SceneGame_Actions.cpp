@@ -157,3 +157,8 @@ void SceneGame::DamagePlayer(float amount) {
     FMOD_manager->setMasterPitch(FxHitPitch);
     hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
 }
+
+void SceneGame::CloseUpgradeMenu() {
+    upgradeMenuOpen = false;
+    environment->ReleaseWarpHold();
+}

@@ -5,6 +5,7 @@
 #include <string>
 #include <SDL3/SDL_stdinc.h>
 #include <Matrix.h>
+#include "Upgradetree.h"
 
 struct SDL_AudioStream;
 class Player;
@@ -46,6 +47,7 @@ public:
         SDL_AudioStream* hoverStream       = nullptr;
         Sound*           uiClickSound      = nullptr;
         FMOD_AudioManager* fmod_manager     = nullptr;
+        UpgradeTree* upgradeTree      = nullptr;
 
         MATH::Matrix4 projectionMatrix;
         MATH::Matrix4 viewMatrix;
@@ -64,7 +66,10 @@ public:
         float* musicVolume       = nullptr;
         float* sfxVolume         = nullptr;
         float* heatLevel         = nullptr;
+        float* upgradeMenuTime   = nullptr;
 
+
+        std::function<bool(UpgradeTree::Upgrade)> tryPurchaseUpgrade;
         // SceneMuntasir::shards is a private std::vector<Shard>; this callback lets
         // DrawGameOver's "Try Again" button clear it without exposing the Shard type.
         std::function<void()> clearShards;
@@ -125,6 +130,10 @@ public:
 
     void DrawSurroundingBars();
 
+    void resetUpgradeMenu();
+    bool DrawUpgradeMenu();
+    void DrawUpgradeDebug() const;
+
 private:
     void PlayHoverSound();
     bool LostShards(int& lost) const;     // true while shards are lost (the beacon is coming or can be picked up), lost is how many
@@ -150,6 +159,9 @@ private:
     int  pendingVsync;
     int  pendingTargetFPS;
     bool musicPaused;
+
+    float upgradeMenuTime = 0.0f;
+    UpgradeTree::Upgrade selectedUpgrade = UpgradeTree::Upgrade::MAX_HP;
 
     unsigned int lastHoveredId;
     Uint64       lastHoverTick;

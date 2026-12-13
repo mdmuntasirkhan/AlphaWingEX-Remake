@@ -50,7 +50,7 @@ Player::Player() :  mesh { nullptr },
 					shieldPhase01Cooldown   { 0.0f },
 					shieldPhase02Cooldown   { 0.0f },
 					shieldRechargedCooldown { 0.0f },
-					heatRecovery{ 0.1f },
+					heatRecovery{ kBaseHeatRecovery },
 					maxHeat{ 100.0f }
 {
 	// leave Empty
@@ -320,7 +320,7 @@ void Player::Update(float deltaTime) {
 	// heatLevel cooldown
 	if (heatLevel > 0.0f)
 	{
-		heatLevel -= heatCoolPerSecond * deltaTime;           // per second now, not per frame
+		heatLevel -= heatCoolPerSecond * (heatRecovery / kBaseHeatRecovery) * deltaTime;           // per second now, not per frame
 
 		if (heatLevel <= 0.0f) {
 			heatLevel = 0.0f;

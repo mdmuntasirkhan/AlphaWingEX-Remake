@@ -381,15 +381,18 @@ void SceneGame::DrawGui() {
     // a menu or the corner box asked for the next look (the same as pressing P)
     if (const int n = Theme::TakeLookRequests()) { look.style = (look.style + n) % 4; lookBadgeTime = ImGui::GetTime(); }
     Fonts::SetLook(look.style);   // the text follows the look: Exo 2 when Smooth, the pixel font when Pixel or ASCII (and ASCII titles)
-    if (showLookTuner) DrawLookTuner();
-    DrawLookBadge();
-    DrawLookWidget();
+    if (!shopWarp) {
+        if (showLookTuner) DrawLookTuner();
+        DrawLookBadge();
+        DrawLookWidget();
+    }
     // the title shows only the title and the menu: no debug window
     if (showDebugOverlay && !TitleOn()) debugOverlay->Draw();
 
     // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
     // (the title menu, the pause menu, the game over screen and the F10 window).
-    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner;
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || upgradeMenuOpen || gameOver ||
+        (!shopWarp && (showCameraDebug || showLookTuner));
     if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
     // The title menu replaces the HUD while the title is on
@@ -408,7 +411,7 @@ void SceneGame::DrawGui() {
     }
 
     // Camera Debug
-    if (showCameraDebug && !TitleOn()) {
+    if (showCameraDebug && !shopWarp && !TitleOn()) {
         ImGuiIO& io = ImGui::GetIO();
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 20.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
         ImGui::SetNextWindowSize(ImVec2(380, 0), ImGuiCond_Always);
@@ -439,6 +442,8 @@ void SceneGame::DrawGui() {
         float camZ     = GameConst::kWorldZ + dist;
         ImGui::TextDisabled("Camera Z: %.2f   Dist to objects: %.2f", camZ, dist);
 
+        hudRenderer->DrawUpgradeDebug();
+
         // Dev key reference — collapsed by default, click to expand
         ImGui::Spacing();
         ImGui::Separator();
@@ -451,7 +456,7 @@ void SceneGame::DrawGui() {
             ImGui::TextDisabled("F7   Kill the spider boss");
             ImGui::TextDisabled("F9   Debug overlay  (Minimal / Detailed)");
             ImGui::TextDisabled("F10  This window");
-            ImGui::TextDisabled("Q    Hold 3s — trigger full warp");
+            ImGui::TextDisabled("Q    Hold 3s — trigger full warp and open the shop");
             ImGui::TextDisabled("F12  Wireframe toggle");
         }
 
@@ -489,7 +494,7 @@ void SceneGame::DrawGui() {
     }
     hudRenderer->DrawHUD();                                 // the level timer
     hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // shards, and the lost shards (the lives are 3D ships, drawn in Render)
-    if (!gamePaused && !gameOver)
+    if (!gamePaused && !gameOver && !shopWarp)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {
         const int heatStart = bg->VtxBuffer.Size;
@@ -515,6 +520,13 @@ void SceneGame::DrawGui() {
     // The big WARNING, after the corridor, right before the boss arrives
     if (bossEncounter->GetStage() == BossEncounter::Stage::WARNING) {
         hudRenderer->DrawBossWarning(bossEncounter->GetWarningTime());
+    }
+
+    if (upgradeMenuOpen) {
+        if (hudRenderer->DrawUpgradeMenu()) {
+            CloseUpgradeMenu();
+        }
+        return;
     }
 
     hudRenderer->DrawPauseMenu();

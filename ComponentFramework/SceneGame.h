@@ -36,6 +36,7 @@
 #include "GpuTimer.h"
 #include <vector>
 #include <memory>
+#include "UpgradeTree.h"
 
 #include "Controls.h"
 
@@ -296,6 +297,10 @@ private:
 	SDL_AudioStream* hoverStream;
 	Sound*           uiClickSound;
 
+	UpgradeTree upgradeTree;
+	bool upgradeMenuOpen = false;
+	float upgradeMenuTime = 0.0f;
+	void CloseUpgradeMenu();
 
 public:
 	// bossTestMode defaults to false, so the normal game is built the same way as before

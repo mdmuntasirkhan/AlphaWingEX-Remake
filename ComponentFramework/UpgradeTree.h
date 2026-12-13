@@ -51,7 +51,7 @@ public:
 		return static_cast<int>(std::round(scaledCost));
 	}
 
-	bool canUnlock(Upgrade id);
+	bool canUnlock(Upgrade id) const;
 
 	bool purchaseUpgrade(Upgrade id, int& playerCurrency, Player& player);
 
