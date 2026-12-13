@@ -18,22 +18,22 @@ void SceneGame::Update(const float frameDt) {
         viewMatrix       = titleShot->GetView();
         projectionMatrix = titleShot->GetProjection();
         player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime, titleShot->GetShipYaw());
-        if (titleShot->Show2DStars()) {
-            // The 2D stars take over from the title streaks, already at full jump speed, and the one long jump starts here
-            if (!titleWarpStarted) { environment->TriggerWarpEnter(kOpeningWarpSeconds, kOpeningWarpFadeIn); titleWarpStarted = true; }
-            environment->Update(deltaTime);
-        }
+        // The flight from the title into the game is the level's jump (TitleJump.h): the level must not start a second one
+        if (titleShot->GetState() == TitleShot::State::TRANSITION) titleWarpStarted = true;
+        if (titleShot->Show2DStars()) environment->Update(deltaTime);   // the normal stars come back near the end of the flight
         // The one space goes on behind the title: the planets drift, and when Start is pressed the jump builds up
         // in this same sky (the stars stretch into streaks), then the level's jump takes over at full speed.
         if (journeyReady) {
             journey.aspectGuess = currentAspect;
-            journey.SetFadeTarget(1.0f);
-            journey.SetFadeRate(0.8f);
+            // the sky goes away while the camera is behind the ship (it is a flat sky, it only fits the side view) and comes back after
+            const bool flying = titleShot->GetState() == TitleShot::State::TRANSITION;
+            journey.SetFadeTarget(titleShot->SkyAmount());
+            journey.SetFadeRate(flying ? 4.0f : 0.8f);
             journey.SetBodiesVisible(true);   // the planets come in with the title
             // the title's own scene: a black hole and a gas giant that stay while the menu is up, and fly past when the pilot starts
             if (titleShot->IsTitle() && !titleSkyStaged) { journey.StageTitle(); titleSkyStaged = true; }
             if (!titleShot->IsTitle()) journey.ReleaseTitle();
-            journey.SetWarp(titleShot->Show2DStars() ? environment->WarpAmount() : titleShot->JumpAmount());
+            journey.SetWarp(0.0f);            // the flight draws its own light, the flat sky never stretches
             journey.Update(deltaTime, 1.0f);
         }
         if (FMOD_manager) FMOD_manager->Update();
@@ -220,9 +220,10 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
 
     // Trigger warp animations requested by the level script
     if (levelDirector->PopWarpEnterRequest()) {
-        // Coming from the title, the jump is already running (it began while the title flew into the game), so it just goes on:
-        // there is only one jump, with no pause and no second start. Without the title (retry, test scenes) it starts here.
-        if (environment->IsWarpActive()) hudAssemble.Begin(0.9f, 1.0f);   // the HUD forms during the rest of the long jump
+        // Coming from the title, the flight into the game already was the jump (TitleJump.h): no second jump, the HUD just forms.
+        // Without the title (retry, test scenes) the level's own jump starts here.
+        if (titleWarpStarted) { titleWarpStarted = false; hudAssemble.Begin(); }
+        else if (environment->IsWarpActive()) hudAssemble.Begin(0.9f, 1.0f);
         else { environment->TriggerWarpEnter(6.0f); hudAssemble.Begin(); }
     }
     if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
