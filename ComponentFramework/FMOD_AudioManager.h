@@ -114,6 +114,9 @@ public:
 	bool setBGMintiensive(const float intensive);
 	bool setMasterPitch(const float newPitch);
 
+	// Sets any parameter of the playing music event. A parameter the event does not have is reported once, then ignored.
+	bool setBGMParameter(const std::string& name, const float value);
+
 	void AttachBGMFFT(); // for getting the FFT status 
 private:
 	/*
