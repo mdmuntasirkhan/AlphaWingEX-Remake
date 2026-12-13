@@ -32,7 +32,10 @@
 #include "IntroPost.h"
 #include "SpaceJourney.h"
 #include "Particles.h"
+#include "EnemyShots.h"      // the enemy bullet system (bullet hell)
+#include "ShotRenderer.h"
 #include "GpuTimer.h"
+#include "PowerCells.h"      // the power cells you collect (the currency), each with its own magnetic field
 #include <vector>
 #include <memory>
 
@@ -73,16 +76,20 @@ private:
 	bool gameOver;
 	int score;
 
-	// Energy shards — collectible RPG currency dropped by enemies
-	struct Shard {
-		Vec3  pos{};
-		Vec3  vel{};
-		float angle     = 0.0f;
-		float spinSpeed = 0.0f;
-	};
-	std::vector<Shard> shards;
+	// Power cells: the currency dropped by enemies (PowerCells.h). shardCount is how many you carry (the save file calls them shards).
+	PowerCells powerCells;
 	int   shardCount;
-	Mesh* shardMesh;
+	std::vector<PowerCells::Event> cellsCollected;   // this frame (reused, so no new memory every frame)
+	std::vector<Vec3>              cellsSnapped;
+	mutable std::vector<ShotRenderer::ExtraArc> cellArcs;   // filled while drawing (Render is const)
+	mutable std::vector<PowerCells::Arc>        cellLinks;
+	// A collected cell flies from the ship to the counter on the HUD; the number only counts it when it lands, so it rolls up
+	struct CellFlyer { Vec3 from; float t = 0.0f; int value = 1; };
+	std::vector<CellFlyer> cellFlyers;
+	float cellCounterPop = 0.0f;                     // 1 when a cell lands on the counter, then it settles
+	static constexpr float kCellFlyTime = 0.55f;
+	void UpdatePowerCells(float worldDt);                  // SceneGame_Update.cpp
+	void DrawCellFlyers(ImDrawList* dl) const;              // SceneGame_Render.cpp
 
 
 	// Lost shard beacon — satellite placed at death position, recoverable next run
@@ -157,6 +164,10 @@ private:
 	bool  shopWarp = false;         // the Q warp is on (it becomes Jacky's shop): it keeps its old 2D streaks, the sky hides
 	bool  journeyReady = false;
 	mutable Particles particles;
+	EnemyShots           enemyShots;     // every bullet of the new enemies (one pool)
+	mutable ShotRenderer shotRenderer;   // draws them
+	float                shotTime = 0.0f;   // seconds, for the bullets' flicker and spin
+	void UpdateEnemyShots(float worldDt);   // moves them, the hits on the player (SceneGame_Update.cpp)
 	struct Look {
 		bool  on        = true;     // the lens on or off (F8 tuner), to compare
 		float glow      = 0.85f;    // how strong the glow is

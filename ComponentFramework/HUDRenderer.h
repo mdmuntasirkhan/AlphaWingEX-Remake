@@ -91,12 +91,16 @@ public:
         centerX = shieldCx; centerY = shieldCy; radiusX = shieldRx; radiusY = shieldRy; return shieldValid;
     }
 
-    // The top-left readouts, no windows. The numbers (shards, and lost shards while there are any) are drawn here.
+    // The top-left readouts, no windows. The numbers (power cells, and lost ones while there are any) are drawn here.
     // p is the forming at the start of the level (0 to 1, HudAssemble::COUNTERS).
     void DrawCounters(float p);
     // The pictures next to them are the real game meshes, drawn after the 3D world with the game shader: the three ships (lives),
-    // the shard (the same mesh as the shards in the level) and the satellite (the real beacon). p as above, time in seconds.
-    void RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, float time) const;
+    // the power cell (the same meshes as the cells in the level) and the satellite (the real beacon). p as above, time in seconds.
+    void RenderCounterMeshes(Shader* shader, Mesh* cellBody, Mesh* cellCore, float p, float time) const;
+    // The power cell counter: the number to show (it rolls up as collected cells land on it) and the pop (1 when one lands)
+    void SetCellCounter(int shown, float pop) { cellShown = shown; cellPop = pop; }
+    // Where the power cell icon is on the screen (pixels), so the collected cells can fly to it
+    void GetCellIconPos(float& x, float& y) const;
 
     void DrawHUD();
     void DrawPauseMenu();
@@ -124,6 +128,8 @@ public:
     void DrawSurroundingBars();
 
 private:
+    int   cellShown = -1;     // -1: show the real count
+    float cellPop = 0.0f;
     void PlayHoverSound();
     bool LostShards(int& lost) const;     // true while shards are lost (the beacon is coming or can be picked up), lost is how many
 

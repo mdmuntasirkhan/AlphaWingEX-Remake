@@ -27,6 +27,7 @@
 #include "Bullet.h"
 #include "Environment.h"
 #include "ShardBeacon.h"
+#include "PowerCells.h"
 #include "LevelDirector.h"
 #include "Asteroid.h"
 #include "Bot01.h"
@@ -151,8 +152,8 @@ namespace {
     // Sizes of the meshes (measured from the .obj files, the middle of each is moved to the middle of its icon):
     // ship Temp_AlphaWingEX.obj: x -2.57 to 2.3, y -1.08 to 1.47
     constexpr float kShipMeshW = 4.87f, kShipMeshH = 2.55f, kShipMeshCx = -0.13f, kShipMeshCy = 0.2f;
-    // shard Temp_AlphaWing_Bullet.obj: about 0.2 in every direction
-    constexpr float kShardMeshSize = 0.2f, kShardMeshCx = 0.015f;
+    // power cell PowerCell_Body.obj: a hex about 0.9 wide (PowerCells.h)
+    constexpr float kCellMeshSize = 0.9f;
     // satellite (the three beacon parts together): y -0.86 to 0.68, x and z within about 1.0 of the middle
     constexpr float kSatMeshH = 1.54f, kSatMeshCy = -0.09f;
 
@@ -201,14 +202,29 @@ void HUDRenderer::DrawCounters(float p) {
         dl->AddText(font, R.numSize, pos, col, buf);
     };
 
-    number(ctx.shardCount ? *ctx.shardCount : 0, IM_COL32(255, 217, 60, 255), R.shardCy);
+    // the power cells: cyan like the cells, and the number jumps a little when a cell lands on it
+    const int cells = cellShown >= 0 ? cellShown : (ctx.shardCount ? *ctx.shardCount : 0);
+    {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%d", cells);
+        const float size = R.numSize * (1.0f + 0.18f * cellPop);
+        const ImVec2 pos(R.textX, R.shardCy - size * 0.5f);
+        const int g = (int)(225.0f + 30.0f * cellPop), b = 255;
+        dl->AddText(font, size, ImVec2(pos.x + 2.0f * R.S, pos.y + 2.0f * R.S), IM_COL32(0, 0, 0, 160), buf);
+        dl->AddText(font, size, pos, IM_COL32((int)(110.0f + 145.0f * cellPop), g, b, 255), buf);
+    }
     int lost = 0;
     if (LostShards(lost)) number(lost, IM_COL32(255, 150, 50, 255), R.lostCy);
 
     HudAssemble::Fly(dl, v0, p, shipCenter);     // the numbers grow out of the ship with the rest of the HUD
 }
 
-void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, float time) const {
+void HUDRenderer::GetCellIconPos(float& x, float& y) const {
+    const Rows R = MakeRows(ImGui::GetIO().DisplaySize.y);
+    x = R.iconCx; y = R.shardCy;
+}
+
+void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* cellBody, Mesh* cellCore, float p, float time) const {
     if (!ctx.player || !shader || p <= 0.001f) return;
     const ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
@@ -248,25 +264,28 @@ void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, 
         ctx.player->RenderLifeIcon(shader, proj, view, model, ((i < lives) ? 1.0f : 0.16f) * fade);
     }
 
-    // The shards: the same mesh and look as the shards in the level (gold, glowing, turning)
-    if (shardMesh) {
+    // The power cells: the same meshes and colors as the cells in the level (PowerCells.h). It rocks gently instead of
+    // spinning (a full turn would show its thin edge), and it pops when a collected cell lands on it.
+    if (cellBody && cellCore) {
         float px, py, k, fade;
         if (place(kLifeSlots, R.iconCx, R.shardCy, px, py, k, fade)) {
-            const float sc = (36.0f * R.S / kShardMeshSize) * k;
-            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(time * 120.0f, Vec3(0.0f, 0.0f, 1.0f)) *
-                                  MMath::scale(sc, sc, sc) * MMath::translate(-kShardMeshCx, 0.0f, 0.0f);
+            const float sc = (40.0f * R.S / kCellMeshSize) * k * (1.0f + 0.3f * cellPop);
+            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(28.0f * sinf(time * 1.6f), Vec3(0.0f, 1.0f, 0.0f)) *
+                                  MMath::rotate(-15.0f, Vec3(1.0f, 0.0f, 0.0f)) * MMath::scale(sc, sc, sc);
             glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, proj);
             glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, view);
             glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            glDepthMask(GL_FALSE);
-            glUniform1f(shader->GetUniformID("emissive"), 1.0f);
-            glUniform4f(shader->GetUniformID("color"), 1.0f, 0.85f, 0.1f, 0.9f * fade);
-            shardMesh->Render();
+            const bool faded = fade < 0.99f;
+            if (faded) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); }
             glUniform1f(shader->GetUniformID("emissive"), 0.0f);
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
+            glUniform4f(shader->GetUniformID("color"), PowerCells::kBody[0], PowerCells::kBody[1], PowerCells::kBody[2], fade);
+            cellBody->Render();
+            const float glow = 0.8f + 0.2f * cellPop;
+            glUniform1f(shader->GetUniformID("emissive"), 2.0f);
+            glUniform4f(shader->GetUniformID("color"), PowerCells::kCore[0] * glow, PowerCells::kCore[1] * glow, PowerCells::kCore[2] * glow, fade);
+            cellCore->Render();
+            glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+            if (faded) glDisable(GL_BLEND);
         }
     }
 

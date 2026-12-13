@@ -123,24 +123,8 @@ void SceneGame::Render() const {
         if (bossBullets) bossBullets->Render(shader, projectionMatrix, viewMatrix);
     }
 
-    // Energy shards — additive emissive spinning orbs
-    if (!shards.empty()) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        glDepthMask(GL_FALSE);
-        glUniform1f(shader->GetUniformID("emissive"), 1.0f);
-        glUniform4f(shader->GetUniformID("color"), 1.0f, 0.85f, 0.1f, 0.9f);
-        for (int i = 0; i < (int)shards.size(); i++) {
-            Matrix4 m = MMath::translate(shards[i].pos) *
-                        MMath::rotate(shards[i].angle, Vec3(0.0f, 0.0f, 1.0f)) *
-                        MMath::scale(0.12f, 0.12f, 0.12f);
-            glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, m);
-            shardMesh->Render();
-        }
-        glUniform1f(shader->GetUniformID("emissive"), 0.0f);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
-    }
+    // Power cells: cyan hex chips with a glowing middle, turning like coins (PowerCells.h). Their arcs are drawn with the enemy shots.
+    powerCells.Render(shader, projectionMatrix, viewMatrix, player->GetPosition(), shotTime);
 
     // Shard beacon — satellite marker at death position (manages its own GL state)
     shardBeacon->Render(shader, projectionMatrix, viewMatrix);
@@ -152,6 +136,21 @@ void SceneGame::Render() const {
         particles.brightness = look.particles;
         particles.amount     = Gfx::ParticleAmount();
         particles.Render(projectionMatrix, viewMatrix, (float)v[3]);
+    }
+
+    // The enemy bullets go last in the world, on top of everything (you must always see them). The lens comes after,
+    // so every look shows them its own way.
+    if (!anyWarp && !TitleOn())
+    {
+        // the arcs that lock power cells to the ship use the same lightning as the sparks
+        powerCells.GetArcs(player->GetPosition(), cellLinks, shotTime);
+        cellArcs.clear();
+        for (const PowerCells::Arc& a : cellLinks)
+            cellArcs.push_back({ a.a, a.b, 0.55f, 0.92f, 1.0f, a.strength, a.seed });
+        shotRenderer.Render(enemyShots, projectionMatrix, viewMatrix, player->GetPosition(), shotTime,
+                            SaveData::current.glowQuality == 0 ? 0.5f : 1.0f,
+                            timeScale * shieldTimeScale,   // slow motion shortens the trails
+                            &cellArcs);
     }
 
     // The lens: the picture goes onto the real screen with the glow, grain, dark edges and the shake.
@@ -185,7 +184,7 @@ void SceneGame::Render() const {
 
     // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
     if (!TitleOn() && !environment->IsFullWarp())
-        hudRenderer->RenderCounterMeshes(shader, shardMesh, hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
+        hudRenderer->RenderCounterMeshes(shader, powerCells.BodyMesh(), powerCells.CoreMesh(), hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
 
     glUseProgram(0);
 
@@ -484,7 +483,14 @@ void SceneGame::DrawGui() {
         HudAssemble::Fly(bg, healthEnd, hudAssemble.Get(HudAssemble::SHIELD), ImVec2(sx, sy));
     }
     hudRenderer->DrawHUD();                                 // the level timer
-    hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // shards, and the lost shards (the lives are 3D ships, drawn in Render)
+    {
+        // the number counts a cell only when its little copy lands on the counter, so it rolls up as they arrive
+        int inFlight = 0;
+        for (const CellFlyer& f : cellFlyers) inFlight += f.value;
+        hudRenderer->SetCellCounter(shardCount - inFlight, cellCounterPop);
+    }
+    hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // power cells, and the lost ones (the lives are 3D ships, drawn in Render)
+    if (!gameOver) DrawCellFlyers(bg);
     if (!gamePaused && !gameOver)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {
@@ -519,4 +525,42 @@ void SceneGame::DrawGui() {
     // The fade and the banner go last, so they cover everything
     hudRenderer->DrawFade(bossEncounter->GetFade());
     hudRenderer->DrawBanner("SPIDER BOSS DEFEATED", "CHECKPOINT", bossEncounter->GetBannerAlpha());
+}
+
+// The collected power cells flying from the ship to the counter on the HUD (small cyan hexes on a curve, a short trail).
+// The number on the counter only counts a cell when it lands (SetCellCounter), so it rolls up as they arrive.
+void SceneGame::DrawCellFlyers(ImDrawList* dl) const {
+    if (cellFlyers.empty()) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    float ex = 0.0f, ey = 0.0f;
+    hudRenderer->GetCellIconPos(ex, ey);
+    const float S = io.DisplaySize.y / 1080.0f;
+    auto toScreen = [&](const Vec3& w) {
+        const Vec4 c = projectionMatrix * viewMatrix * Vec4(w.x, w.y, w.z, 1.0f);
+        const float iw = (std::fabs(c.w) > 1e-5f) ? 1.0f / c.w : 1.0f;
+        return ImVec2((c.x * iw * 0.5f + 0.5f) * io.DisplaySize.x, (0.5f - c.y * iw * 0.5f) * io.DisplaySize.y);
+    };
+    auto hex = [&](ImVec2 at, float r, ImU32 col) {
+        ImVec2 pts[6];
+        for (int k = 0; k < 6; k++) {
+            const float a = 0.5236f + 1.0472f * (float)k;
+            pts[k] = ImVec2(at.x + r * cosf(a), at.y + r * sinf(a));
+        }
+        dl->AddConvexPolyFilled(pts, 6, col);
+    };
+    for (const CellFlyer& f : cellFlyers) {
+        const ImVec2 s = toScreen(f.from);
+        const ImVec2 mid((s.x + ex) * 0.5f, std::min(s.y, ey) - 120.0f * S);   // it arcs up on its way
+        auto at = [&](float t) {
+            const float e = t * t;                                               // starts slow, lands fast
+            const float a = (1.0f - e) * (1.0f - e), b = 2.0f * (1.0f - e) * e, c = e * e;
+            return ImVec2(a * s.x + b * mid.x + c * ex, a * s.y + b * mid.y + c * ey);
+        };
+        const float r = (f.value > 1 ? 9.0f : 6.0f) * S;
+        for (int k = 3; k >= 1; k--) {                                           // the trail
+            const float tt = std::max(0.0f, f.t - 0.05f * (float)k);
+            hex(at(tt), r * (1.0f - 0.18f * (float)k), IM_COL32(40, 190, 255, 120 - 30 * k));
+        }
+        hex(at(f.t), r, IM_COL32(150, 240, 255, 255));
+    }
 }
