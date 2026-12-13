@@ -108,19 +108,51 @@ void SceneGame::SpawnShards(const Vec3& pos, int count) {
     }
 }
 
+// An explosion sized by how many shards the thing drops (that already says how big it was):
+// 1 or 2 = a small asteroid, 3 = an asteroid, 5 = a bot, 8 = a big bot, 40 = the boss
+void SceneGame::Boom(const Vec3& pos, int shardCount) {
+    float size;
+    if      (shardCount <= 2)  size = 0.55f;
+    else if (shardCount <= 3)  size = 0.8f;
+    else if (shardCount <= 5)  size = 1.0f;
+    else if (shardCount <= 8)  size = 1.4f;
+    else                       size = 3.5f;     // the boss
+    particles.Explosion(pos, size);
+    AddShake(0.0045f * size);
+    // the tiny pause: only for real kills (bigger than a small asteroid), longer for the boss
+    if (size >= 0.8f) hitStopTimer = std::max(hitStopTimer, (size > 3.0f ? 0.18f : 0.035f) * look.hitStop);
+}
+
+void SceneGame::MissileHit(const Vec3& pos) {
+    particles.MissileImpact(pos);
+    AddShake(0.012f);
+    hitStopTimer = std::max(hitStopTimer, 0.05f * look.hitStop);
+}
+
+void SceneGame::AddShake(float amount) {
+    shakeAmount = std::min(0.03f, std::max(shakeAmount, amount * look.shake));
+}
+
 // One laser shot. Heat, recoil and the FMOD sound only happen when a laser really leaves the ship.
 void SceneGame::FireLaser(float heat) {
     if (player->GetHeatLockdown()) return;                       // overheated
     const size_t before = bullet->GetPositions().size();
-    bullet->Spawn(player->GetPosition());
+    const Vec3 p = player->GetPosition();
+    const Vec3 nose(p.x + kGunX, p.y + kGunY, p.z);              // the gun port: under the nose, behind the magnet tip
+    bullet->Spawn(nose);                                         // the shot leaves from the gun, so it is seen leaving it
     if (bullet->GetPositions().size() == before) return;         // still on cooldown
     player->IncreaseHeatLevel(heat);
     player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
+    particles.MuzzleFlash(nose);                                 // at the tip
     FMOD_manager->PlaySFXEvent(FxSFXLaser);
 }
 
 // Damage Player: hurts the ship and drops the music pitch for a moment
 void SceneGame::DamagePlayer(float amount) {
+    if (!player->IsShieldActive()) {
+        particles.PlayerHit(player->GetPosition());
+        AddShake(0.010f);
+    }
     player->TakeDamage(amount);
     FMOD_manager->setMasterPitch(FxHitPitch);
     hitPitchTimeRemain = FxHitDuration + FxHitRecovery;

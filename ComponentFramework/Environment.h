@@ -6,6 +6,7 @@
 #include "Shader.h"
 #include "imgui.h"
 #include <vector>
+#include <algorithm>
 
 using namespace MATH;
 
@@ -95,6 +96,8 @@ public:
 
     bool IsWarpActive() const { return warpActive; }
     bool IsFullWarp()   const { return warpActive && warpMode == WarpMode::FULL; }
+    // How strong the jump is right now: 0 = normal speed, 1 = peak (from the star speed, 1x to 40x)
+    float WarpAmount()  const { return std::clamp((warpSpeed - 1.0f) / 39.0f, 0.0f, 1.0f); }
 };
 
 #endif // ENVIRONMENT_H

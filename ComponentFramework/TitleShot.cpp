@@ -2,6 +2,8 @@
 #include "GameConstants.h"
 #include "Fonts.h"
 #include "TitleUi.h"
+#include "AsciiBanner.h"
+#include "Theme.h"
 #include "Version.h"
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
@@ -357,7 +359,7 @@ void TitleShot::AddStreak(std::vector<float>& v, float x0, float y0, float x1, f
 // Render: nebula, far light, dust and the star streaks (all in 3D, seen through the title camera)
 // ---------------------------------------------------------------------------------------------
 void TitleShot::RenderWorld() const {
-    if (!program || state == State::DONE) return;
+    if (!program || state == State::DONE || externalSky) return;   // the space journey draws the sky instead
 
     GLint vp[4];
     glGetIntegerv(GL_VIEWPORT, vp);
@@ -484,14 +486,18 @@ TitleShot::Action TitleShot::DrawMenu() {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
         const float a = menuAlpha;
-        const float cx = W * 0.80f;
+        const float cx = Theme::TitleLayout().cx;   // the middle of the name and the menu (on the right, the same edge in every look)
 
         // Header
-        const float titleSize = H * 0.060f;
-        DrawTracked(dl, fTitle, titleSize, cx, H * 0.13f, "ALPHA WING EX", Col(235, 244, 255, a), titleSize * 0.10f);
-        const float subSize = H * 0.026f;
-        DrawTracked(dl, fSmall, subSize, cx, H * 0.13f + titleSize * 1.25f, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
-        const float lineY = H * 0.13f + titleSize * 1.25f + subSize * 1.9f;
+        // The name, drawn by the look that is on (Theme.h): spaced Exo 2, yellow pixel letters with a pink shadow,
+        // amber pixel letters, or ASCII art. It must fit the right side of the screen.
+        (void)fTitle;
+        // the name, REMAKE and the line are the top of one group with the menu box (Theme::TitleLayout)
+        const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+        const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
+        const float subSize = L.subSize;
+        DrawTracked(dl, fSmall, subSize, cx, L.top + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
+        const float lineY = L.top + titleH + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 
         // The menu. It may take the mouse and the keys only while the title is up and the fade is nearly done.

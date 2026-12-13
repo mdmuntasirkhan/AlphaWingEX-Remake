@@ -14,6 +14,8 @@
 #include "GameConstants.h"
 #include "Version.h"
 #include "Fonts.h"
+#include "Theme.h"
+#include "GraphicsSettings.h"
 #include "Level01Script.h"
 #include "Level02Script.h"
 #include <MMath.h>

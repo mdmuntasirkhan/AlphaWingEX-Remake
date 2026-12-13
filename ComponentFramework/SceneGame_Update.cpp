@@ -3,9 +3,12 @@
 // Brief:  SceneGame: one frame of the game. Update() runs the steps in order.
 
 #include "SceneGameShared.h"
+#include <algorithm>
 
 // Update
-void SceneGame::Update(const float deltaTime) {
+void SceneGame::Update(const float frameDt) {
+    // frameDt is the real time of this frame. deltaTime becomes the WORLD time below (slowed down while paused).
+    float deltaTime = frameDt;
     debugOverlay->Update(deltaTime);
 
     // The title shot: while it is on, it owns the camera and the ship and nothing of the game runs.
@@ -19,6 +22,19 @@ void SceneGame::Update(const float deltaTime) {
             // The 2D stars take over from the title streaks, already at full jump speed, and the one long jump starts here
             if (!titleWarpStarted) { environment->TriggerWarpEnter(kOpeningWarpSeconds, kOpeningWarpFadeIn); titleWarpStarted = true; }
             environment->Update(deltaTime);
+        }
+        // The one space goes on behind the title: the planets drift, and when Start is pressed the jump builds up
+        // in this same sky (the stars stretch into streaks), then the level's jump takes over at full speed.
+        if (journeyReady) {
+            journey.aspectGuess = currentAspect;
+            journey.SetFadeTarget(1.0f);
+            journey.SetFadeRate(0.8f);
+            journey.SetBodiesVisible(true);   // the planets come in with the title
+            // the title's own scene: a black hole and a gas giant that stay while the menu is up, and fly past when the pilot starts
+            if (titleShot->IsTitle() && !titleSkyStaged) { journey.StageTitle(); titleSkyStaged = true; }
+            if (!titleShot->IsTitle()) journey.ReleaseTitle();
+            journey.SetWarp(titleShot->Show2DStars() ? environment->WarpAmount() : titleShot->JumpAmount());
+            journey.Update(deltaTime, 1.0f);
         }
         if (FMOD_manager) FMOD_manager->Update();
 
@@ -49,10 +65,22 @@ void SceneGame::Update(const float deltaTime) {
         ApplyMusicGains();
     }
 
-    if (gamePaused) return;
+    // Slow motion pause. timeScale slides toward its target a little every frame (an exponential ease:
+    // fast at first, then gently settling), so the world glides into slow motion instead of stopping dead.
+    {
+        const float target = gamePaused ? kPauseTimeScale : 1.0f;
+        const float rate   = gamePaused ? kSlowDownRate : kSpeedUpRate;
+        timeScale += (target - timeScale) * (1.0f - std::exp(-rate * frameDt));
+        if (!gamePaused && timeScale > 0.998f) timeScale = 1.0f;
+        deltaTime = frameDt * timeScale;              // from here on, everything in the world uses the slowed time
+        player->SetInputEnabled(!gamePaused);         // the ship does not steer behind the menu
+        // the music: 0 = playing, 1 = fully paused. The FMOD Studio event can use a "paused" parameter for the
+        // beat loop (see FMOD_PAUSE_LOOP.md); if the event does not have it yet, nothing happens.
+        FMOD_manager->setBGMParameter("paused", (1.0f - timeScale) / (1.0f - kPauseTimeScale));
+    }
 
-    // Health regeneration (grows with the health upgrade)
-    player->SetHealth(player->GetHealth() + player->GetHealthRegen());
+    // Health regeneration (grows with the health upgrade), slowed with the world
+    player->SetHealth(player->GetHealth() + player->GetHealthRegen() * timeScale);
 
     // After the player is hit the music pitch drops, then glides back up
     if (hitPitchTimeRemain > 0.0f) {
@@ -84,10 +112,82 @@ void SceneGame::Update(const float deltaTime) {
         }
     }
 
+    // The look: the grain moves, the shake fades out, the particles fly (they keep going after a game over too)
+    lookTime += deltaTime;
+    shakeAmount = std::max(0.0f, shakeAmount - deltaTime * 0.06f);        // fades out in about a tenth of a second per 0.006
+    if (shakeAmount > 0.0f) {
+        shakeX = shakeAmount * ((float)rand() / RAND_MAX * 2.0f - 1.0f);
+        shakeY = shakeAmount * ((float)rand() / RAND_MAX * 2.0f - 1.0f);
+    } else {
+        shakeX = shakeY = 0.0f;
+    }
+
+    // The tiny pause on a kill: the world stands still for a few hundredths of a second, so the hit feels heavy
+    float worldDt = deltaTime;
+    if (hitStopTimer > 0.0f) {
+        hitStopTimer -= deltaTime;
+        worldDt = 0.0f;
+    }
+    // Shield slow motion (SceneGame.h): the world glides into slow motion the moment the shield goes on, the player keeps the normal time.
+    // The electric shield effect and the shield sounds follow the same shield use, so they move together with it.
+    {
+        float target = 1.0f;
+        if (player->IsShieldActive() && !gamePaused && !gameOver) {
+            const float used = 1.0f - player->GetShieldChargeFraction();             // 0 = full, 1 = empty
+            float k = std::clamp((used - kShieldSlowDeepen) / (1.0f - kShieldSlowDeepen), 0.0f, 1.0f);
+            k = k * k * (3.0f - 2.0f * k);                                           // smoothstep: a soft step from On to End
+            target = kShieldSlowOn + (kShieldSlowEnd - kShieldSlowOn) * k;
+        }
+        const float rate = (target < shieldTimeScale) ? kShieldSlowFollow : kShieldSlowRecover;
+        shieldTimeScale += (target - shieldTimeScale) * (1.0f - std::exp(-rate * frameDt));
+        if (target >= 1.0f && shieldTimeScale > 0.998f) shieldTimeScale = 1.0f;
+    }
+    const float playerDt = worldDt;   // the player's time: paused slow motion and the hit stop, but not the shield slow motion
+    worldDt *= shieldTimeScale;
+
+    particles.Update(worldDt);
+
+    // The space journey (the background): it moves with the world, stops and hides during the warp, fades in after it.
+    // No black holes in the boss fight. A black hole pulls the player toward it.
+    if (journeyReady) {
+        const bool warp = environment->IsWarpActive();
+        if (!warp) shopWarp = false;
+        journey.aspectGuess = currentAspect;
+        journey.SetAllowBlackHoles(!bossEncounter->IsActive());
+        journey.SetQuiet(bossEncounter->IsActive());   // no new planets in the boss arena
+        // The level's jumps (the start, the exit) happen in this same sky: the streaks follow the jump's speed.
+        // The Q warp (Jacky's shop, later) keeps its own look for now: the sky hides and stops, like before.
+        journey.SetFadeTarget(shopWarp ? 0.0f : 1.0f);
+        journey.SetFadeRate(0.8f);
+        journey.SetBodiesVisible(true);
+        journey.SetWarp(shopWarp ? 0.0f : environment->WarpAmount());
+        journey.Update(worldDt, shopWarp ? 0.0f : 1.0f);
+        if (!warp && !gameOver) {
+            const Vec3 p = player->GetPosition();
+            const Vec3 g = journey.Gravity(p.x, p.y);
+            player->ApplyImpulse(Vec3(g.x * worldDt, g.y * worldDt, 0.0f));
+        }
+    }
+
+    // The missiles in flight: an engine flame and a vapor trail that follows the curve (warp hides them, so no trail then)
+    if (worldDt > 0.0f && !environment->IsWarpActive() && !TitleOn()) {
+        const std::vector<Vec3>& mp = bullet->GetMissilePositions();
+        const std::vector<Vec3>& mv = bullet->GetMissileVelocities();
+        const float back = 0.62f * MissileDock::kScale;          // from the middle of the missile to its back (mesh x -0.62)
+        for (int i = 0; i < (int)mp.size(); i++) {
+            const float spd = sqrtf(mv[i].x * mv[i].x + mv[i].y * mv[i].y);
+            if (spd < 0.001f) continue;
+            const Vec3 dir(mv[i].x / spd, mv[i].y / spd, 0.0f);
+            const Vec3 nozzle(mp[i].x - dir.x * back, mp[i].y - dir.y * back, mp[i].z);
+            const Vec3 prev(nozzle.x - mv[i].x * worldDt, nozzle.y - mv[i].y * worldDt, nozzle.z);   // where it was last frame
+            particles.MissileExhaust(nozzle, prev, dir, worldDt);
+        }
+    }
+
     if (gameOver) return;
 
-    UpdateWorld(deltaTime);              // level timeline, player, enemies, bullets, boss, stars
-    UpdateShardsAndBeacon(deltaTime);    // shards, the lost shard beacon, game over check
+    UpdateWorld(worldDt, playerDt);      // level timeline, player, enemies, bullets, boss, stars
+    UpdateShardsAndBeacon(worldDt);      // shards, the lost shard beacon, game over check
 
     // Who hits whom (the order matters, it is the same as before)
     CollideShotsWithEnemies();
@@ -113,7 +213,7 @@ void SceneGame::Update(const float deltaTime) {
 }
 
 // The level timeline, warp, the player, targeting, every enemy and the boss section, the stars
-void SceneGame::UpdateWorld(const float deltaTime) {
+void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
     // Advance level timeline and scroll environment chunks
     levelDirector->Update(deltaTime);
 
@@ -129,9 +229,10 @@ void SceneGame::UpdateWorld(const float deltaTime) {
 
     // Q hold-to-warp — charge for 3 s then fire
     if (Q_Held && !environment->IsWarpActive()) {
-        Q_HoldTimer += deltaTime;
+        Q_HoldTimer += playerDt;   // a key held by the player: real time, not the slowed world
         if (Q_HoldTimer >= 3.0f) {
             environment->TriggerWarp(10.0f);
+            shopWarp = true;   // the Q warp keeps its own look (it becomes the shop)
             Q_Held      = false;
             Q_HoldTimer = 0.0f;
         }
@@ -143,7 +244,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     // A level that does not start with a jump gets a short fly-in at its start.
     if (environment->IsFullWarp())          hudAssemble.Hide();
     else if (!hudAssemble.Started())        hudAssemble.Begin(2.2f);
-    hudAssemble.Update(deltaTime);
+    hudAssemble.Update(playerDt);
     hudRenderer->SetPanelFly(hudAssemble.Get(HudAssemble::TIMER));
     missileDock.SetAssemble(hudAssemble.Get(HudAssemble::MISSILES));
     targeting->SetAssemble(hudAssemble.Get(HudAssemble::RETICLE));
@@ -160,7 +261,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     if (warping) {
         dtMult = 0.35f;
     } else if (postWarpTimer > 0.0f) {
-        postWarpTimer -= deltaTime;
+        postWarpTimer -= playerDt;
         if (postWarpTimer < 0.0f) postWarpTimer = 0.0f;
         float t    = 1.0f - (postWarpTimer / kPostWarpEaseDuration);
         float ease = t * t * (3.0f - 2.0f * t);     // smoothstep
@@ -168,17 +269,18 @@ void SceneGame::UpdateWorld(const float deltaTime) {
     } else {
         dtMult = 1.0f;
     }
-    player->Update(dtMult * deltaTime);
-    coreHeat.Update(deltaTime, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
-    shieldFx.Update(deltaTime, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
+    // the ship and everything that belongs to it run on the player's time (the shield slow motion only slows the world)
+    player->Update(dtMult * playerDt);
+    coreHeat.Update(playerDt, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    shieldFx.Update(playerDt, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
     shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
-    missileDock.Update(deltaTime, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
+    missileDock.Update(playerDt, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship
 
     if (warping) {
         // During a jump nothing can be locked, but the reticle already floats in front of the ship (it flies in with the rest of the HUD).
         // Locking starts when the jump ends.
         targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
-        targeting->Update(deltaTime, player->GetPosition(), std::vector<TargetingSystem::Candidate>());
+        targeting->Update(playerDt, player->GetPosition(), std::vector<TargetingSystem::Candidate>());
         bullet->SetLock(false, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 0.0f, 0.0f));
     }
 
@@ -212,7 +314,7 @@ void SceneGame::UpdateWorld(const float deltaTime) {
             }
 
             targeting->SetMissileInfo(bullet->GetMissileCount(), bullet->GetMissileCooldownFraction());
-            targeting->Update(deltaTime, player->GetPosition(), candidates);
+            targeting->Update(playerDt, player->GetPosition(), candidates);   // the lock-on is the player's: it keeps the player's time
             bullet->SetLock(targeting->IsLocked(), targeting->GetLockPos(), targeting->GetLockVel());
         }
 
@@ -220,12 +322,24 @@ void SceneGame::UpdateWorld(const float deltaTime) {
         std::vector<Vec3> bot02Targets = bot02->GetPositions();
         if (bossSpider && bossSpider->IsAlive()) bot02Targets.push_back(bossSpider->GetPosition());
 
+        // the player's lasers and missiles slow down with the world too (like the pause), so you can watch them fly and aim
         bullet->Update(deltaTime,
             asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
             bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f),
             bot03->GetBot03Positions(),       Vec3(-bot03->GetBot03Speed(), 0.0f, 0.0f));
         asteroid->Update(deltaTime);
+        // the burning rock pieces: the asteroid's burn state machine says where fire is, the particles draw it
+        for (const Asteroid::FireEvent& e : asteroid->GetFireEvents()) {
+            switch (e.kind) {
+            case Asteroid::FireKind::FLAME:      particles.RockFlame(e.pos, false); break;
+            case Asteroid::FireKind::DIM_FLAME:  particles.RockFlame(e.pos, true);  break;
+            case Asteroid::FireKind::CHIP_FLAME: particles.RockChipFlame(e.pos);    break;
+            case Asteroid::FireKind::CHIP_SPARK: particles.RockChipSpark(e.pos);    break;
+            case Asteroid::FireKind::CRACK:      particles.RockCrack(e.pos, e.sparks, e.flash); break;
+            }
+        }
+        asteroid->GetFireEvents().clear();
         bot01->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
         bot03->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
         bot01->UpdateShields(deltaTime, bullet->GetMissilePositions());
@@ -312,6 +426,7 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
         // Collect
         if (dx*dx + dy*dy < kCollectRadius * kCollectRadius) {
             shardCount++;
+            particles.ShardPickup(shards[i].pos);
             shards.erase(shards.begin() + i);
             continue;
         }

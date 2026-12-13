@@ -81,11 +81,24 @@ public:
         return (state == State::DONE) ? 1.0f : Sm((transTime - 1.5f) / 3.5f);
     }    // degrees, turn around the up axis (0 = nose to the right)
 
+    // The ship the title shows: the one picked in the Hangar strip at the bottom, or -1 (the equipped ship)
+    int   PreviewShip() const { return state == State::TITLE ? menu.PreviewShip() : -1; }
+
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
     bool  IsTitle()  const { return state == State::TITLE; }
     // The normal 2D stars take over near the end of the transition
     bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > kStarsFrom); }
+    // The shared space journey draws the sky: the title's own nebula, light and streaks are not drawn
+    void  SetExternalSky(bool on) { externalSky = on; }
+    // How far the jump has built up while the title flies into the game: 0 in the title, 1 when the level's jump takes over
+    float JumpAmount() const {
+        if (state == State::DONE) return 1.0f;
+        if (state != State::TRANSITION) return 0.0f;
+        float k = (transTime - 0.8f) / (kStarsFrom - 0.8f);
+        k = k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k);
+        return k * k * (3.0f - 2.0f * k);
+    }
 
     void StartGame();   // begins the flight from the title into the game
 
@@ -95,6 +108,7 @@ private:
     struct Blob { float x, y, z, radius; float r, g, b; };
 
     static constexpr float kStarsFrom = 4.8f;
+    bool externalSky = false;
     static constexpr float kHandoffSeconds = 3.0f;   // how long the picture of the old scene (the notice) takes to fade out over the title
 
     // Math helpers

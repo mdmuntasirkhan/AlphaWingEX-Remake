@@ -1,4 +1,5 @@
 #include "SceneIntro.h"
+#include "SpaceJourney.h"   // the ONE space of the whole game starts here
 #include "MeshPaths.h"
 #include "SceneSwitcher.h"
 #include "Fonts.h"
@@ -337,6 +338,7 @@ bool SceneIntro::OnCreate() {
 
     t = 0.0f;
     leaving = false;
+    SpaceJourney::Shared().Ensure();   // the space journey begins with the intro and goes on to the logos, the title and the level
     return true;      // never block the game because of the intro, Update() skips it when something is missing
 }
 
@@ -379,6 +381,10 @@ void SceneIntro::Update(const float deltaTime) {
     }
 
     const float dt = std::min(deltaTime, 0.1f);
+    {   // the space behind the satellite drifts slowly (the journey has only just begun)
+        SpaceJourney& sky = SpaceJourney::Shared();
+        if (sky.Ready()) { sky.SetWarp(0.0f); sky.SetBodiesVisible(false); sky.SetFadeTarget(1.0f); sky.Update(dt, 0.6f); }   // only stars and nebula: the satellite is the show
+    }
     if (!paused && !leaving) t += dt * tune.speed;
     t = std::max(0.0f, t);
     if (t >= TotalSeconds()) {
@@ -432,8 +438,10 @@ void SceneIntro::Render() const {
     const int fw = post.Width();
     const int fh = post.Height();
 
-    DrawSky();
-    DrawStars(fw, fh);
+    // the sky: the shared space journey (the same one the title and the level show), or the old intro sky without it
+    const SpaceJourney& sky = SpaceJourney::Shared();
+    if (sky.Ready()) sky.Render(0.0f, (float)fw / (float)std::max(1, fh), 0.34f);
+    else { DrawSky(); DrawStars(fw, fh); }
 
     // camera: the same kind of lens as the title scene, with the satellite placed at satelliteY from the top
     const float aspect = (float)fw / (float)fh;

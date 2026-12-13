@@ -9,7 +9,8 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
     // While the title is on, the title menu owns the keyboard and the mouse (only the debug window keys still work)
     if (TitleOn()) {
         const bool debugKey = sdlEvent.type == SDL_EVENT_KEY_DOWN &&
-            (sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10);
+            (sdlEvent.key.scancode == SDL_SCANCODE_F8 || sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10 ||
+             sdlEvent.key.scancode == SDL_SCANCODE_P);
         if (!debugKey) return;
     }
 
@@ -31,6 +32,15 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             break;
         case SDL_SCANCODE_F10:
             showCameraDebug = !showCameraDebug;
+            break;
+        case SDL_SCANCODE_F8:
+            // dev key: the look tuner (glow, grain, shake, particles), to tune by eye
+            showLookTuner = !showLookTuner;
+            break;
+        case SDL_SCANCODE_P:
+            // the look of the world: smooth, then pixel art, then ASCII art, then back to smooth (the HUD stays sharp)
+            look.style = (look.style + 1) % 4;
+            lookBadgeTime = ImGui::GetTime();   // show the look badge at the top for a moment
             break;
         case SDL_SCANCODE_F6:
             // dev key: start the boss section now, or skip the gate and go straight to the fight
@@ -67,13 +77,13 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             }
             break;
         case SDL_SCANCODE_Q:
-            Q_Held = true;
+            if (!gamePaused) Q_Held = true;   // no warp charge behind the pause menu
             break;
         case SDL_SCANCODE_F12:
             drawInWireMode = !drawInWireMode;
             break;
         case SDL_SCANCODE_SPACE:
-            FireLaser(kHeatLaserSpace);
+            if (!gamePaused) FireLaser(kHeatLaserSpace);
             break;
         case SDL_SCANCODE_TAB:
             // switch the lock to the next enemy (Shift + Tab: the previous one)
@@ -159,7 +169,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             }
             break;
         default:
-            player->HandleEvents(sdlEvent);
+            if (!gamePaused) player->HandleEvents(sdlEvent);   // the shield key and the rest of the ship keys
             break;
         }
         break;
@@ -172,6 +182,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         break;
 
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (gamePaused) break;   // clicks belong to the pause menu, they never fire behind it
         if (sdlEvent.button.button == SDL_BUTTON_LEFT) {
             if (!ImGui::GetIO().WantCaptureMouse) {
                 FireLaser(kHeatLaserClick);
@@ -250,6 +261,7 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
                 // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
                 // Before this, every click added heat and recoil even when no missile was fired.
                 if (bullet->GetMissileCount() < missilesBefore) {
+                    particles.MissileLaunch(muzzle);                    // a small flash and a puff of vapor
                     player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
                     player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
                 }

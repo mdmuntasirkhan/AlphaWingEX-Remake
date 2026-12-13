@@ -16,17 +16,21 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetPositions()[b].y - bot01->GetBot01Positions()[e].y;
             if ((dx*dx)/(0.6f*0.6f) + (dy*dy)/(0.32f*0.32f) < 1.0f) {
                 Vec3 deathPos = bot01->GetBot01Positions()[e];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 bot01->PushX(e, 1.0f);
                 bot01->PushY(e, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (bot01->DamageBot01(e)) {
                     SpawnShards(deathPos, 5);
+                    Boom(deathPos, 5);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -62,18 +66,22 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = asteroid->GetAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetPositions()[b].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bullet->GetPositions()[b].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.85f*0.85f) + (dy*dy)/(0.7f*0.7f) < 1.0f) {
+            if ((dx*dx)/(Asteroid::kLargeHitRX*Asteroid::kLargeHitRX) + (dy*dy)/(Asteroid::kLargeHitRY*Asteroid::kLargeHitRY) < 1.0f) {   // matches the rock
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 asteroid->PushAsteroid(a, 1.5f, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (asteroid->DamageAsteroid(a)) {
                     SpawnShards(deathPos, 3);
+                    Boom(deathPos, 3);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -85,18 +93,22 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetPositions()[b].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bullet->GetPositions()[b].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.45f*0.45f) + (dy*dy)/(0.38f*0.38f) < 1.0f) {
+            if ((dx*dx)/(Asteroid::kSmallHitRX*Asteroid::kSmallHitRX) + (dy*dy)/(Asteroid::kSmallHitRY*Asteroid::kSmallHitRY) < 1.0f) {   // matches the rock
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 asteroid->PushSmallAsteroid(a, 2.5f, 0.0f);
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (asteroid->DamageSmallAsteroid(a)) {
                     SpawnShards(deathPos, 2);
+                    Boom(deathPos, 2);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -111,6 +123,7 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetMissilePositions()[m].y - bot01->GetBot01Positions()[e].y;
             if ((dx*dx)/(0.65f*0.65f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 if (bot01->IsBot01ShieldActive(e)) {
+                    MissileHit(bullet->GetMissilePositions()[m]);
                     bullet->RemoveMissileAt(m);
                     break;
                 }
@@ -124,9 +137,11 @@ void SceneGame::CollideShotsWithEnemies() {
                 float iDirY  = (mSpd > 0.001f) ? mVel.y / mSpd : 0.0f;
                 bot01->PushX(e, iDirX * 3.0f); // backward push proportional to X angle
                 bot01->PushY(e, iDirY * 5.5f); // Y push proportional to actual curve angle
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (bot01->DamageBot01(e, 4)) {
                     SpawnShards(deathPos, 7);
+                    Boom(deathPos, 7);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -134,6 +149,7 @@ void SceneGame::CollideShotsWithEnemies() {
                     }
                 } else {
                     SpawnShards(deathPos, 2);
+                    Boom(deathPos, 2);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
@@ -185,16 +201,18 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = (int)asteroid->GetAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetMissilePositions()[m].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bullet->GetMissilePositions()[m].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.9f*0.9f) + (dy*dy)/(0.75f*0.75f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kLargeHitRX + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kLargeHitRY + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 Vec3  mVelA  = bullet->GetMissileVelocities()[m];
                 float mSpdA  = sqrtf(mVelA.x*mVelA.x + mVelA.y*mVelA.y);
                 float iDirAX = (mSpdA > 0.001f) ? mVelA.x / mSpdA : 1.0f;
                 float iDirAY = (mSpdA > 0.001f) ? mVelA.y / mSpdA : 0.0f;
                 asteroid->PushAsteroid(a, iDirAX * 2.5f, iDirAY * 1.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (asteroid->DamageAsteroid(a, 3)) {
                     SpawnShards(deathPos, 5);
+                    Boom(deathPos, 5);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -202,6 +220,7 @@ void SceneGame::CollideShotsWithEnemies() {
                     }
                 } else {
                     SpawnShards(deathPos, 2);
+                    Boom(deathPos, 2);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
@@ -214,16 +233,18 @@ void SceneGame::CollideShotsWithEnemies() {
         for (int a = (int)asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0; a--) {
             float dx = bullet->GetMissilePositions()[m].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bullet->GetMissilePositions()[m].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.5f*0.5f) + (dy*dy)/(0.4f*0.4f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kSmallHitRX + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kSmallHitRY + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 Vec3  mVelS  = bullet->GetMissileVelocities()[m];
                 float mSpdS  = sqrtf(mVelS.x*mVelS.x + mVelS.y*mVelS.y);
                 float iDirSX = (mSpdS > 0.001f) ? mVelS.x / mSpdS : 1.0f;
                 float iDirSY = (mSpdS > 0.001f) ? mVelS.y / mSpdS : 0.0f;
                 asteroid->PushSmallAsteroid(a, iDirSX * 4.0f, iDirSY * 2.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (asteroid->DamageSmallAsteroid(a, 3)) {
                     SpawnShards(deathPos, 3);
+                    Boom(deathPos, 3);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -231,6 +252,7 @@ void SceneGame::CollideShotsWithEnemies() {
                     }
                 } else {
                     SpawnShards(deathPos, 1);
+                    Boom(deathPos, 1);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
@@ -258,6 +280,7 @@ void SceneGame::CollideShield() {
                 Vec3 pos = asteroid->GetAsteroidPositions()[a];
                 if (asteroid->DamageAsteroid(a, 999)) {
                     SpawnShards(pos, 3);
+                    Boom(pos, 3);
                     score += 10;
                     float shield_t = player->GetShieldTimer();
                     player->SetShieldTimer(shield_t + 2.0f);
@@ -276,6 +299,7 @@ void SceneGame::CollideShield() {
                 Vec3 pos = asteroid->GetSmallAsteroidPositions()[a];
                 if (asteroid->DamageSmallAsteroid(a, 999)) {
                     SpawnShards(pos, 2);
+                    Boom(pos, 2);
                     score += 5;
                     float shield_t = player->GetShieldTimer();
                     player->SetShieldTimer(shield_t + 1.0f);
@@ -294,6 +318,7 @@ void SceneGame::CollideShield() {
                 Vec3 pos = bot01->GetBot01Positions()[e];
                 if (bot01->DamageBot01(e, 999)) {
                     SpawnShards(pos, 5);
+                    Boom(pos, 5);
                     score += 50;
                     float shield_t = player->GetShieldTimer();
                     player->SetShieldTimer(shield_t + 4.0f);
@@ -445,6 +470,7 @@ void SceneGame::CollideReflectedBullets() {
                 bot02->RemoveBullet(b);
                 if (bot02->DamageBot02(e, 2)) {
                     SpawnShards(deathPos, 8);
+                    Boom(deathPos, 8);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
@@ -461,6 +487,7 @@ void SceneGame::CollideReflectedBullets() {
                 bot02->RemoveBullet(b);
                 if (bot01->DamageBot01(e, 2)) {
                     SpawnShards(deathPos, 5);
+                    Boom(deathPos, 5);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
@@ -488,11 +515,12 @@ void SceneGame::CollideReflectedBullets() {
         for (int a = (int)asteroid->GetAsteroidPositions().size() - 1; a >= 0 && !hit; a--) {
             float dx = bot02->GetBulletPositions()[b].x - asteroid->GetAsteroidPositions()[a].x;
             float dy = bot02->GetBulletPositions()[b].y - asteroid->GetAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.9f*0.9f) + (dy*dy)/(0.75f*0.75f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kLargeHitRX + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kLargeHitRY + Asteroid::kMissileExtra)*(Asteroid::kLargeHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetAsteroidPositions()[a];
                 bot02->RemoveBullet(b);
                 if (asteroid->DamageAsteroid(a, 3)) {
                     SpawnShards(deathPos, 3);
+                    Boom(deathPos, 3);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
@@ -504,11 +532,12 @@ void SceneGame::CollideReflectedBullets() {
         for (int a = (int)asteroid->GetSmallAsteroidPositions().size() - 1; a >= 0 && !hit; a--) {
             float dx = bot02->GetBulletPositions()[b].x - asteroid->GetSmallAsteroidPositions()[a].x;
             float dy = bot02->GetBulletPositions()[b].y - asteroid->GetSmallAsteroidPositions()[a].y;
-            if ((dx*dx)/(0.5f*0.5f) + (dy*dy)/(0.4f*0.4f) < 1.0f) {
+            if ((dx*dx)/((Asteroid::kSmallHitRX + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRX + Asteroid::kMissileExtra)) + (dy*dy)/((Asteroid::kSmallHitRY + Asteroid::kMissileExtra)*(Asteroid::kSmallHitRY + Asteroid::kMissileExtra)) < 1.0f) {
                 Vec3 deathPos = asteroid->GetSmallAsteroidPositions()[a];
                 bot02->RemoveBullet(b);
                 if (asteroid->DamageSmallAsteroid(a, 3)) {
                     SpawnShards(deathPos, 2);
+                    Boom(deathPos, 2);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
                 }
@@ -530,6 +559,7 @@ void SceneGame::CollideBodiesWithPlayer() {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 4.0f, dy/len * 4.0f, 0.0f));
             asteroid->RemoveAsteroid(a);
             SpawnShards(deathPos, 3);
+            Boom(deathPos, 3);
             DamagePlayer(25.0f);
             if (explosionCooldownTimer <= 0.0f) {
                 FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -548,6 +578,7 @@ void SceneGame::CollideBodiesWithPlayer() {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 2.5f, dy/len * 2.5f, 0.0f));
             asteroid->RemoveSmallAsteroid(a);
             SpawnShards(deathPos, 2);
+            Boom(deathPos, 2);
             DamagePlayer(10.0f);
             if (explosionCooldownTimer <= 0.0f) {
                 FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -566,6 +597,7 @@ void SceneGame::CollideBodiesWithPlayer() {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 5.0f, dy/len * 5.0f, 0.0f));
             bot01->RemoveBot01(e);
             SpawnShards(deathPos, 5);
+            Boom(deathPos, 5);
             DamagePlayer(40.0f);
             if (explosionCooldownTimer <= 0.0f) {
                 FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -602,15 +634,19 @@ void SceneGame::CollideBot02() {
             float dy = bullet->GetPositions()[b].y - bot02->GetPositions()[e].y;
             if ((dx*dx)/(0.7f*0.7f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 Vec3 deathPos = bot02->GetPositions()[e];
+                Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 bot02->PushBot02(e, 0.5f, 0.0f);
                 if (bot02->DamageBot02(e)) {
                     SpawnShards(deathPos, 8);
+                    Boom(deathPos, 8);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                         explosionCooldownTimer = explosionCooldown;
                     }
+                } else {
+                    particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
                 break;
             }
@@ -629,9 +665,11 @@ void SceneGame::CollideBot02() {
                 float iDirX2 = (mSpd2 > 0.001f) ? mVel2.x / mSpd2 : 1.0f;
                 float iDirY2 = (mSpd2 > 0.001f) ? mVel2.y / mSpd2 : 0.0f;
                 bot02->PushBot02(e, iDirX2 * 2.0f, iDirY2 * 3.5f);
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 if (bot02->DamageBot02(e, 4)) {
                     SpawnShards(deathPos, 10);
+                    Boom(deathPos, 10);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) {
                         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -639,6 +677,7 @@ void SceneGame::CollideBot02() {
                     }
                 } else {
                     SpawnShards(deathPos, 3);
+                    Boom(deathPos, 3);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }
                 break;
@@ -656,6 +695,7 @@ void SceneGame::CollideBot02() {
             if (len > 0.001f) player->ApplyImpulse(Vec3(dx/len * 6.0f, dy/len * 6.0f, 0.0f));
             bot02->RemoveBot02(e);
             SpawnShards(deathPos, 8);
+            Boom(deathPos, 8);
             DamagePlayer(50.0f);
             if (explosionCooldownTimer <= 0.0f) {
                 FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -700,8 +740,10 @@ void SceneGame::CollideBoss() {
 
         for (int l = (int)bullet->GetPositions().size() - 1; l >= 0; l--) {
             if (bossSpider->IsHit(bullet->GetPositions()[l], kLaserHitRadius)) {
+                const Vec3 hitPos = bullet->GetPositions()[l];      // where the laser hit (for the spark)
                 bullet->RemoveAt(l);
                 bool killed = bossSpider->TakeDamage(BossSpider::kLaserDamage);
+                if (!killed) particles.HitSparks(hitPos);          // a sharp cold spark (the kill shows only the explosion)
                 FMOD_manager->PlaySFXEvent(FxSFXLaserHit);
                 if (killed) {
                     FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -712,9 +754,11 @@ void SceneGame::CollideBoss() {
 
         for (int m = (int)bullet->GetMissilePositions().size() - 1; m >= 0 && bossSpider->IsAlive(); m--) {
             if (bossSpider->IsHit(bullet->GetMissilePositions()[m], kMissileHitRadius)) {
+                MissileHit(bullet->GetMissilePositions()[m]);
                 bullet->RemoveMissileAt(m);
                 bool killed = bossSpider->TakeDamage(BossSpider::kMissileDamage);
                 SpawnShards(bossSpider->GetPosition(), 3);
+                Boom(bossSpider->GetPosition(), 3);
                 if (killed) FMOD_manager->PlaySFXEvent(FxSFXExplosion);
                 else FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
             }
@@ -734,6 +778,7 @@ void SceneGame::CollideBoss() {
 
             bool killed = bossSpider->TakeDamage(damage);
             SpawnShards(hitPos, 2);
+            Boom(hitPos, 2);
             FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
             if (killed) {
                 FMOD_manager->PlaySFXEvent(FxSFXExplosion);
@@ -756,6 +801,7 @@ void SceneGame::CollideBoss() {
     // The boss finished dying: a pile of shards, points and a big bang
     if (bossSpider && bossSpider->PopDeathRequest()) {
         SpawnShards(bossSpider->GetPosition(), 40);
+        Boom(bossSpider->GetPosition(), 40);
         score += 2000;
         FMOD_manager->PlaySFXEvent(FxSFXExplosion);
         bossEncounter->OnBossDefeated();   // starts the ending
