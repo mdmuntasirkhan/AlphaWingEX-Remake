@@ -25,6 +25,12 @@ void SceneGame::RenderBackground() {
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    // The death rewind: the tape (the last seconds, backwards) is the whole picture, the pieces of the ship go on top in Render
+    if (deathRewind.ShowsTape()) {
+        rewindTape.Draw(deathRewind.TapeBack(), deathRewind.Smear(), deathRewind.Look(), 1.0f, 0.0f, 0.0f);
+        return;
+    }
+
     // Query actual viewport so this isn't hardcoded to 1920x1080
     GLint vp[4];
     glGetIntegerv(GL_VIEWPORT, vp);
@@ -40,6 +46,9 @@ void SceneGame::RenderBackground() {
     const float skyScale = std::min(1.0f, (pixelLook ? 1.0f : ((postReady && look.on && look.style == 3) ? 0.67f : 0.34f)) * Gfx::SkyFactor());
     journey.SetSharpHole(SaveData::current.skyDetail >= 2);   // Sky High or Ultra: the sharp black hole
     if (skyByJourney) journey.Render(player->GetPosition().y, (float)W / (float)std::max(1, H), skyScale);
+    // the first moments of the flight back: the tape's last picture fades out over the live sky
+    if (deathRewind.FlightBlend() > 0.01f)
+        rewindTape.Draw(rewindTape.Length(), 2.8f, 1.0f, 1.0f, 0.0f, 0.0f, deathRewind.FlightBlend());
     if (!skyByJourney) {
         // Nebula occupies the top 33% of screen.
         // GL y=0 is at bottom, so top-33% maps to GL y = H*0.67 .. H
@@ -81,6 +90,7 @@ void SceneGame::RenderBackground() {
 void SceneGame::Render() const {
     bool anyWarp = environment->IsWarpActive();
     gpuTimer.Mark(1, "3D world (ship, enemies, particles)");
+    const bool tapeOn = deathRewind.ShowsTape();   // the death rewind: the tape is the world, only the pieces are drawn on it
 
     glEnable(GL_DEPTH_TEST);
     glClear(GL_DEPTH_BUFFER_BIT); // color already set by RenderBackground
@@ -96,8 +106,20 @@ void SceneGame::Render() const {
     glUniform3f(shader->GetUniformID("lightPos"), 0.0f, 50.0f, GameConst::kCameraZ);
     glUniform3f(shader->GetUniformID("viewPos"),  0.0f,  0.0f, GameConst::kCameraZ);
 
+    // The rewind tape: what is around the ship, right before the ship (and the missiles under it) are drawn (RewindTape.h)
+    if (tapeDue && !TitleOn()) {
+        const Vec3 p = player->GetPosition();
+        float r[4] = { 1.0f, 1.0f, -1.0f, -1.0f };
+        for (int i = 0; i < 4; i++) {
+            const Vec4 c = projectionMatrix * viewMatrix * Vec4(p.x + ((i & 1) ? 1.3f : -1.3f), p.y + ((i & 2) ? 1.0f : -1.0f), p.z, 1.0f);
+            if (std::fabs(c.w) < 1e-5f) continue;
+            r[0] = std::min(r[0], c.x / c.w); r[1] = std::min(r[1], c.y / c.w);
+            r[2] = std::max(r[2], c.x / c.w); r[3] = std::max(r[3], c.y / c.w);
+        }
+        rewindTape.CapturePatch(r);
+    }
     // The missiles under the ship go first, so the shield glow of the player draws over them
-    if (!TitleOn()) missileDock.Render(shader, projectionMatrix, viewMatrix);
+    if (!TitleOn() && !deathRewind.Active()) missileDock.Render(shader, projectionMatrix, viewMatrix);   // (they go with the ship when it breaks)
 
     // Player always visible during any warp
     player->SetPixelArt(postReady && look.on && (look.style == 1 || look.style == 2));   // the pixel looks need the bigger shield hexagons
@@ -105,13 +127,14 @@ void SceneGame::Render() const {
         const int preview = TitleOn() ? titleShot->PreviewShip() : -1;
         player->SetShipModel(preview >= 0 ? preview : Ships::Equipped());
     }
-    player->Render(shader, projectionMatrix, viewMatrix);
+    if (deathRewind.ShowsPieces() && !TitleOn()) DrawRewindShip();   // the ship in pieces (the death rewind)
+    else player->Render(shader, projectionMatrix, viewMatrix);
 
     // The satellite the ship is chasing in the title (the real lost-shard beacon is drawn further down)
     if (TitleOn()) titleShot->RenderBeacon(shader, projectionMatrix, viewMatrix);
 
     // Enemies, bullets and level geometry hidden during any warp (and during the title)
-    if (!anyWarp && !TitleOn()) {
+    if (!anyWarp && !TitleOn() && !tapeOn) {
         glUniform4f(shader->GetUniformID("color"), 1.0f, 1.0f, 0.0f, 1.0f);
         bullet->Render(shader, projectionMatrix, viewMatrix);
 
@@ -124,13 +147,13 @@ void SceneGame::Render() const {
     }
 
     // Power cells: cyan hex chips with a glowing middle, turning like coins (PowerCells.h). Their arcs are drawn with the enemy shots.
-    powerCells.Render(shader, projectionMatrix, viewMatrix, player->GetPosition(), shotTime);
+    if (!tapeOn) powerCells.Render(shader, projectionMatrix, viewMatrix, player->GetPosition(), shotTime);
 
     // Shard beacon — satellite marker at death position (manages its own GL state)
-    shardBeacon->Render(shader, projectionMatrix, viewMatrix);
+    if (!tapeOn) shardBeacon->Render(shader, projectionMatrix, viewMatrix);
 
     // The particles (explosions, sparks, shard twinkles): glowing dots on top of the world
-    {
+    if (!tapeOn) {
         GLint v[4];
         glGetIntegerv(GL_VIEWPORT, v);
         particles.brightness = look.particles;
@@ -140,7 +163,7 @@ void SceneGame::Render() const {
 
     // The enemy bullets go last in the world, on top of everything (you must always see them). The lens comes after,
     // so every look shows them its own way.
-    if (!anyWarp && !TitleOn())
+    if (!anyWarp && !TitleOn() && !tapeOn)
     {
         // the arcs that lock power cells to the ship use the same lightning as the sparks
         powerCells.GetArcs(player->GetPosition(), cellLinks, shotTime);
@@ -156,6 +179,9 @@ void SceneGame::Render() const {
                             &cellArcs);
     }
 
+    // The rewind tape: the whole world, without the HUD (the lens and the HUD come after)
+    if (tapeDue && !TitleOn()) rewindTape.CaptureFrame(player->GetPosition());
+
     // The lens: the picture goes onto the real screen with the glow, grain, dark edges and the shake.
     // The HUD (the ships, numbers, rings) is drawn after this, so it does not shake or blur.
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);        // the wire mode (debug) must not reach the lens or the HUD
@@ -167,11 +193,19 @@ void SceneGame::Render() const {
         p.bloomThreshold = look.threshold;
         p.grain          = look.grain;
         p.vignette       = look.vignette;
-        p.fringe         = look.fringe;
+        p.fringe         = std::max(look.fringe, 0.004f * deathRewind.Look());   // the rewind look splits the colors a little
         p.time           = lookTime;
         p.shakeX         = shakeX;
         p.shakeY         = shakeY;
         p.zoom           = 0.0f;     // no zoom: the HUD rings are drawn for the normal picture, a zoom would move the ship away from them
+        // the death's camera push (no HUD then): the lens zooms toward the ship. The read point is 0.5 + (uv - 0.5) * (1 - zoom) + shake,
+        // so a zoom of 1 - 1/Z with this shift keeps the ship's point where it is and makes everything Z times bigger around it.
+        if (deathRewind.Zoom() > 1.0001f) {
+            const float k = 1.0f - 1.0f / deathRewind.Zoom();
+            p.zoom    = k;
+            p.shakeX += rewindZoomNdc[0] * 0.5f * k;
+            p.shakeY += rewindZoomNdc[1] * 0.5f * k;
+        }
         p.pixel          = (look.style == 1 || look.style == 2) ? 1.0f : 0.0f;
         p.colorSteps     = look.style == 1 ? look.colorSteps : 0.0f;
         p.dither         = look.dither;
@@ -186,7 +220,7 @@ void SceneGame::Render() const {
     glUseProgram(shader->GetProgram());
 
     // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
-    if (!TitleOn() && !environment->IsFullWarp())
+    if (!TitleOn() && !environment->IsFullWarp() && !deathRewind.Active())
         hudRenderer->RenderCounterMeshes(shader, powerCells.BodyMesh(), powerCells.CoreMesh(), hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
 
     glUseProgram(0);
@@ -399,14 +433,32 @@ void SceneGame::DrawGui() {
 
     // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
     // (the title menu, the pause menu, the game over screen and the F10 window).
-    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner;
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner || deathRewind.IsHolding();
     if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
+    // The death rewind: no HUD, only the rewind look; RETRY and EXIT once it has stopped before the jump
+    if (deathRewind.Active()) {
+        const Vec3 sp = TitleOn() ? titleShot->GetShipPos() : rewindShipPos;
+        const Vec4 c = projectionMatrix * viewMatrix * Vec4(sp.x, sp.y, sp.z, 1.0f);
+        const ImVec2 ds = ImGui::GetIO().DisplaySize;
+        const float iw = std::fabs(c.w) > 1e-5f ? 1.0f / c.w : 1.0f;
+        const DeathRewind::Choice pick = deathRewind.DrawGui((c.x * iw * 0.5f + 0.5f) * ds.x, (0.5f - c.y * iw * 0.5f) * ds.y);
+        if (pick == DeathRewind::Choice::RETRY) {
+            titleShot->ResumeFromRewind();   // the jump plays forward into the level (it was put back to its start)
+            deathRewind.Finish();
+            rewindTape.Clear();
+        } else if (pick == DeathRewind::Choice::EXIT) {
+            SceneSwitcher::Request(GameScene::GAME);   // back to the title, the same as the Escape menu
+        }
+        return;
+    }
 
     // The title menu replaces the HUD while the title is on
     if (TitleOn()) {
         const TitleShot::Action act = titleShot->DrawMenu();
         if (act == TitleShot::Action::GAME_STARTED) {
             ApplySaveToWorld();   // the pilot that was picked (new or loaded) goes onto the world
+            EnsureShatter();      // the ship is cut into pieces now, at the start of the flight (not at the first death)
         } else if (act == TitleShot::Action::VOLUMES_CHANGED) {
             ApplyAudioPrefs();
         } else if (act == TitleShot::Action::QUIT) {
@@ -578,4 +630,17 @@ void SceneGame::DrawCellFlyers(ImDrawList* dl) const {
         }
         hex(at(f.t), r, IM_COL32(150, 240, 255, 255));
     }
+}
+
+// The death rewind: the ship in pieces, at rewindShipPos (the pieces fly apart, then come home one by one), and their outlines
+void SceneGame::DrawRewindShip() const {
+    float home[ShipShatter::kPieces], light[ShipShatter::kPieces];
+    deathRewind.Pieces(shipShatter, home, light);
+    const Matrix4 base = MMath::translate(rewindShipPos);
+    const float explode = deathRewind.Explode(), tumble = deathRewind.Tumble();
+    glUseProgram(shader->GetProgram());
+    glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, projectionMatrix);
+    glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, viewMatrix);
+    shipShatter.Draw(shader, base, explode, tumble, home, deathRewind.ShipGlow(), lookTime);
+    shipShatter.DrawEdges(projectionMatrix, viewMatrix, base, explode, tumble, home, light);
 }

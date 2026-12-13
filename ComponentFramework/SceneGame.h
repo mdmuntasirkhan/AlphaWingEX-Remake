@@ -37,6 +37,9 @@
 #include "ShotRenderer.h"
 #include "GpuTimer.h"
 #include "PowerCells.h"      // the power cells you collect (the currency), each with its own magnetic field
+#include "RewindTape.h"      // the last seconds of the game, kept for the death rewind
+#include "ShipShatter.h"     // the equipped ship cut into pieces, for the death rewind
+#include "DeathRewind.h"     // the death: the ship breaks, time rewinds, the ship rebuilds, RETRY before the jump
 #include <vector>
 #include <memory>
 #include "UpgradeTree.h"
@@ -104,6 +107,22 @@ private:
 	// The title as one continuous shot: camera, ship pose, star streaks and the menu. Null in the F5 boss test scene.
 	TitleShot* titleShot;
 	bool TitleOn() const { return titleShot && titleShot->IsActive(); }
+
+	// The death rewind (DeathRewind.h). Only for a ship that can break apart (the EX-S Star for now); the others keep GAME OVER.
+	mutable RewindTape rewindTape;      // records about 30 times a second while you play (Render is const, so mutable)
+	ShipShatter shipShatter;            // the equipped ship in pieces
+	int         shatterShip = -1;       // which ship shipShatter holds (-1 = none)
+	DeathRewind deathRewind;
+	bool        tapeDue = false;        // this frame goes on the tape
+	Vec3        rewindShipPos;          // where the pieces are this frame
+	float       rewindZoomNdc[2] = { 0.0f, 0.0f };   // the point the camera push zooms toward (the ship)
+	void EnsureShatter();               // cuts the equipped ship into pieces (once per ship)
+	bool CanDeathRewind() const;
+	void StartDeathRewind();
+	void UpdateDeathRewind(float frameDt);   // the clock, the pieces, the point the camera push zooms to; puts the level back when the flight starts
+	void ResetRunForRetry();            // the same as TRY AGAIN on the game over screen
+	void DrawRewindShip() const;        // the pieces and their outlines
+	float RewindFlightEndX() const;     // where the flight into the level leaves the ship (the left quarter)
 
 
 	// Collecting radius

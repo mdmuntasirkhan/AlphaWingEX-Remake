@@ -158,6 +158,7 @@ void TitleShot::Begin() {
     menuAlpha = 0.0f;
     blackFade = 1.0f;
     FreeHandoff();
+    rewinding = holding = rewound = false;
     handoffChecked = false;     // the picture of the old scene is taken on the first Update (it is saved after the new scene is built)
     menu.Reset();
 }
@@ -169,6 +170,18 @@ void TitleShot::StartGame() {
     transTime = 0.0f;
     jump.Reset();
     startTime = time;
+}
+
+// The death rewind: the flight starts at its end (exactly the game view) and plays backwards
+void TitleShot::BeginRewind() {
+    state = State::TRANSITION;
+    transTime = kTransitionSeconds;
+    rewindClock = 0.0f;
+    rewinding = true;
+    holding = false;
+    rewound = true;
+    menuAlpha = 0.0f;
+    blackFade = 0.0f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -228,9 +241,20 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     aspect = aspect_;
     gameFov = gameFovDeg;
     time += dt;
+    float jumpDt = dt;   // how far the flight's light moves this frame (backwards while the flight rewinds)
     if (state == State::TRANSITION) {
-        transTime += dt;
-        if (transTime > kTransitionSeconds) transTime = kTransitionSeconds;
+        if (rewinding) {
+            // fast at first, then it eases to a stop where it waits
+            rewindClock += dt;
+            const float u = Clamp01(rewindClock / kRewindSeconds);
+            const float to = kTransitionSeconds - (kTransitionSeconds - kHoldAt) * (1.0f - powf(1.0f - u, 2.2f));
+            jumpDt = to - transTime;
+            transTime = to;
+            if (u >= 1.0f) { rewinding = false; holding = true; transTime = kHoldAt; }
+        } else if (!holding) {
+            transTime += dt;
+            if (transTime > kTransitionSeconds) transTime = kTransitionSeconds;
+        }
     }
     const float tt = time;
     const float trT = (state == State::TITLE) ? 0.0f : transTime;
@@ -257,7 +281,7 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     if (state == State::TRANSITION) {
         // its own flight: a slow sway while it waits, the nose lifts a little as the gate opens (a breath in),
         // a long calm roll inside the slipstream, a soft dip on the way out, then it levels off for the game
-        const float sway = 5.0f * sinf(0.75f * trT) * (1.0f - J);
+        const float sway = 5.0f * sinf(0.75f * (holding ? tt : trT)) * (1.0f - J);   // (it keeps swaying while the death rewind waits)
         const float roll = 11.0f * sinf(0.9f * (trT - 4.9f)) * J;
         const float dip  = -7.0f * TitleJump::Bump(trT, 9.2f, 11.2f);
         shipBank += e * (sway + roll + dip) * settle;
@@ -288,7 +312,7 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
         camDir = Norm(F3{ tgt.x - pos.x, tgt.y - pos.y, tgt.z - pos.z });
         camFov = Lerp(Lerp(cf, TitleJump::kChaseFov, s1), gameFov, s2) + TitleJump::kJumpFovAdd * J;
         if (trT >= kTransitionSeconds - 0.01f) { camPos = gameP; camDir = F3{ 0.0f, 0.0f, -1.0f }; camFov = gameFov; }
-        jump.Update(trT, dt);
+        jump.Update(trT, jumpDt);
     }
     view = MMath::lookAt(Vec3(camPos.x, camPos.y, camPos.z),
                          Vec3(camPos.x + camDir.x, camPos.y + camDir.y, camPos.z + camDir.z),
@@ -335,7 +359,7 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
         beacon.Update(dt);
     }
 
-    if (state == State::TRANSITION && transTime >= kTransitionSeconds) {
+    if (state == State::TRANSITION && !rewinding && !holding && transTime >= kTransitionSeconds) {
         state = State::DONE;
     }
 }
@@ -517,7 +541,9 @@ void TitleShot::DrawJumpLight(float W, float H) const {
         sy = H * 0.5f - Dot(rel, up) * fpx / d;
         return true;
     };
-    jump.Pieces(transTime, shipPos.x, 0.0f, shipPos.z, jumpPieces);
+    // while the death rewind waits before the jump, the thin line of light breathes a little (it is about to open)
+    const float lightT = holding ? transTime + 0.12f * (0.5f + 0.5f * sinf(time * 2.2f)) : transTime;
+    jump.Pieces(lightT, shipPos.x, 0.0f, shipPos.z, jumpPieces);
     const float px = H / 1080.0f;
     for (const TitleJump::Piece& p : jumpPieces) {
         float ax, ay, bx, by;
@@ -531,7 +557,7 @@ void TitleShot::DrawJumpLight(float W, float H) const {
 }
 
 void TitleShot::RenderBeacon(Shader* shader, const Matrix4& proj, const Matrix4& v) const {
-    if (!beaconReady || state == State::DONE) return;
+    if (!beaconReady || state == State::DONE || rewound) return;
     beacon.Render(shader, proj, v);
 }
 

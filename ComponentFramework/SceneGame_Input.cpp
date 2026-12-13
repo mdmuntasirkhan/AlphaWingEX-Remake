@@ -7,7 +7,8 @@
 // HandleEvents
 void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
     // While the title is on, the title menu owns the keyboard and the mouse (only the debug window keys still work)
-    if (TitleOn()) {
+    // (the same while the death rewind plays: the ship is in pieces, no pause, no shooting)
+    if (TitleOn() || deathRewind.Active()) {
         const bool debugKey = sdlEvent.type == SDL_EVENT_KEY_DOWN &&
             (sdlEvent.key.scancode == SDL_SCANCODE_F8 || sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10 ||
              sdlEvent.key.scancode == SDL_SCANCODE_P);
