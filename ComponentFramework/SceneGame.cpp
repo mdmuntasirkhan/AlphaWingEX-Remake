@@ -169,6 +169,7 @@ bool SceneGame::OnCreate() {
     journeyReady = journey.Ensure();   // made once for the whole game (the intro may have made it already)   // if the shader is missing the old background stays
     if (!particles.OnCreate()) std::cout << "The particle shader could not be made, no particles\n";
     if (!shotRenderer.OnCreate()) std::cout << "The enemy bullet shader could not be made, enemy bullets are invisible\n";
+    if (!rewindTape.Create()) std::cout << "The rewind tape could not be made, a death shows GAME OVER\n";
 
     // Camera
     viewMatrix = MMath::lookAt(
@@ -382,6 +383,8 @@ void SceneGame::OnDestroy() {
     gpuTimer.Destroy();
     particles.OnDestroy();
     shotRenderer.OnDestroy();
+    rewindTape.Destroy();
+    shipShatter.Destroy();
     enemyShots.Clear();
     Fonts::SetLook(0);   // other scenes (intro, logos) use the smooth look and fonts
 

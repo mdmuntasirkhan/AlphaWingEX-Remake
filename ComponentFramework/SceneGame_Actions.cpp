@@ -3,6 +3,8 @@
 // Brief:  SceneGame: actions the scene takes (save, boss reset, shards, laser shot, player damage).
 
 #include "SceneGameShared.h"
+#include "ShipCatalog.h"
+#include "MeshPaths.h"
 
 // Put the pilot in SaveData::current onto the world. Runs when the scene is built, and again when a pilot is
 // picked on the title (New Game or Load Game).
@@ -151,6 +153,7 @@ void SceneGame::FireLaser(float heat) {
 
 // Damage Player: hurts the ship and drops the music pitch for a moment
 void SceneGame::DamagePlayer(float amount) {
+    if (deathRewind.Active()) return;   // the ship is already in pieces
     if (!player->IsShieldActive()) {
         particles.PlayerHit(player->GetPosition());
         AddShake(0.010f);
@@ -158,4 +161,62 @@ void SceneGame::DamagePlayer(float amount) {
     player->TakeDamage(amount);
     FMOD_manager->setMasterPitch(FxHitPitch);
     hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The death rewind (DeathRewind.h, RewindTape.h, ShipShatter.h)
+// ---------------------------------------------------------------------------------------------
+
+float SceneGame::RewindFlightEndX() const { return -(GameConst::kWorldBoundX + 0.5f) * 0.5f; }
+
+// Cuts the equipped ship into pieces, once per ship. Only the EX-S Star for now (the others come after it is right).
+void SceneGame::EnsureShatter() {
+    const int ship = Ships::Equipped();
+    if (ship == shatterShip) return;
+    shatterShip = ship;
+    shipShatter.Destroy();
+    if (ship == 2) shipShatter.Load(MeshPath::kShipStar, MeshPath::kShipStarGlow);
+}
+
+// A death can rewind when the ship can break apart and the tape has something on it
+bool SceneGame::CanDeathRewind() const {
+    return shatterShip == Ships::Equipped() && shipShatter.Ready() && rewindTape.Count() > 10 && titleShot != nullptr;
+}
+
+// The last life is gone: the ship blows apart and time slows down
+void SceneGame::StartDeathRewind() {
+    const Vec3 p = player->GetPosition();
+    rewindShipPos = p;
+    deathRewind.Begin(p, rewindTape.Length());
+    Boom(p, 8);   // the explosion, a shake and a tiny pause
+}
+
+// The same as TRY AGAIN on the game over screen (HUDRenderer::DrawGameOver), plus the new systems
+void SceneGame::ResetRunForRetry() {
+    gameOver      = false;
+    score         = 0;
+    shardCount    = 0;
+    powerCells.Clear();
+    cellFlyers.clear();
+    autoSaveTimer = 0.0f;
+    currentPhase  = 1;
+    player->Reset();
+    asteroid->Reset();
+    bot01->Reset();
+    bot02->Reset();
+    levelDirector->Reset();
+    ResetBossFight();          // also clears the enemy bullets
+    particles.Clear();
+    hitStopTimer = 0.0f;
+    shakeAmount  = 0.0f;
+    shieldTimeScale = 1.0f;
+    prevLives = player->GetLives();
+    SaveData::current.lives      = 3;
+    SaveData::current.health     = 100.0f;
+    SaveData::current.score      = 0;
+    SaveData::current.posX       = 0.0f;
+    SaveData::current.posY       = 0.0f;
+    SaveData::current.waveTime   = 0.0f;
+    SaveData::current.shardCount = 0;
+    SaveData::current.Save();
 }

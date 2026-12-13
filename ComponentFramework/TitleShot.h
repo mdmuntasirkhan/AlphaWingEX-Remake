@@ -100,6 +100,14 @@ public:
 
     void StartGame();   // begins the flight from the title into the game
 
+    // The death rewind (DeathRewind.h): the flight plays BACKWARDS from the game view (fast, then easing to a stop),
+    // and waits just before the jump: the ship floats behind the camera, the thin tear of light ahead shimmers.
+    // RETRY calls ResumeFromRewind(): the flight goes on forward from there, through the jump, into the level.
+    void BeginRewind();
+    bool IsRewinding() const { return rewinding; }
+    bool IsHoldingBeforeJump() const { return holding; }
+    void ResumeFromRewind() { rewinding = false; holding = false; }
+
 private:
     struct F3 { float x, y, z; };
     struct Star { float x, y, z, speed, bright; };
@@ -107,6 +115,12 @@ private:
 
     static constexpr float kStarsFrom = 4.8f;
     bool externalSky = false;
+    bool  rewinding = false;     // the flight is playing backwards (the death rewind)
+    bool  holding   = false;     // it has stopped just before the jump and waits for RETRY
+    bool  rewound   = false;     // this flight came from a death: the title's satellite is not shown
+    float rewindClock = 0.0f;
+    static constexpr float kRewindSeconds = 4.0f;    // how long the flight takes to play backwards
+    static constexpr float kHoldAt        = 4.0f;    // where it waits: behind the ship, the sky gone, the gate a thin line of light
     static constexpr float kHandoffSeconds = 3.0f;   // how long the picture of the old scene (the notice) takes to fade out over the title
 
     // Math helpers

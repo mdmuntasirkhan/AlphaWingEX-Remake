@@ -14,7 +14,8 @@ void SceneGame::Update(const float frameDt) {
     // The title shot: while it is on, it owns the camera and the ship and nothing of the game runs.
     // When it ends, the camera is exactly the game camera and the ship is in the left quarter, standing still.
     if (TitleOn()) {
-        titleShot->Update(deltaTime, currentAspect, debugCameraFOV, -(GameConst::kWorldBoundX + 0.5f) * 0.5f);
+        if (deathRewind.Active()) deathRewind.Tick(deltaTime, titleShot->IsHoldingBeforeJump());   // the flight back, then the wait before the jump
+        titleShot->Update(deltaTime, currentAspect, debugCameraFOV, RewindFlightEndX());
         viewMatrix       = titleShot->GetView();
         projectionMatrix = titleShot->GetProjection();
         player->SetPresentationPose(titleShot->GetShipPos(), titleShot->GetShipBank(), titleShot->GetShipPitch(), deltaTime, titleShot->GetShipYaw());
@@ -65,6 +66,11 @@ void SceneGame::Update(const float frameDt) {
         ApplyMusicGains();
     }
 
+    // The death rewind (DeathRewind.h). While the tape plays backwards the world stands still: only the rewind runs.
+    EnsureShatter();
+    if (deathRewind.Active() && !deathRewind.InBreak()) { UpdateDeathRewind(frameDt); return; }
+    tapeDue = !deathRewind.Active() && !gameOver && rewindTape.Ready() && rewindTape.Due(frameDt);   // this frame goes on the tape
+
     // Slow motion pause. timeScale slides toward its target a little every frame (an exponential ease:
     // fast at first, then gently settling), so the world glides into slow motion instead of stopping dead.
     {
@@ -77,6 +83,12 @@ void SceneGame::Update(const float frameDt) {
         // the music: 0 = playing, 1 = fully paused. The FMOD Studio event can use a "paused" parameter for the
         // beat loop (see FMOD_PAUSE_LOOP.md); if the event does not have it yet, nothing happens.
         FMOD_manager->setBGMParameter("paused", (1.0f - timeScale) / (1.0f - kPauseTimeScale));
+    }
+    // The ship has just broken apart: the world runs very slowly, the ship takes no input
+    if (deathRewind.InBreak()) {
+        deltaTime *= DeathRewind::kBreakWorldSpeed;
+        player->SetInputEnabled(false);
+        UpdateDeathRewind(frameDt);
     }
 
     // Health regeneration (grows with the health upgrade), slowed with the world
@@ -104,7 +116,7 @@ void SceneGame::Update(const float frameDt) {
 
 
     // Periodic auto-save (only while alive)
-    if (!gameOver) {
+    if (!gameOver && !deathRewind.Active()) {
         autoSaveTimer += deltaTime;
         if (autoSaveTimer >= kAutoSaveInterval) {
             autoSaveTimer = 0.0f;
@@ -192,11 +204,13 @@ void SceneGame::Update(const float frameDt) {
 
     // Who hits whom (the order matters, it is the same as before)
     CollideShotsWithEnemies();
-    CollideShield();
     CollideReflectedBullets();
-    CollideBodiesWithPlayer();
-    CollideBot02();
-    CollideBoss();
+    if (!deathRewind.Active()) {   // the ship in pieces (the death rewind) is not there: nothing crashes into it
+        CollideShield();
+        CollideBodiesWithPlayer();
+        CollideBot02();
+        CollideBoss();
+    }
 
     // Phase 3 = Bot02 intro window — pause other spawning during the encounter
     // While the boss section runs there are no new asteroids or bots, only the boss
@@ -460,7 +474,7 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
     }
 
     // Check game over
-    if (player->IsGameOver()) {
+    if (player->IsGameOver() && !deathRewind.Active()) {
         if (score > SaveData::current.highScore)
             SaveData::current.highScore = score;
         if (shardCount > 0) {
@@ -476,7 +490,9 @@ void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
             shardCount = 0;
         }
         // shardCount == 0: any existing beacon from a prior run survives untouched
-        gameOver = true;
+        // A ship that can break apart rewinds time (DeathRewind.h); the others show GAME OVER
+        if (CanDeathRewind()) StartDeathRewind();
+        else gameOver = true;
     }
 }
 
@@ -501,4 +517,22 @@ void SceneGame::UpdatePowerCells(const float worldDt) {
         if (cellFlyers[i].t >= 1.0f) { cellCounterPop = 1.0f; cellFlyers.erase(cellFlyers.begin() + i); }
     }
     cellCounterPop = std::max(0.0f, cellCounterPop - worldDt * 3.5f);
+}
+
+// The death rewind: the clock, where the pieces are, and the point the camera push zooms toward (the lens does the zoom).
+// When the flight into the level starts playing backwards, the level is put back to its start (you cannot see it then).
+void SceneGame::UpdateDeathRewind(const float frameDt) {
+    if (deathRewind.Tick(frameDt, false)) {
+        ResetRunForRetry();
+        titleShot->BeginRewind();
+        Update(0.0f);   // the title takes the camera and the ship on this same frame
+        return;
+    }
+    rewindShipPos = deathRewind.ShipPos(rewindTape, Vec3(RewindFlightEndX(), 0.0f, GameConst::kWorldZ));
+    const Vec4 c = projectionMatrix * viewMatrix * Vec4(rewindShipPos.x, rewindShipPos.y, rewindShipPos.z, 1.0f);
+    if (std::fabs(c.w) > 1e-5f) { rewindZoomNdc[0] = c.x / c.w; rewindZoomNdc[1] = c.y / c.w; }
+    if (!deathRewind.InBreak()) {   // the rest of Update does not run while the tape plays: keep the sound and the grain going
+        if (FMOD_manager) FMOD_manager->Update();
+        lookTime += frameDt;
+    }
 }
