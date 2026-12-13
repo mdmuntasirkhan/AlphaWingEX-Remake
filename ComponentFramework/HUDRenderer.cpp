@@ -902,7 +902,7 @@ bool HUDRenderer::DrawUpgradeMenu() {
             ImGui::SetItemTooltip("Continue warp  [Esc]");
         
         ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + std::max(titleHeight, closeSize) + gap));
-        ImGui::TextDisabled("Shards: %d", ctx.shardCount);
+        ImGui::TextDisabled("Shards: %d", shardCount);
         ImGui::Separator();
         const float availableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
         const int columns = std::clamp(static_cast<int>((availableWidth + gap) / (155.0f * scale + gap)), 1, maxColumns);
