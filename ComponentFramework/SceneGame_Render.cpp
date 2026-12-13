@@ -382,6 +382,15 @@ void SceneGame::DrawGui() {
     // a menu or the corner box asked for the next look (the same as pressing P)
     if (const int n = Theme::TakeLookRequests()) { look.style = (look.style + n) % 4; lookBadgeTime = ImGui::GetTime(); }
     Fonts::SetLook(look.style);   // the text follows the look: Exo 2 when Smooth, the pixel font when Pixel or ASCII (and ASCII titles)
+
+    if (upgradeMenuOpen) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+        if (hudRenderer->DrawUpgradeMenu())
+            CloseUpgradeMenu();
+        return;
+        
+    }
+
     if (showLookTuner) DrawLookTuner();
     DrawLookBadge();
     DrawLookWidget();
@@ -440,6 +449,8 @@ void SceneGame::DrawGui() {
         float camZ     = GameConst::kWorldZ + dist;
         ImGui::TextDisabled("Camera Z: %.2f   Dist to objects: %.2f", camZ, dist);
 
+        hudRenderer->DrawUpgradeDebug();
+
         // Dev key reference — collapsed by default, click to expand
         ImGui::Spacing();
         ImGui::Separator();
@@ -452,7 +463,7 @@ void SceneGame::DrawGui() {
             ImGui::TextDisabled("F7   Kill the spider boss");
             ImGui::TextDisabled("F9   Debug overlay  (Minimal / Detailed)");
             ImGui::TextDisabled("F10  This window");
-            ImGui::TextDisabled("Q    Hold 3s — trigger full warp");
+            ImGui::TextDisabled("Q    Hold 3s — trigger full warp and open upgrade shop");
             ImGui::TextDisabled("F12  Wireframe toggle");
         }
 
@@ -494,7 +505,7 @@ void SceneGame::DrawGui() {
     }
     hudRenderer->DrawCounters(hudAssemble.Get(HudAssemble::COUNTERS));   // power cells, and the lost ones (the lives are 3D ships, drawn in Render)
     if (!gameOver) DrawCellFlyers(bg);
-    if (!gamePaused && !gameOver)
+    if (!gamePaused && !gameOver && !shopWarp)
         targeting->Draw(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
     if (!gameOver) {
         const int heatStart = bg->VtxBuffer.Size;
