@@ -24,6 +24,7 @@
 class ShieldFx {
 public:
     // Tuning knobs
+    static constexpr bool  kDrawRings    = false;   // the outline on the shield edge and the rings that open out of it (off: only the bubble and the electricity)
     static constexpr float kTier2        = 0.80f;   // used amount where the first warning starts (Player.h: recharge penalty 1, first sound)
     static constexpr float kTier3        = 0.90f;   // used amount where the show starts (Player.h: recharge penalty 2, second sound)
     static constexpr float kStartLevel   = 0.05f;   // electricity strength when the shield opens (0 to 1)
@@ -114,7 +115,7 @@ public:
         if (flash > 0.0f)                               // red flash inside the shield when it runs out
             dl->AddEllipseFilled(c, ImVec2(rx, ry), Rgba(HeatRGB(1.0f), 0.35f * flash), 0.0f, 64);
 
-        if (wasActive && intensity > 0.04f) {           // outline of the shield takes the color of the electricity
+        if (kDrawRings && wasActive && intensity > 0.04f) {   // outline of the shield takes the color of the electricity
             float a = 0.4f + 0.45f * intensity;
             const bool show = prevU >= kTier3;
             if (show) a = Blink(8.0f) ? 0.95f : 0.6f;
@@ -122,7 +123,7 @@ public:
             if (show) dl->AddEllipseFilled(c, ImVec2(rx, ry), Rgba(HeatRGB(1.0f), Blink(8.0f) ? 0.10f : 0.04f), 0.0f, 64);
         }
 
-        for (const Ring& r : rings) {                   // rings that open or leave the shield
+        if (kDrawRings) for (const Ring& r : rings) {   // rings that open or leave the shield
             const float t = r.t / r.dur;
             const float e = 1.0f - (1.0f - t) * (1.0f - t);
             const float s = r.s0 + (r.s1 - r.s0) * e;

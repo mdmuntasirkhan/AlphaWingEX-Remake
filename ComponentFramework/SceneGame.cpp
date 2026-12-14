@@ -24,7 +24,6 @@ SceneGame::SceneGame(bool bossTestMode_) :
     gameOver{ false },
     score{ 0 },
     shardCount{ 0 },
-    shardMesh{ nullptr },
     shardBeacon{ nullptr },
     beaconTriggerTime{ 0.0f },
     prevLives{ 3 },
@@ -158,10 +157,9 @@ bool SceneGame::OnCreate() {
         return false;
     }
 
-    // Shard mesh
-    shardMesh = new Mesh(MeshPath::kPlayerBullet);
-    if (shardMesh->OnCreate() == false) {
-        std::cout << "Shard mesh not found!\n";
+    // Power cell meshes (the currency, and the counter icon on the HUD)
+    if (!powerCells.OnCreate()) {
+        std::cout << "Power cell meshes not found (meshes/PowerCell)!\n";
         return false;
     }
 
@@ -171,6 +169,15 @@ bool SceneGame::OnCreate() {
         std::cout << "Shader failed!\n";
         return false;
     }
+
+    // The look: the camera lens (glow, grain) and the particles. If the lens can not be made, the game draws as before.
+    postReady = post.OnCreate();
+    if (!postReady) std::cout << "The glow (IntroPost) could not be made, the game draws without it\n";
+    gpuTimer.Init();
+    journeyReady = journey.Ensure();   // made once for the whole game (the intro may have made it already)   // if the shader is missing the old background stays
+    if (!particles.OnCreate()) std::cout << "The particle shader could not be made, no particles\n";
+    if (!shotRenderer.OnCreate()) std::cout << "The enemy bullet shader could not be made, enemy bullets are invisible\n";
+    if (!rewindTape.Create()) std::cout << "The rewind tape could not be made, a death shows GAME OVER\n";
 
     // Camera
     viewMatrix = MMath::lookAt(
@@ -276,6 +283,7 @@ bool SceneGame::OnCreate() {
     // The shard beacon, then the pilot's saved state goes onto the world (also done again when a pilot is picked on the title)
     shardBeacon = new ShardBeacon();
     if (!shardBeacon->OnCreate()) return false;
+    shardBeacon->SetScale(0.5f);   // twice the title's size: a lost bag of power cells must be easy to see
     ApplySaveToWorld();
 
     // Level director — loads all environment chunk meshes up front, no runtime stutter when events fire
@@ -340,7 +348,7 @@ bool SceneGame::OnCreate() {
     hudCtx.Q_HoldTimer       = &Q_HoldTimer;
     hudCtx.musicVolume       = &musicVolume;
     hudCtx.sfxVolume         = &sfxVolume;
-    hudCtx.clearShards       = [this]() { shards.clear(); };
+    hudCtx.clearShards       = [this]() { powerCells.Clear(); cellFlyers.clear(); };
     hudCtx.resetBoss         = [this]() { ResetBossFight(); };
     hudCtx.fmod_manager      = FMOD_manager.get();   // the pause menu sliders and UI clicks use FMOD
     hudCtx.viewMatrix        = viewMatrix;           // the ring around the ship needs the camera
@@ -353,6 +361,7 @@ bool SceneGame::OnCreate() {
     if (!bossTestMode) {
         titleShot = new TitleShot();
         if (!titleShot->OnCreate()) return false;
+        titleShot->SetExternalSky(journeyReady);   // the title shows the space journey (planets and all), not its own nebula
         titleShot->SetMenuSounds([this]() { FMOD_manager->PlaySFXEvent(FxUIClick); },
                                  [this]() { FMOD_manager->PlaySFXEvent(FxUIClick); });
 
@@ -381,6 +390,15 @@ void SceneGame::OnVideoChanged(int w, int h) {
 // OnDestroy
 void SceneGame::OnDestroy() {
     Debug::Info("Deleting assets SceneGame: ", __FILE__, __LINE__);
+    post.OnDestroy();
+    // (the shared journey is not destroyed here: it goes on in the next scene)
+    gpuTimer.Destroy();
+    particles.OnDestroy();
+    shotRenderer.OnDestroy();
+    rewindTape.Destroy();
+    shipShatter.Destroy();
+    enemyShots.Clear();
+    Fonts::SetLook(0);   // other scenes (intro, logos) use the smooth look and fonts
 
     // On a complete death: reset only run-specific fields so the next load starts fresh.
     // highScore was committed at gameover detection; shard pile was saved at last life loss.
@@ -407,13 +425,9 @@ void SceneGame::OnDestroy() {
         levelDirector = nullptr;
     }
 
-    // Shards
-    shards.clear();
-    if (shardMesh) {
-        shardMesh->OnDestroy();
-        delete shardMesh;
-        shardMesh = nullptr;
-    }
+    // Power cells
+    powerCells.OnDestroy();
+    cellFlyers.clear();
     if (shardBeacon) {
         shardBeacon->OnDestroy();
         delete shardBeacon;

@@ -3,6 +3,8 @@
 // Brief:  SceneGame: actions the scene takes (save, boss reset, shards, laser shot, player damage).
 
 #include "SceneGameShared.h"
+#include "ShipCatalog.h"
+#include "MeshPaths.h"
 
 // Put the pilot in SaveData::current onto the world. Runs when the scene is built, and again when a pilot is
 // picked on the title (New Game or Load Game).
@@ -63,8 +65,8 @@ void SceneGame::SaveGame() {
     if (shardBeacon->IsActive()) {
         // Beacon is visible — sync from beacon object; reload should show it immediately
         SaveData::current.hasLostShards  = true;
-        SaveData::current.lostShardPosX  = shardBeacon->GetPosition().x;
-        SaveData::current.lostShardPosY  = shardBeacon->GetPosition().y;
+        SaveData::current.lostShardPosX  = shardBeacon->GetHome().x;   // where it was dropped (not where the arc pulled it)
+        SaveData::current.lostShardPosY  = shardBeacon->GetHome().y;
         SaveData::current.lostShardCount = shardBeacon->GetCount();
         SaveData::current.deathLevelTime = 0.0f;
     } else if (beaconTriggerTime > 0.0f) {
@@ -89,39 +91,132 @@ void SceneGame::ResetBossFight() {
     bossEncounter->Reset();
     bossSpider->Reset();
     bossBullets->Clear();
+    enemyShots.Clear();
     bossArena->SetExtent(-1000.0f, 1000.0f);
 
     // in the F5 test scene the section starts by itself
     if (bossTestMode) bossEncounter->Start(1.0f);
 }
 
+// A kill drops power cells (PowerCells.h). Only kills call this, never a hit that does not kill.
+// `count` is the old shard number for the thing (1 or 2 small asteroid, 3 asteroid, 5 bot, 8 big bot, 40 the boss).
+// Far fewer cells come out than that, so the screen stays clean: a small asteroid drops one about half the time,
+// an asteroid or a Bot01 one, a Bot02 two, a big one three, the boss ten (two big cells worth 5).
 void SceneGame::SpawnShards(const Vec3& pos, int count) {
-    for (int i = 0; i < count; i++) {
-        Shard s;
-        s.pos = pos;
-        float angle = (float)(rand() % 360) * 3.14159f / 180.0f;
-        float spd   = 0.3f + (rand() % 50) * 0.01f;   // 0.30 .. 0.80 units/s drift
-        s.vel       = Vec3(cosf(angle) * spd, sinf(angle) * spd, 0.0f);
-        s.angle     = (float)(rand() % 360);
-        s.spinSpeed = (float)((rand() % 241) - 120);    // -120..+120 deg/s
-        shards.push_back(s);
-    }
+    int cells;
+    if      (count <= 2)  cells = (rand() % 2);
+    else if (count <= 4)  cells = 1;
+    else if (count <= 6)  cells = 2;
+    else if (count <= 10) cells = 3;
+    else                  cells = 10;
+    if (cells > 0) powerCells.Spawn(pos, cells);
+}
+
+// An explosion sized by how many shards the thing drops (that already says how big it was):
+// 1 or 2 = a small asteroid, 3 = an asteroid, 5 = a bot, 8 = a big bot, 40 = the boss
+void SceneGame::Boom(const Vec3& pos, int shardCount) {
+    float size;
+    if      (shardCount <= 2)  size = 0.55f;
+    else if (shardCount <= 3)  size = 0.8f;
+    else if (shardCount <= 5)  size = 1.0f;
+    else if (shardCount <= 8)  size = 1.4f;
+    else                       size = 3.5f;     // the boss
+    particles.Explosion(pos, size);
+    AddShake(0.0045f * size);
+    // the tiny pause: only for real kills (bigger than a small asteroid), longer for the boss
+    if (size >= 0.8f) hitStopTimer = std::max(hitStopTimer, (size > 3.0f ? 0.18f : 0.035f) * look.hitStop);
+}
+
+void SceneGame::MissileHit(const Vec3& pos) {
+    particles.MissileImpact(pos);
+    AddShake(0.012f);
+    hitStopTimer = std::max(hitStopTimer, 0.05f * look.hitStop);
+}
+
+void SceneGame::AddShake(float amount) {
+    shakeAmount = std::min(0.03f, std::max(shakeAmount, amount * look.shake));
 }
 
 // One laser shot. Heat, recoil and the FMOD sound only happen when a laser really leaves the ship.
 void SceneGame::FireLaser(float heat) {
     if (player->GetHeatLockdown()) return;                       // overheated
     const size_t before = bullet->GetPositions().size();
-    bullet->Spawn(player->GetPosition());
+    const Vec3 p = player->GetPosition();
+    const Vec3 nose(p.x + kGunX, p.y + kGunY, p.z);              // the gun port: under the nose, behind the magnet tip
+    bullet->Spawn(nose);                                         // the shot leaves from the gun, so it is seen leaving it
     if (bullet->GetPositions().size() == before) return;         // still on cooldown
     player->IncreaseHeatLevel(heat);
     player->ApplyImpulse(Vec3(-1.5f, 0.0f, 0.0f));               // recoil
+    particles.MuzzleFlash(nose);                                 // at the tip
     FMOD_manager->PlaySFXEvent(FxSFXLaser);
 }
 
 // Damage Player: hurts the ship and drops the music pitch for a moment
 void SceneGame::DamagePlayer(float amount) {
+    if (deathRewind.Active()) return;   // the ship is already in pieces
+    if (!player->IsShieldActive()) {
+        particles.PlayerHit(player->GetPosition());
+        AddShake(0.010f);
+    }
     player->TakeDamage(amount);
     FMOD_manager->setMasterPitch(FxHitPitch);
     hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The death rewind (DeathRewind.h, RewindTape.h, ShipShatter.h)
+// ---------------------------------------------------------------------------------------------
+
+float SceneGame::RewindFlightEndX() const { return -(GameConst::kWorldBoundX + 0.5f) * 0.5f; }
+
+// Cuts the equipped ship into pieces, once per ship. Only the EX-S Star for now (the others come after it is right).
+void SceneGame::EnsureShatter() {
+    const int ship = Ships::Equipped();
+    if (ship == shatterShip) return;
+    shatterShip = ship;
+    shipShatter.Destroy();
+    if (ship == 2) shipShatter.Load(MeshPath::kShipStar, MeshPath::kShipStarGlow);
+}
+
+// A death can rewind when the ship can break apart and the tape has something on it
+bool SceneGame::CanDeathRewind() const {
+    return shatterShip == Ships::Equipped() && shipShatter.Ready() && rewindTape.Count() > 10 && titleShot != nullptr;
+}
+
+// The last life is gone: the ship blows apart and time slows down
+void SceneGame::StartDeathRewind() {
+    const Vec3 p = player->GetPosition();
+    rewindShipPos = p;
+    deathRewind.Begin(p, rewindTape.Length());
+    Boom(p, 8);   // the explosion, a shake and a tiny pause
+}
+
+// The same as TRY AGAIN on the game over screen (HUDRenderer::DrawGameOver), plus the new systems
+void SceneGame::ResetRunForRetry() {
+    gameOver      = false;
+    score         = 0;
+    shardCount    = 0;
+    powerCells.Clear();
+    cellFlyers.clear();
+    autoSaveTimer = 0.0f;
+    currentPhase  = 1;
+    player->Reset();
+    asteroid->Reset();
+    bot01->Reset();
+    bot02->Reset();
+    levelDirector->Reset();
+    ResetBossFight();          // also clears the enemy bullets
+    particles.Clear();
+    hitStopTimer = 0.0f;
+    shakeAmount  = 0.0f;
+    shieldTimeScale = 1.0f;
+    prevLives = player->GetLives();
+    SaveData::current.lives      = 3;
+    SaveData::current.health     = 100.0f;
+    SaveData::current.score      = 0;
+    SaveData::current.posX       = 0.0f;
+    SaveData::current.posY       = 0.0f;
+    SaveData::current.waveTime   = 0.0f;
+    SaveData::current.shardCount = 0;
+    SaveData::current.Save();
 }

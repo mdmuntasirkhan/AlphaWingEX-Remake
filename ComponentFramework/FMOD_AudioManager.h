@@ -113,8 +113,8 @@ public:
 
 	bool setBGMintiensive(const float intensive);
 	bool setMasterPitch(const float newPitch);
-
-	void AttachBGMFFT(); // for getting the FFT status 
+	// Sets any parameter of the playing music event. A parameter the event does not have is reported once, then ignored.
+	bool setBGMParameter(const std::string& name, const float value);
 private:
 	/*
 	*	audioSystem is the basic raw system for FMOD api
@@ -141,9 +141,4 @@ private:
 	std::unique_ptr<FMOD::ChannelGroup, FmodChannelGroupDltr> masterChannelGroup;
 	FMOD::Channel* BGMchannel = nullptr; // same reason for BGM channel since it's owner ship is under ChannelGroup
 	FMODInstancePtr BGMInstance;
-
-	// FFT DSP - for the bgm wave
-	FMOD::Studio::Bus* bgmBus = nullptr;
-	FMOD::ChannelGroup* bgmChannelGroup = nullptr;
-	FMOD::DSP* bgmFFT = nullptr;
 };

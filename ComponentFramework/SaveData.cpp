@@ -119,7 +119,14 @@ void SaveData::SaveMachineSettings() const {
       << "fullscreen "  << (fullscreen ? 1 : 0)     << "\n"
       << "resindex "    << resolutionIndex           << "\n"
       << "vsyncmode "   << vsyncMode                 << "\n"
-      << "targetfps "   << targetFPS                 << "\n";
+      << "targetfps "   << targetFPS                 << "\n"
+      << "gfxpreset "   << gfxPreset                 << "\n"
+      << "renderscale " << renderScale               << "\n"
+      << "glow "        << glowQuality               << "\n"
+      << "skydetail "   << skyDetail                 << "\n"
+      << "particles "   << particles                 << "\n"
+      << "showfps "     << (showFps ? 1 : 0)         << "\n"
+      << "ship "        << equippedShip              << "\n";
 }
 
 void SaveData::LoadMachineSettings() {
@@ -133,6 +140,13 @@ void SaveData::LoadMachineSettings() {
         else if (key == "resindex")    f >> resolutionIndex;
         else if (key == "vsyncmode")   f >> vsyncMode;
         else if (key == "targetfps")   f >> targetFPS;
+        else if (key == "gfxpreset")   f >> gfxPreset;
+        else if (key == "renderscale") f >> renderScale;
+        else if (key == "glow")        f >> glowQuality;
+        else if (key == "skydetail")   f >> skyDetail;
+        else if (key == "particles")   f >> particles;
+        else if (key == "showfps")     { int v; f >> v; showFps = (v != 0); }
+        else if (key == "ship")        f >> equippedShip;
         else { std::string skip; f >> skip; }
     }
 }

@@ -5,12 +5,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cfloat>
+#include <string>
 #include <SDL.h>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
 #include "HUDRenderer.h"
 #include "imgui.h"
 #include "SaveData.h"
+#include "AsciiBanner.h"
+#include "TermUi.h"
+#include "Theme.h"
+#include "GraphicsSettings.h"
 #include "SceneSwitcher.h"
 #include "GameConstants.h"
 #include "Version.h"
@@ -21,6 +27,7 @@
 #include "Bullet.h"
 #include "Environment.h"
 #include "ShardBeacon.h"
+#include "PowerCells.h"
 #include "LevelDirector.h"
 #include "Asteroid.h"
 #include "Bot01.h"
@@ -146,8 +153,8 @@ namespace {
     // Sizes of the meshes (measured from the .obj files, the middle of each is moved to the middle of its icon):
     // ship Temp_AlphaWingEX.obj: x -2.57 to 2.3, y -1.08 to 1.47
     constexpr float kShipMeshW = 4.87f, kShipMeshH = 2.55f, kShipMeshCx = -0.13f, kShipMeshCy = 0.2f;
-    // shard Temp_AlphaWing_Bullet.obj: about 0.2 in every direction
-    constexpr float kShardMeshSize = 0.2f, kShardMeshCx = 0.015f;
+    // power cell PowerCell_Body.obj: a hex about 0.9 wide (PowerCells.h)
+    constexpr float kCellMeshSize = 0.9f;
     // satellite (the three beacon parts together): y -0.86 to 0.68, x and z within about 1.0 of the middle
     constexpr float kSatMeshH = 1.54f, kSatMeshCy = -0.09f;
 
@@ -196,14 +203,29 @@ void HUDRenderer::DrawCounters(float p) {
         dl->AddText(font, R.numSize, pos, col, buf);
     };
 
-    number(ctx.shardCount ? *ctx.shardCount : 0, IM_COL32(255, 217, 60, 255), R.shardCy);
+    // the power cells: cyan like the cells, and the number jumps a little when a cell lands on it
+    const int cells = cellShown >= 0 ? cellShown : (ctx.shardCount ? *ctx.shardCount : 0);
+    {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%d", cells);
+        const float size = R.numSize * (1.0f + 0.18f * cellPop);
+        const ImVec2 pos(R.textX, R.shardCy - size * 0.5f);
+        const int g = (int)(225.0f + 30.0f * cellPop), b = 255;
+        dl->AddText(font, size, ImVec2(pos.x + 2.0f * R.S, pos.y + 2.0f * R.S), IM_COL32(0, 0, 0, 160), buf);
+        dl->AddText(font, size, pos, IM_COL32((int)(110.0f + 145.0f * cellPop), g, b, 255), buf);
+    }
     int lost = 0;
     if (LostShards(lost)) number(lost, IM_COL32(255, 150, 50, 255), R.lostCy);
 
     HudAssemble::Fly(dl, v0, p, shipCenter);     // the numbers grow out of the ship with the rest of the HUD
 }
 
-void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, float time) const {
+void HUDRenderer::GetCellIconPos(float& x, float& y) const {
+    const Rows R = MakeRows(ImGui::GetIO().DisplaySize.y);
+    x = R.iconCx; y = R.shardCy;
+}
+
+void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* cellBody, Mesh* cellCore, float p, float time) const {
     if (!ctx.player || !shader || p <= 0.001f) return;
     const ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
@@ -243,25 +265,28 @@ void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, 
         ctx.player->RenderLifeIcon(shader, proj, view, model, ((i < lives) ? 1.0f : 0.16f) * fade);
     }
 
-    // The shards: the same mesh and look as the shards in the level (gold, glowing, turning)
-    if (shardMesh) {
+    // The power cells: the same meshes and colors as the cells in the level (PowerCells.h). It rocks gently instead of
+    // spinning (a full turn would show its thin edge), and it pops when a collected cell lands on it.
+    if (cellBody && cellCore) {
         float px, py, k, fade;
         if (place(kLifeSlots, R.iconCx, R.shardCy, px, py, k, fade)) {
-            const float sc = (36.0f * R.S / kShardMeshSize) * k;
-            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(time * 120.0f, Vec3(0.0f, 0.0f, 1.0f)) *
-                                  MMath::scale(sc, sc, sc) * MMath::translate(-kShardMeshCx, 0.0f, 0.0f);
+            const float sc = (40.0f * R.S / kCellMeshSize) * k * (1.0f + 0.3f * cellPop);
+            const Matrix4 model = MMath::translate(px, H - py, 0.0f) * MMath::rotate(28.0f * sinf(time * 1.6f), Vec3(0.0f, 1.0f, 0.0f)) *
+                                  MMath::rotate(-15.0f, Vec3(1.0f, 0.0f, 0.0f)) * MMath::scale(sc, sc, sc);
             glUniformMatrix4fv(shader->GetUniformID("projectionMatrix"), 1, GL_FALSE, proj);
             glUniformMatrix4fv(shader->GetUniformID("viewMatrix"), 1, GL_FALSE, view);
             glUniformMatrix4fv(shader->GetUniformID("modelMatrix"), 1, GL_FALSE, model);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            glDepthMask(GL_FALSE);
-            glUniform1f(shader->GetUniformID("emissive"), 1.0f);
-            glUniform4f(shader->GetUniformID("color"), 1.0f, 0.85f, 0.1f, 0.9f * fade);
-            shardMesh->Render();
+            const bool faded = fade < 0.99f;
+            if (faded) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); }
             glUniform1f(shader->GetUniformID("emissive"), 0.0f);
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
+            glUniform4f(shader->GetUniformID("color"), PowerCells::kBody[0], PowerCells::kBody[1], PowerCells::kBody[2], fade);
+            cellBody->Render();
+            const float glow = 0.8f + 0.2f * cellPop;
+            glUniform1f(shader->GetUniformID("emissive"), 2.0f);
+            glUniform4f(shader->GetUniformID("color"), PowerCells::kCore[0] * glow, PowerCells::kCore[1] * glow, PowerCells::kCore[2] * glow, fade);
+            cellCore->Render();
+            glUniform1f(shader->GetUniformID("emissive"), 0.0f);
+            if (faded) glDisable(GL_BLEND);
         }
     }
 
@@ -280,45 +305,52 @@ void HUDRenderer::RenderCounterMeshes(Shader* shader, Mesh* shardMesh, float p, 
 
 // Pause Menu
 void HUDRenderer::DrawPauseMenu() {
+    static float pauseFooterH = 0.0f;   // height of the bottom part, measured every frame (one pause menu in the game)
     if (!*ctx.gamePaused) return;
 
     ImGuiIO& io   = ImGui::GetIO();
-        float    panW = 380.0f;
-        float    panH = pauseShowSettings ? 640.0f : 275.0f;
+        // Every look has its own pause menu (Theme.h). The window is as tall as what is in it.
+        // Its width follows the menu text (like the title Settings page), so the values fit in every look and every
+        // resolution (the ASCII letters are wide), and it is never narrower than the PAUSED title of the look that is on.
+        // [Muntasir, Dec 12: was a fixed 540, the ASCII look cut "1920 x 1080", "VSync" and "Medium"]
+        const float S    = Theme::MenuTextSize();
+        const float padX = 30.0f;   // Theme::PushWindowStyle
+        ImFont* hintF = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // the hint line at the bottom (Theme::Hint), with SYS> in ASCII
+        const char* hintText = Theme::Current() == Theme::ASCII ? "SYS> W/S SELECT   ENTER CONFIRM   ESC BACK" : "W/S SELECT   ENTER CONFIRM   ESC BACK";
+        const float hintW = hintF->CalcTextSizeA(hintF->LegacySize, FLT_MAX, 0.0f, hintText).x;
+        const float gfxW = Gfx::NeededWidth(Fonts::medium ? Fonts::medium : ImGui::GetFont(), S) + 2.0f * padX + ImGui::GetStyle().ScrollbarSize;   // the Graphics Sky row
+        float panW = std::max({ 540.0f, S * 26.0f, Theme::TitleWidth("PAUSED") + 2.0f * padX + 12.0f, hintW + 2.0f * padX + 4.0f, gfxW });
+        panW = std::min(panW, io.DisplaySize.x * 0.95f);
+        const float maxH = io.DisplaySize.y * 0.95f;
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(panW, panH), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.92f);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(panW, 0.0f), ImVec2(panW, maxH));
+        Theme::PushWindowStyle();
         ImGui::Begin("##pause", nullptr,
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+        Theme::DecorateWindow();
 
         float innerW = ImGui::GetContentRegionAvail().x;
-        float btnW   = innerW - 16.0f;
-        float btnX   = 8.0f;
+        float btnW   = innerW;
+        float btnX   = ImGui::GetCursorPosX();
 
-        // "PAUSED" — large centred title, same style as title screen
-        ImGui::SetWindowFontScale(2.0f);
-        ImVec2 tSz = ImGui::CalcTextSize("PAUSED");
-        ImGui::SetCursorPosX((innerW - tSz.x) * 0.5f);
-        ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "PAUSED");
-        ImGui::SetWindowFontScale(1.0f);
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
+        Theme::Title("PAUSED");
+        Theme::BeginMenu("pause");   // W/S or the arrows move, Enter picks
 
         ImGui::SetCursorPosX(btnX);
-        if (ImGui::Button("RESUME", ImVec2(btnW, 40.0f)))
+        if (Theme::Item("RESUME", ImVec2(btnW, 40.0f)))
             *ctx.gamePaused = false;
         PlayHoverSound();
 
+        // (the look is not in this menu: it has its own key, P, always on screen in the bottom left)
+
         ImGui::Spacing();
 
         ImGui::SetCursorPosX(btnX);
-        if (ImGui::Button(
-                pauseShowSettings ? "SETTINGS  [hide]" : "SETTINGS  [show]",
+        if (Theme::Item(
+                pauseShowSettings ? "SETTINGS  -##set" : "SETTINGS  +##set",
                 ImVec2(btnW, 32.0f))) {
             if (!pauseShowSettings) {
                 pendingResIndex   = SaveData::current.resolutionIndex;
@@ -331,58 +363,80 @@ void HUDRenderer::DrawPauseMenu() {
         PlayHoverSound();
 
         if (pauseShowSettings) {
+            // The settings sit in their own area. If the screen is too short for all of it, only this area scrolls,
+            // so BACK TO TITLE and QUIT GAME under it always stay on screen.
+            const ImGuiStyle& st = ImGui::GetStyle();
+            ImFont* hintFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+            // the part under the settings (BACK TO TITLE, QUIT GAME, the hint) as it was really drawn last frame (a guess on the first frame)
+            const float footerH = pauseFooterH > 0.0f ? pauseFooterH : 36.0f * 2.0f + st.ItemSpacing.y * 7.0f + hintFont->LegacySize + st.WindowPadding.y + 8.0f;
+            const float roomH   = std::max(80.0f, maxH - ImGui::GetCursorPosY() - footerH);
+            ImGui::SetCursorPosX(btnX);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, roomH));
+            ImGui::BeginChild("##pauseSettings", ImVec2(btnW, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoBackground);
+            const float bx = ImGui::GetCursorPosX();            // inside the area (it has no padding of its own)
+            const float bw = ImGui::GetContentRegionAvail().x;  // narrower by the scroll bar when there is one
+
+            ImFont* settingsFont = Fonts::medium ? Fonts::medium : ImGui::GetFont();   // bigger than the default font, easy to read
+            ImGui::PushFont(settingsFont, S);
+            Theme::PushMenuSpacing();
             // Audio
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Text("Music Volume");
-            ImGui::SetCursorPosX(btnX);
-            ImGui::SetNextItemWidth(btnW);
+            ImGui::SetCursorPosX(bx);
+            ImGui::SetNextItemWidth(bw);
             if (ImGui::SliderFloat("##music", ctx.musicVolume, 0.0f, 1.0f))
                 ctx.fmod_manager->SetBGMVolume(*ctx.musicVolume);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Text("SFX Volume");
-            ImGui::SetCursorPosX(btnX);
-            ImGui::SetNextItemWidth(btnW);
+            ImGui::SetCursorPosX(bx);
+            ImGui::SetNextItemWidth(bw);
             if (ImGui::SliderFloat("##sfx", ctx.sfxVolume, 0.0f, 1.0f)) {
                 ctx.fmod_manager->SetSFXVolume(*ctx.sfxVolume);
                 if (ctx.hoverStream) SDL_SetAudioStreamGain(ctx.hoverStream, *ctx.sfxVolume * GameConst::kHoverStreamGain);
             }
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             if (musicPaused) {
-                if (ImGui::Button("Play Music", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PLAY MUSIC##pm", ImVec2(bw, 28.0f))) {
                     SDL_ResumeAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = false;
                 }
             } else {
-                if (ImGui::Button("Pause Music", ImVec2(btnW, 28.0f))) {
+                if (Theme::Item("PAUSE MUSIC##pm", ImVec2(bw, 28.0f))) {
                     SDL_PauseAudioStreamDevice(ctx.bgmPlayer);
                     musicPaused = true;
                 }
             }
             PlayHoverSound();
 
-            // Video
+            // Video: one column of labels, the boxes start after the longest label and end at the right edge
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
-            ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "VIDEO");
+            ImGui::SetCursorPosX(bx);
+            ImGui::TextColored(Theme::V(Theme::Pal().accent), "VIDEO");
 
-            ImGui::SetCursorPosX(btnX);
+            const float labelEnd = bx + std::max(ImGui::CalcTextSize("Resolution").x, ImGui::CalcTextSize("Frame Cap").x)
+                                 + st.ItemSpacing.x * 2.0f;
+            const float boxW = std::max(80.0f, bx + bw - labelEnd);
+
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Resolution");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(btnW - 100.0f);
+            ImGui::SameLine(labelEnd);
+            ImGui::SetNextItemWidth(boxW);
             ImGui::Combo("##res", &pendingResIndex,
                 SaveData::kResolutionLabels, SaveData::kResolutionCount);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
             ImGui::Checkbox("Fullscreen", &pendingFullscreen);
 
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Sync");
-            ImGui::SameLine();
+            ImGui::SameLine(labelEnd);
             if (ImGui::RadioButton("Adaptive##vs", pendingVsync == -1)) pendingVsync = -1;
             ImGui::SameLine();
             if (ImGui::RadioButton("VSync##vs",    pendingVsync ==  1)) pendingVsync =  1;
@@ -390,22 +444,23 @@ void HUDRenderer::DrawPauseMenu() {
             if (ImGui::RadioButton("Off##vs",      pendingVsync ==  0)) pendingVsync =  0;
 
             // Frame Cap (only meaningful when Sync is Off)
-            ImGui::SetCursorPosX(btnX);
+            ImGui::SetCursorPosX(bx);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text("Frame Cap");
-            ImGui::SameLine();
+            ImGui::SameLine(labelEnd);
             {
                 static const char* capLabels[] = { "Uncapped", "240 FPS", "144 FPS", "120 FPS", "60 FPS" };
                 static const int   capValues[] = { 0, 240, 144, 120, 60 };
                 int capIdx = 0;
                 for (int ci = 0; ci < 5; ci++) if (capValues[ci] == pendingTargetFPS) { capIdx = ci; break; }
-                ImGui::SetNextItemWidth(btnW - 100.0f);
+                ImGui::SetNextItemWidth(boxW);
                 if (ImGui::Combo("##cap", &capIdx, capLabels, 5))
                     pendingTargetFPS = capValues[capIdx];
             }
 
             ImGui::Spacing();
-            ImGui::SetCursorPosX(btnX);
-            if (ImGui::Button("APPLY VIDEO", ImVec2(btnW, 30))) {
+            ImGui::SetCursorPosX(bx);
+            if (Theme::Item("APPLY VIDEO", ImVec2(bw, 30))) {
                 SaveData::current.resolutionIndex = pendingResIndex;
                 SaveData::current.fullscreen      = pendingFullscreen;
                 SaveData::current.vsyncMode       = pendingVsync;
@@ -415,14 +470,24 @@ void HUDRenderer::DrawPauseMenu() {
                 SceneSwitcher::RequestVideo(pendingFullscreen, w, h, pendingVsync);
             }
             PlayHoverSound();
+
+            // Graphics (shared with the title Settings page): changes show at once, saved right away
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            if (Gfx::Draw(bx, bw, Theme::Pal().accent)) SaveData::current.SaveMachineSettings();
+            Theme::PopMenuSpacing();
+            ImGui::PopFont();
+            ImGui::EndChild();
         }
 
+        const float footerTop = ImGui::GetCursorPosY();   // measured, so the settings area above leaves exactly this much room
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
         ImGui::SetCursorPosX(btnX);
-        if (ImGui::Button("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
+        if (Theme::Item("BACK TO TITLE", ImVec2(btnW, 36.0f))) {
             *ctx.gamePaused = false;
             SceneSwitcher::Request(GameScene::GAME);
         }
@@ -434,14 +499,20 @@ void HUDRenderer::DrawPauseMenu() {
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.50f, 0.10f, 0.10f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.15f, 0.15f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.00f, 0.20f, 0.20f, 1.0f));
-        if (ImGui::Button("QUIT GAME", ImVec2(btnW, 36.0f))) {
+        if (Theme::Item("QUIT GAME", ImVec2(btnW, 36.0f))) {
             SDL_Event e{}; e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
         }
         PlayHoverSound();
         ImGui::PopStyleColor(3);
+        Theme::EndMenu();
+
+        ImGui::Spacing();
+        Theme::Hint("W/S SELECT   ENTER CONFIRM   ESC BACK");
+        pauseFooterH = ImGui::GetCursorPosY() - footerTop + ImGui::GetStyle().WindowPadding.y;
 
     ImGui::End();
+    Theme::PopWindowStyle();
 }
 
 // Game Over screen
@@ -452,25 +523,23 @@ void HUDRenderer::DrawGameOver() {
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(400, 220), ImGuiCond_Always);
+        // Every look has its own game over window (Theme.h), as tall as what is in it
+        ImGui::SetNextWindowSizeConstraints(ImVec2(560.0f, 0.0f), ImVec2(560.0f, io.DisplaySize.y * 0.95f));
+        Theme::PushWindowStyle();
         ImGui::Begin("##gameover", nullptr,
-            ImGuiWindowFlags_NoResize |
-            ImGuiWindowFlags_NoMove   |
-            ImGuiWindowFlags_NoTitleBar);
-
-        ImGui::SetWindowFontScale(2.0f);
-        ImVec2 goSz = ImGui::CalcTextSize("GAME OVER");
-        ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - goSz.x) * 0.5f);
-        ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "GAME OVER");
-        ImGui::SetWindowFontScale(1.0f);
-
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+        Theme::DecorateWindow();
+        Theme::Title("GAME OVER");
+        {
+            ImFont* f = Fonts::medium ? Fonts::medium : ImGui::GetFont();
+            ImGui::PushFont(f, f->LegacySize);
+            ImGui::Text("FINAL SCORE  %d", *ctx.score);
+            ImGui::PopFont();
+        }
         ImGui::Spacing();
-        ImGui::SetCursorPosX(100);
-        ImGui::Text("Final Score: %d", *ctx.score);
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::SetCursorPosX(50);
-        if (ImGui::Button("Try Again", ImVec2(120, 40))) {
+        Theme::BeginMenu("gameover");   // W/S or the arrows move, Enter picks
+        if (Theme::Item("TRY AGAIN##go")) {
             *ctx.gameOver   = false;
             *ctx.score      = 0;
             *ctx.shardCount = 0;
@@ -495,17 +564,19 @@ void HUDRenderer::DrawGameOver() {
             SaveData::current.Save();
         }
         PlayHoverSound();
-        ImGui::SameLine();
-        if (ImGui::Button("Title", ImVec2(70, 40)))
+        if (Theme::Item("BACK TO TITLE##go"))
             SceneSwitcher::Request(GameScene::GAME);
         PlayHoverSound();
-        ImGui::SameLine();
-        if (ImGui::Button("Exit", ImVec2(70, 40))) {
+        if (Theme::Item("EXIT##go")) {
             SDL_Event e{}; e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
         }
         PlayHoverSound();
+        Theme::EndMenu();
+        ImGui::Spacing();
+        Theme::Hint("W/S SELECT   ENTER CONFIRM");
         ImGui::End();
+        Theme::PopWindowStyle();
 }
 
 // Boss health bar at the bottom right of the screen.
@@ -522,6 +593,25 @@ void HUDRenderer::DrawBossBar(const char* name, float health, float healthTrail,
 
     // the background draw list, so the pause menu windows still draw on top of the bar
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
+
+    if (TermUi::On() && Fonts::body) {
+        // ASCII look: one line of text, "SPIDER BOSS  [#####::....]  PHASE 2". ':' is the health that was just lost.
+        const int cells = 36;
+        std::string bar(cells, '.');
+        const int hp = (int)std::lround(std::max(0.0f, std::min(1.0f, health)) * cells);
+        const int tr = (int)std::lround(std::max(0.0f, std::min(1.0f, healthTrail)) * cells);
+        for (int i = 0; i < cells; i++) bar[i] = i < hp ? '#' : (i < tr ? ':' : '.');
+        const int p2 = (int)std::lround(phase2At * cells), p3 = (int)std::lround(phase3At * cells);
+        if (p2 > hp && p2 < cells) bar[p2] = '|';   // the phase marks show where the bar is empty
+        if (p3 > hp && p3 < cells) bar[p3] = '|';
+        const int phase = health > phase2At ? 1 : (health > phase3At ? 2 : 3);
+        char line[160];
+        std::snprintf(line, sizeof(line), "%s  [%s]  PHASE %d", name, bar.c_str(), phase);
+        const float size = 24.0f;
+        const ImVec2 ts = Fonts::body->CalcTextSizeA(size, FLT_MAX, 0.0f, line);
+        dl->AddText(Fonts::body, size, ImVec2(screen.x - margin - ts.x, screen.y - margin - ts.y), IM_COL32(255, 80, 80, 255), line);
+        return;
+    }
 
     // the name above the bar, on the left
     dl->AddText(ImGui::GetFont(), 24.0f, ImVec2(topLeft.x, topLeft.y - 30.0f), IM_COL32(235, 235, 235, 255), name);
@@ -563,6 +653,16 @@ void HUDRenderer::DrawBossWarning(float seconds) {
     // the text, centered
     const char* title = "WARNING";
     const char* sub = "SPIDER BOSS APPROACHING";
+    if (TermUi::On() && Fonts::body) {
+        // ASCII look: WARNING as ASCII art, then the line types itself out like the ship computer
+        const ImVec2 bs = AsciiBanner::Size(Fonts::body, title, 32.0f);
+        AsciiBanner::Draw(dl, Fonts::body, 32.0f, ImVec2(screen.x * 0.5f, screen.y * 0.5f - bs.y), title, IM_COL32(235, 40, 40, textAlpha), ImGui::GetTime());
+        const std::string typed = "> " + TermUi::Typed(sub, TypedSeconds(0, sub));
+        const float size = 32.0f;
+        const ImVec2 ts = Fonts::body->CalcTextSizeA(size, FLT_MAX, 0.0f, ("> " + std::string(sub) + "_").c_str());
+        dl->AddText(Fonts::body, size, ImVec2((screen.x - ts.x) * 0.5f, screen.y * 0.5f + size * 0.4f), IM_COL32(240, 240, 240, 255), typed.c_str());
+        return;
+    }
     float titleSize = screen.y * 0.14f;
     float subSize = screen.y * 0.04f;
 
@@ -612,6 +712,22 @@ void HUDRenderer::DrawBanner(const char* title, const char* subtitle, float alph
     ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
+    if (TermUi::On() && Fonts::body) {
+        // ASCII look: the title as ASCII art (smaller if it does not fit), the subtitle types itself out
+        float s = 32.0f;
+        const float w = AsciiBanner::Size(Fonts::body, title, s).x;
+        if (w > screen.x * 0.9f) s = std::max(8.0f, std::floor(s * screen.x * 0.9f / w));
+        const ImVec2 bs = AsciiBanner::Size(Fonts::body, title, s);
+        AsciiBanner::Draw(dl, Fonts::body, s, ImVec2(screen.x * 0.5f, screen.y * 0.45f - bs.y), title,
+                          IM_COL32(235, 235, 235, (int)(255.0f * alpha)), ImGui::GetTime());
+        const std::string typed = "> " + TermUi::Typed(subtitle, TypedSeconds(0, title));
+        const float size = 32.0f;
+        const ImVec2 ts = Fonts::body->CalcTextSizeA(size, FLT_MAX, 0.0f, ("> " + std::string(subtitle) + "_").c_str());
+        dl->AddText(Fonts::body, size, ImVec2((screen.x - ts.x) * 0.5f, screen.y * 0.45f + size * 0.5f),
+                    IM_COL32(150, 220, 235, (int)(255.0f * alpha)), typed.c_str());
+        return;
+    }
+
     float titleSize = screen.y * 0.08f;
     float subSize = screen.y * 0.035f;
     ImVec2 titleBox = ImGui::GetFont()->CalcTextSizeA(titleSize, 10000.0f, 0.0f, title);
@@ -656,8 +772,12 @@ void HUDRenderer::DrawSurroundingBars()
     const float shield = ctx.player->GetShieldChargeFraction();
     const float scale = ImGuiMainViewPort->Size.x / 1480.0f;   // the same demo pixel scale as the other HUD parts
 
-    ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
-                     health, shield, ctx.player->GetHeatLockdown(), scale, &healthEndVtx);
+    if (Fonts::IsAscii())   // ASCII look: the same curves as one thin row of letters
+        ShieldBars::DrawAscii(ImGui::GetBackgroundDrawList(), Fonts::body, shipPosBaseOnImGuiVP, shieldRx, shieldRy,
+                              health, shield, ctx.player->GetHeatLockdown(), &healthEndVtx);
+    else
+        ShieldBars::Draw(ImGui::GetBackgroundDrawList(), shipPosBaseOnImGuiVP, shieldRx, shieldRy,
+                         health, shield, ctx.player->GetHeatLockdown(), scale, &healthEndVtx);
 }
 
 // A WARNING at the top of the screen, for one dangerous attack.
@@ -669,6 +789,17 @@ void HUDRenderer::DrawAttackWarning(const char* text, float seconds) {
     int alpha = (int)(170.0f + 85.0f * flash);
 
     const char* title = "WARNING";
+    if (TermUi::On() && Fonts::body) {
+        // ASCII look: one typed line at the top, flashing, on a dark band
+        const float size = 32.0f;
+        const float top = screen.y * 0.12f;
+        const std::string full = std::string("> WARNING: ") + text;
+        const std::string typed = "> WARNING: " + TermUi::Typed(text, TypedSeconds(1, text));
+        const ImVec2 ts = Fonts::body->CalcTextSizeA(size, FLT_MAX, 0.0f, (full + "_").c_str());
+        dl->AddRectFilled(ImVec2(0.0f, top - 10.0f), ImVec2(screen.x, top + ts.y + 10.0f), IM_COL32(60, 0, 0, (int)(110.0f * (0.5f + 0.5f * flash))));
+        dl->AddText(Fonts::body, size, ImVec2((screen.x - ts.x) * 0.5f, top), IM_COL32(255, 70, 60, alpha), typed.c_str());
+        return;
+    }
     float titleSize = screen.y * 0.07f;
     float textSize = screen.y * 0.032f;
     ImVec2 titleBox = ImGui::GetFont()->CalcTextSizeA(titleSize, 10000.0f, 0.0f, title);
@@ -681,4 +812,16 @@ void HUDRenderer::DrawAttackWarning(const char* text, float seconds) {
 
     dl->AddText(ImGui::GetFont(), titleSize, ImVec2((screen.x - titleBox.x) * 0.5f, top), IM_COL32(235, 40, 40, alpha), title);
     dl->AddText(ImGui::GetFont(), textSize, ImVec2((screen.x - textBox.x) * 0.5f, top + titleBox.y), IM_COL32(240, 240, 240, alpha), text);
+}
+
+// ASCII look: how long the text in this slot has been typing. A new text (or the same text after it was gone
+// for a moment) starts again from the first letter.
+double HUDRenderer::TypedSeconds(int slot, const char* key) {
+    const double now = ImGui::GetTime();
+    if (typedKey[slot] != key || now - typedLastSeen[slot] > 0.5) {
+        typedKey[slot] = key;
+        typedStart[slot] = now;
+    }
+    typedLastSeen[slot] = now;
+    return now - typedStart[slot];
 }

@@ -2,6 +2,8 @@
 #include "GameConstants.h"
 #include "Fonts.h"
 #include "TitleUi.h"
+#include "AsciiBanner.h"
+#include "Theme.h"
 #include "Version.h"
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
@@ -102,6 +104,8 @@ bool TitleShot::OnCreate() {
     glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride, (void*)(4 * sizeof(float)));
     glBindVertexArray(0);
 
+    jump.Build();
+
     // The satellite beacon uses the same meshes as the real lost-shard beacon in the game
     beaconReady = beacon.OnCreate();
     if (beaconReady) beacon.Place(Vec3(0.0f, 0.0f, -16.0f), 0);
@@ -154,6 +158,7 @@ void TitleShot::Begin() {
     menuAlpha = 0.0f;
     blackFade = 1.0f;
     FreeHandoff();
+    rewinding = holding = rewound = false;
     handoffChecked = false;     // the picture of the old scene is taken on the first Update (it is saved after the new scene is built)
     menu.Reset();
 }
@@ -163,7 +168,20 @@ void TitleShot::StartGame() {
     beaconStart = BeaconTitlePos(time);   // the beacon leaves from where it is right now
     state = State::TRANSITION;
     transTime = 0.0f;
+    jump.Reset();
     startTime = time;
+}
+
+// The death rewind: the flight starts at its end (exactly the game view) and plays backwards
+void TitleShot::BeginRewind() {
+    state = State::TRANSITION;
+    transTime = kTransitionSeconds;
+    rewindClock = 0.0f;
+    rewinding = true;
+    holding = false;
+    rewound = true;
+    menuAlpha = 0.0f;
+    blackFade = 0.0f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -223,22 +241,35 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     aspect = aspect_;
     gameFov = gameFovDeg;
     time += dt;
+    float jumpDt = dt;   // how far the flight's light moves this frame (backwards while the flight rewinds)
     if (state == State::TRANSITION) {
-        transTime += dt;
-        if (transTime > kTransitionSeconds) transTime = kTransitionSeconds;
+        if (rewinding) {
+            // fast at first, then it eases to a stop where it waits
+            rewindClock += dt;
+            const float u = Clamp01(rewindClock / kRewindSeconds);
+            const float to = kTransitionSeconds - (kTransitionSeconds - kHoldAt) * (1.0f - powf(1.0f - u, 2.2f));
+            jumpDt = to - transTime;
+            transTime = to;
+            if (u >= 1.0f) { rewinding = false; holding = true; transTime = kHoldAt; }
+        } else if (!holding) {
+            transTime += dt;
+            if (transTime > kTransitionSeconds) transTime = kTransitionSeconds;
+        }
     }
     const float tt = time;
     const float trT = (state == State::TITLE) ? 0.0f : transTime;
 
-    const float k = Seg(trT, 0.3f, 5.2f);              // how far the camera is on its way to the game view
-    const float e = Sm(Seg(trT, 0.5f, 5.0f));          // how far the ship is on its way to the left quarter
+    const float e = Sm(Seg(trT, 0.5f, 3.6f));          // how far the ship is on its way to its place in the game (a short glide)
 
-    // Ship: comes in from the far back, floats in the title, then eases into the left quarter. The slide has zero speed at the end,
-    // so the player gets control without any jump.
+    // Ship: comes in from the far back and floats in the title. After Start it glides to its place in the game (zero speed
+    // at the end) and from there it only floats: it never shakes, it has its own slow sway and roll through the whole flight.
     const F3 st = ShipTitlePos(tt);
     const F3 fin{ shipFinalX, 0.0f, -10.0f };
     const F3 sp = Lerp3(st, fin, e);
-    shipPos = Vec3(sp.x, sp.y, sp.z);
+    const float settle = 1.0f - TitleJump::Smoother((trT - 10.6f) / 2.6f);   // the floating calms down as the game view arrives
+    const float J = TitleJump::Jump(trT);
+    const float bobY = (state == State::TITLE) ? 0.0f : e * 0.07f * sinf(1.1f * tt) * settle;
+    shipPos = Vec3(sp.x, sp.y + bobY, sp.z);
 
     // On the way in the nose points where it flies (toward us and to the right), then it turns to face right and banks into the turn
     const float arrive = ShipArrival(tt);
@@ -247,20 +278,41 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     shipYaw  = kHeadingYaw * (1.0f - turn) * (1.0f - e);
     shipBank = (4.0f * sinf(0.8f * tt) + 14.0f * sinf(kPi * turn)) * (1.0f - e);
     shipPitch = 2.5f * sinf(0.6f * tt + 1.0f) * (1.0f - e);
+    if (state == State::TRANSITION) {
+        // its own flight: a slow sway while it waits, the nose lifts a little as the gate opens (a breath in),
+        // a long calm roll inside the slipstream, a soft dip on the way out, then it levels off for the game
+        const float sway = 5.0f * sinf(0.75f * (holding ? tt : trT)) * (1.0f - J);   // (it keeps swaying while the death rewind waits)
+        const float roll = 11.0f * sinf(0.9f * (trT - 4.9f)) * J;
+        const float dip  = -7.0f * TitleJump::Bump(trT, 9.2f, 11.2f);
+        shipBank += e * (sway + roll + dip) * settle;
+        shipPitch += e * (4.0f * TitleJump::Bump(trT, 4.0f, 5.6f) + 1.5f * sinf(0.7f * trT) * J) * settle;
+        shipYaw  += e * 3.0f * sinf(0.5f * trT) * J * settle;
+    }
 
-    // Camera: it stays where the title wants it (built around the place the ship will float at), so the ship flies in through the picture.
-    // Then it moves from the title view to exactly the gameplay view.
+    // Camera: in the title it stays where the title wants it (built around the place the ship will float at).
+    // After Start it swings round behind the ship, stays there through the slipstream, then swings round to exactly the game view.
+    // Each swing goes round the ship on a curve (it lifts and moves out in the middle), never through it.
     F3 cp, cd; float cf;
     TitleCamera(tt, Lerp3(ShipRestPos(tt), fin, e), cp, cd, cf);
-    const F3 gp{ 0.0f, 0.0f, GameConst::kCameraZ };
-    const F3 gd{ 0.0f, 0.0f, -1.0f };
-    if (k >= 1.0f) {
-        camPos = gp; camDir = gd; camFov = gameFov;
+    if (state == State::TITLE) {
+        camPos = cp; camDir = cd; camFov = cf;
     } else {
-        camPos = Lerp3(cp, gp, k);
-        camPos.y += 1.4f * sinf(kPi * k);              // a small lift so the path sweeps instead of sliding
-        camDir = Norm(Lerp3(cd, gd, k));
-        camFov = Lerp(cf, gameFov, k);
+        const float s1 = TitleJump::SwingIn(trT), s2 = TitleJump::SwingOut(trT);
+        const F3 titleT{ cp.x + cd.x * 10.0f, cp.y + cd.y * 10.0f, cp.z + cd.z * 10.0f };
+        const F3 chaseP{ fin.x + TitleJump::kChaseEye[0], fin.y + TitleJump::kChaseEye[1], fin.z + TitleJump::kChaseEye[2] };
+        const F3 chaseT{ fin.x + TitleJump::kChaseTarget[0], fin.y + TitleJump::kChaseTarget[1], fin.z + TitleJump::kChaseTarget[2] };
+        const F3 gameP{ 0.0f, 0.0f, GameConst::kCameraZ };
+        const F3 gameT{ 0.0f, 0.0f, GameConst::kCameraZ - 15.7f };
+        F3 pos = Lerp3(Lerp3(cp, chaseP, s1), gameP, s2);
+        F3 tgt = Lerp3(Lerp3(titleT, chaseT, s1), gameT, s2);
+        pos.y += 0.6f * sinf(kPi * s1) + 0.8f * sinf(kPi * s2);
+        pos.z += 1.8f * sinf(kPi * s1) + 2.5f * sinf(kPi * s2);
+        pos.x -= 1.0f * sinf(kPi * s2);
+        camPos = pos;
+        camDir = Norm(F3{ tgt.x - pos.x, tgt.y - pos.y, tgt.z - pos.z });
+        camFov = Lerp(Lerp(cf, TitleJump::kChaseFov, s1), gameFov, s2) + TitleJump::kJumpFovAdd * J;
+        if (trT >= kTransitionSeconds - 0.01f) { camPos = gameP; camDir = F3{ 0.0f, 0.0f, -1.0f }; camFov = gameFov; }
+        jump.Update(trT, jumpDt);
     }
     view = MMath::lookAt(Vec3(camPos.x, camPos.y, camPos.z),
                          Vec3(camPos.x + camDir.x, camPos.y + camDir.y, camPos.z + camDir.z),
@@ -272,8 +324,8 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
     const float boost = 1.0f + 3.0f * Seg(trT, 0.5f, 4.5f);
     scroll += ramp * boost * dt;
 
-    streakAlpha = 1.0f - Seg(trT, 4.2f, 5.4f);
-    lightAlpha = 1.0f - k;
+    streakAlpha = 1.0f - Seg(trT, 1.6f, 3.4f);
+    lightAlpha = 1.0f - TitleJump::SwingIn(trT);
 
     // The menu comes in while the ship is still settling, so the title does not make you wait
     menuAlpha = Seg(tt, 3.0f, 4.6f) * (1.0f - Seg(trT, 0.0f, 0.6f));
@@ -307,7 +359,7 @@ void TitleShot::Update(float dt, float aspect_, float gameFovDeg, float shipFina
         beacon.Update(dt);
     }
 
-    if (state == State::TRANSITION && transTime >= kTransitionSeconds) {
+    if (state == State::TRANSITION && !rewinding && !holding && transTime >= kTransitionSeconds) {
         state = State::DONE;
     }
 }
@@ -364,6 +416,9 @@ void TitleShot::RenderWorld() const {
     drawW = (float)vp[2];
     drawH = (float)vp[3];
     const float W = drawW, H = drawH;
+    verts.clear();
+    if (state == State::TRANSITION) DrawJumpLight(W, H);   // the flight's own light (with any sky)
+    if (externalSky) { FlushVerts(); return; }             // the space journey draws the sky itself
 
     const F3 fwd = camDir;
     const F3 right = Norm(Cross(fwd, F3{ 0.0f, 1.0f, 0.0f }));
@@ -381,7 +436,6 @@ void TitleShot::RenderWorld() const {
         return true;
     };
 
-    verts.clear();
     const float tt = time;
 
     // The light at the far end of the hyperspace lane, behind the ship
@@ -445,6 +499,11 @@ void TitleShot::RenderWorld() const {
         }
     }
 
+    FlushVerts();
+}
+
+// Draws what is in verts (soft additive quads), then empties it
+void TitleShot::FlushVerts() const {
     if (verts.empty()) return;
 
     const GLboolean depthWas = glIsEnabled(GL_DEPTH_TEST);
@@ -464,10 +523,41 @@ void TitleShot::RenderWorld() const {
 
     glDisable(GL_BLEND);
     if (depthWas) glEnable(GL_DEPTH_TEST);
+    verts.clear();
+}
+
+// The flight's light: each 3D line piece (TitleJump.h) is seen through this frame's camera and drawn as a thin streak.
+// Widths are given for a 1080 pixel high screen and scale with the real height.
+void TitleShot::DrawJumpLight(float W, float H) const {
+    const F3 fwd = camDir;
+    const F3 right = Norm(Cross(fwd, F3{ 0.0f, 1.0f, 0.0f }));
+    const F3 up = Cross(right, fwd);
+    const float fpx = (H * 0.5f) / tanf(camFov * kPi / 360.0f);
+    auto toScreen = [&](float x, float y, float z, float& sx, float& sy) -> bool {
+        const F3 rel{ x - camPos.x, y - camPos.y, z - camPos.z };
+        const float d = Dot(rel, fwd);
+        if (d < 0.3f) return false;
+        sx = W * 0.5f + Dot(rel, right) * fpx / d;
+        sy = H * 0.5f - Dot(rel, up) * fpx / d;
+        return true;
+    };
+    // while the death rewind waits before the jump, the thin line of light breathes a little (it is about to open)
+    const float lightT = holding ? transTime + 0.12f * (0.5f + 0.5f * sinf(time * 2.2f)) : transTime;
+    jump.Pieces(lightT, shipPos.x, 0.0f, shipPos.z, jumpPieces);
+    const float px = H / 1080.0f;
+    for (const TitleJump::Piece& p : jumpPieces) {
+        float ax, ay, bx, by;
+        if (!toScreen(p.ax, p.ay, p.az, ax, ay) || !toScreen(p.bx, p.by, p.bz, bx, by)) continue;
+        if ((ax < -200.0f && bx < -200.0f) || (ax > W + 200.0f && bx > W + 200.0f) ||
+            (ay < -200.0f && by < -200.0f) || (ay > H + 200.0f && by > H + 200.0f)) continue;
+        const float dx = bx - ax, dy = by - ay;
+        if (dx * dx + dy * dy < 1.0f) { bx = ax + 1.0f; }   // a far star: still a tiny dot
+        AddStreak(verts, ax, ay, bx, by, p.width * px, 0.9f, std::min(1.0f, p.r), std::min(1.0f, p.g), std::min(1.0f, p.b), p.a);
+    }
 }
 
 void TitleShot::RenderBeacon(Shader* shader, const Matrix4& proj, const Matrix4& v) const {
-    if (!beaconReady || state == State::DONE) return;
+    if (!beaconReady || state == State::DONE || rewound) return;
     beacon.Render(shader, proj, v);
 }
 
@@ -484,14 +574,18 @@ TitleShot::Action TitleShot::DrawMenu() {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
         const float a = menuAlpha;
-        const float cx = W * 0.80f;
+        const float cx = Theme::TitleLayout().cx;   // the middle of the name and the menu (on the right, the same edge in every look)
 
         // Header
-        const float titleSize = H * 0.060f;
-        DrawTracked(dl, fTitle, titleSize, cx, H * 0.13f, "ALPHA WING EX", Col(235, 244, 255, a), titleSize * 0.10f);
-        const float subSize = H * 0.026f;
-        DrawTracked(dl, fSmall, subSize, cx, H * 0.13f + titleSize * 1.25f, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
-        const float lineY = H * 0.13f + titleSize * 1.25f + subSize * 1.9f;
+        // The name, drawn by the look that is on (Theme.h): spaced Exo 2, yellow pixel letters with a pink shadow,
+        // amber pixel letters, or ASCII art. It must fit the right side of the screen.
+        (void)fTitle;
+        // the name, REMAKE and the line are the top of one group with the menu box (Theme::TitleLayout)
+        const Theme::TitleLayoutInfo L = Theme::TitleLayout();
+        const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
+        const float subSize = L.subSize;
+        DrawTracked(dl, fSmall, subSize, cx, L.top + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
+        const float lineY = L.top + titleH + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 
         // The menu. It may take the mouse and the keys only while the title is up and the fade is nearly done.

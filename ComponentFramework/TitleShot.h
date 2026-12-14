@@ -8,6 +8,7 @@
 #include <vector>
 #include "ShardBeacon.h"
 #include "TitleMenu.h"
+#include "TitleJump.h"     // the flight from the title into the game (Slipstream)
 #include <functional>
 
 using namespace MATH;
@@ -18,8 +19,9 @@ class Shader;
 //
 //   TITLE       the camera floats around the ship in a living 3D space, the menu fades in on the right.
 //               It never loops. The world keeps evolving until the player presses Start or quits.
-//   TRANSITION  Start was pressed. The menu fades out, the camera flows into the normal game view,
-//               the ship eases into the left quarter of the screen, the stars speed up into the warp.
+//   TRANSITION  Start was pressed. One shot with no cut (TitleJump.h): the camera swings round behind the ship,
+//               a gate of light opens, the ship flies through a slipstream of white light, then the camera swings
+//               round to the side and lands exactly on the game camera, with the ship in the left quarter.
 //   DONE        the camera is exactly the gameplay camera and the scene takes over (control is handed over).
 //
 // This class only makes the camera, the ship pose, the 3D star streaks and the menu. The game scene
@@ -35,7 +37,7 @@ public:
         VOLUMES_CHANGED    // a sound slider moved
     };
 
-    static constexpr float kTransitionSeconds = 5.6f;
+    static constexpr float kTransitionSeconds = TitleJump::kTotal;
 
     TitleShot();
     ~TitleShot();
@@ -81,13 +83,30 @@ public:
         return (state == State::DONE) ? 1.0f : Sm((transTime - 1.5f) / 3.5f);
     }    // degrees, turn around the up axis (0 = nose to the right)
 
+    // The ship the title shows: the one picked in the Hangar strip at the bottom, or -1 (the equipped ship)
+    int   PreviewShip() const { return state == State::TITLE ? menu.PreviewShip() : -1; }
+
     State GetState() const { return state; }
     bool  IsActive() const { return state != State::DONE; }
     bool  IsTitle()  const { return state == State::TITLE; }
-    // The normal 2D stars take over near the end of the transition
-    bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > kStarsFrom); }
+    // The normal 2D stars come back with the sky near the end of the flight (they only fit the side view)
+    bool  Show2DStars() const { return state == State::DONE || (state == State::TRANSITION && transTime > 10.8f); }
+    // How much of the normal sky shows (1 in the title and at the end, 0 while the camera is behind the ship)
+    float SkyAmount() const { return state == State::TRANSITION ? TitleJump::Sky(transTime) : 1.0f; }
+    // The shared space journey draws the sky: the title's own nebula, light and streaks are not drawn
+    void  SetExternalSky(bool on) { externalSky = on; }
+    // How deep in the slipstream the ship is (0 to 1). The level does not start a second jump: this flight is the jump.
+    float JumpAmount() const { return state == State::TRANSITION ? TitleJump::Jump(transTime) : 0.0f; }
 
     void StartGame();   // begins the flight from the title into the game
+
+    // The death rewind (DeathRewind.h): the flight plays BACKWARDS from the game view (fast, then easing to a stop),
+    // and waits just before the jump: the ship floats behind the camera, the thin tear of light ahead shimmers.
+    // RETRY calls ResumeFromRewind(): the flight goes on forward from there, through the jump, into the level.
+    void BeginRewind();
+    bool IsRewinding() const { return rewinding; }
+    bool IsHoldingBeforeJump() const { return holding; }
+    void ResumeFromRewind() { rewinding = false; holding = false; }
 
 private:
     struct F3 { float x, y, z; };
@@ -95,6 +114,13 @@ private:
     struct Blob { float x, y, z, radius; float r, g, b; };
 
     static constexpr float kStarsFrom = 4.8f;
+    bool externalSky = false;
+    bool  rewinding = false;     // the flight is playing backwards (the death rewind)
+    bool  holding   = false;     // it has stopped just before the jump and waits for RETRY
+    bool  rewound   = false;     // this flight came from a death: the title's satellite is not shown
+    float rewindClock = 0.0f;
+    static constexpr float kRewindSeconds = 4.0f;    // how long the flight takes to play backwards
+    static constexpr float kHoldAt        = 4.0f;    // where it waits: behind the ship, the sky gone, the gate a thin line of light
     static constexpr float kHandoffSeconds = 3.0f;   // how long the picture of the old scene (the notice) takes to fade out over the title
 
     // Math helpers
@@ -164,6 +190,12 @@ private:
 
     // Menu (NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT)
     TitleMenu menu;
+
+    // The flight into the game (TitleJump.h) and the light it draws
+    TitleJump jump;
+    mutable std::vector<TitleJump::Piece> jumpPieces;
+    void DrawJumpLight(float W, float H) const;   // the gate, the threads and the far stars (into verts)
+    void FlushVerts() const;                      // draws verts (soft additive streaks and sprites) and empties it
 };
 
 #endif // TITLESHOT_H
