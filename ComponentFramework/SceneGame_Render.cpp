@@ -440,7 +440,7 @@ void SceneGame::DrawStartingUpgradeMenu() {
         }
     }
     Theme::EndMenu();
-    Theme::Hint("W/S SELECT   ENTER CONFIRM");
+    Theme::Hint("ENTER CONFIRM");
     ImGui::End();
     Theme::PopWindowStyle();
 }
