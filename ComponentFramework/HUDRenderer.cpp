@@ -540,28 +540,33 @@ void HUDRenderer::DrawGameOver() {
         ImGui::Spacing();
         Theme::BeginMenu("gameover");   // W/S or the arrows move, Enter picks
         if (Theme::Item("TRY AGAIN##go")) {
-            *ctx.gameOver   = false;
-            *ctx.score      = 0;
-            *ctx.shardCount = 0;
-            ctx.clearShards();
-            *ctx.autoSaveTimer = 0.0f;
-            *ctx.currentPhase  = 1;
-            ctx.player->Reset();
-            ctx.asteroid->Reset();
-            ctx.bot01->Reset();
-            ctx.bot02->Reset();
-            if(ctx.bot03) ctx.bot03->Reset();
-            ctx.levelDirector->Reset();
-            if (ctx.resetBoss) ctx.resetBoss();
-            *ctx.prevLives = ctx.player->GetLives();
-            SaveData::current.lives    = 3;
-            SaveData::current.health   = 100.0f;
-            SaveData::current.score    = 0;
-            SaveData::current.posX     = 0.0f;
-            SaveData::current.posY     = 0.0f;
-            SaveData::current.waveTime = 0.0f;
-            SaveData::current.shardCount = 0;
-            SaveData::current.Save();
+            if (ctx.retryRun) {
+                ctx.retryRun();
+            } else {
+                *ctx.gameOver   = false;
+                *ctx.score      = 0;
+                *ctx.shardCount = 0;
+                ctx.clearShards();
+                *ctx.autoSaveTimer = 0.0f;
+                *ctx.currentPhase  = 1;
+                ctx.player->Reset();
+                ctx.asteroid->Reset();
+                ctx.bot01->Reset();
+                ctx.bot02->Reset();
+                if(ctx.bot03) ctx.bot03->Reset();
+                ctx.levelDirector->Reset();
+                if (ctx.resetBoss) ctx.resetBoss();
+                *ctx.prevLives = ctx.player->GetLives();
+                SaveData::current.lives    = 3;
+                SaveData::current.health   = 100.0f;
+                SaveData::current.score    = 0;
+                SaveData::current.posX     = 0.0f;
+                SaveData::current.posY     = 0.0f;
+                SaveData::current.waveTime = 0.0f;
+                SaveData::current.shardCount = 0;
+                SaveData::current.startingUpgrade = -1;
+                SaveData::current.Save();
+            }
         }
         PlayHoverSound();
         if (Theme::Item("BACK TO TITLE##go"))

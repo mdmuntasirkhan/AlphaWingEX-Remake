@@ -40,6 +40,7 @@
 #include "RewindTape.h"      // the last seconds of the game, kept for the death rewind
 #include "ShipShatter.h"     // the equipped ship cut into pieces, for the death rewind
 #include "DeathRewind.h"     // the death: the ship breaks, time rewinds, the ship rebuilds, RETRY before the jump
+#include <array>
 #include <vector>
 #include <memory>
 #include "UpgradeTree.h"
@@ -328,6 +329,12 @@ private:
 	Sound*           uiClickSound;
 
 	UpgradeTree upgradeTree;
+	static constexpr int kStartingUpgradeLevels = 5;
+	std::array<UpgradeTree::Upgrade, 3> startingUpgradeChoices{};
+	bool choosingStartingUpgrade = false;
+	void RollStartingUpgrades();
+	void PrepareStartingUpgrade();
+	void DrawStartingUpgradeMenu();
 	bool upgradeMenuOpen = false;
 	float upgradeMenuTime = 0.0f;
 	void CloseUpgradeMenu();

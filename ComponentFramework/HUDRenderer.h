@@ -76,6 +76,7 @@ public:
 
         // Called by "Try Again" so the scene can put the boss section back to the start.
         std::function<void()> resetBoss;
+        std::function<void()> retryRun;
     };
 
     HUDRenderer();

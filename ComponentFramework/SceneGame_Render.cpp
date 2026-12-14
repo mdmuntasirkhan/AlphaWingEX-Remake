@@ -412,6 +412,39 @@ void SceneGame::DrawLookWidget() {
 }
 
 
+void SceneGame::DrawStartingUpgradeMenu() {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float width = std::min(560.0f, screen.x * 0.9f);
+    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, screen.y * 0.95f));
+    Theme::PushWindowStyle();
+    ImGui::Begin("##startingupgrade", nullptr,
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
+    Theme::DecorateWindow();
+    Theme::Title("UPGRADE");
+    Theme::Hint("CHOOSE ONE STARTING UPGRADE");
+    ImGui::Spacing();
+
+    Theme::BeginMenu("startingupgrade");
+    for (const UpgradeTree::Upgrade id : startingUpgradeChoices) {
+        const std::string label = upgradeTree.getNode(id).name + " (+" +
+            std::to_string(kStartingUpgradeLevels) + " Levels)";
+        if (Theme::Item(label.c_str()) && choosingStartingUpgrade) {
+            upgradeTree.grantFreeLevels(id, kStartingUpgradeLevels, *player);
+            SaveData::current.startingUpgrade = static_cast<int>(id);
+            choosingStartingUpgrade = false;
+            FMOD_manager->PlaySFXEvent(FxUIClick);
+            SaveGame();
+        }
+    }
+    Theme::EndMenu();
+    Theme::Hint("W/S SELECT   ENTER CONFIRM");
+    ImGui::End();
+    Theme::PopWindowStyle();
+}
+
 void SceneGame::DrawGui() {
     // a menu or the corner box asked for the next look (the same as pressing P)
     if (const int n = Theme::TakeLookRequests()) { look.style = (look.style + n) % 4; lookBadgeTime = ImGui::GetTime(); }
@@ -433,7 +466,8 @@ void SceneGame::DrawGui() {
 
     // One cursor in the game: the autofocus reticle. The Windows arrow only shows where there is a menu to click
     // (the title menu, the pause menu, the game over screen and the F10 window).
-    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner || deathRewind.IsHolding();
+    const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner ||
+        choosingStartingUpgrade || deathRewind.IsHolding();
     if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
     // The death rewind: no HUD, only the rewind look; RETRY and EXIT once it has stopped before the jump
@@ -457,6 +491,7 @@ void SceneGame::DrawGui() {
     if (TitleOn()) {
         const TitleShot::Action act = titleShot->DrawMenu();
         if (act == TitleShot::Action::GAME_STARTED) {
+            PrepareStartingUpgrade();   // restore the maximum health before loading the saved health
             ApplySaveToWorld();   // the pilot that was picked (new or loaded) goes onto the world
             EnsureShatter();      // the ship is cut into pieces now, at the start of the flight (not at the first death)
         } else if (act == TitleShot::Action::VOLUMES_CHANGED) {
@@ -466,6 +501,12 @@ void SceneGame::DrawGui() {
             quitEvent.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&quitEvent);
         }
+        return;
+    }
+
+    if (choosingStartingUpgrade) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+        DrawStartingUpgradeMenu();
         return;
     }
 

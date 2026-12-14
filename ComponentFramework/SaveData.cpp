@@ -23,6 +23,7 @@ bool SaveData::Save() const {
       << "posx "           << posX           << "\n"
       << "posy "           << posY           << "\n"
       << "wavetime "       << waveTime       << "\n"
+      << "startingupgrade " << startingUpgrade << "\n"
       << "haslostshards "  << (hasLostShards ? 1 : 0) << "\n"
       << "lostshardposx "  << lostShardPosX  << "\n"
       << "lostshardposy "  << lostShardPosY  << "\n"
@@ -40,6 +41,7 @@ bool SaveData::Load(const std::string& name) {
     profileName = name;
     std::ifstream f(GetFilePath());
     if (!f) return false;
+    startingUpgrade = -1;
     std::string key;
     while (f >> key) {
         if      (key == "profile")        f >> profileName;
@@ -51,6 +53,7 @@ bool SaveData::Load(const std::string& name) {
         else if (key == "posx")           f >> posX;
         else if (key == "posy")           f >> posY;
         else if (key == "wavetime")       f >> waveTime;
+        else if (key == "startingupgrade") f >> startingUpgrade;
         else if (key == "haslostshards")  { int v; f >> v; hasLostShards = (v != 0); }
         else if (key == "lostshardposx")  f >> lostShardPosX;
         else if (key == "lostshardposy")  f >> lostShardPosY;
@@ -74,6 +77,7 @@ void SaveData::Reset() {
     posX            = 0.0f;
     posY            = 0.0f;
     waveTime        = 0.0f;
+    startingUpgrade = -1;
     hasLostShards   = false;
     lostShardPosX   = 0.0f;
     lostShardPosY   = 0.0f;

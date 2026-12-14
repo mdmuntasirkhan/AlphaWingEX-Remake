@@ -67,6 +67,11 @@ void SceneGame::Update(const float frameDt) {
         ApplyMusicGains();
     }
 
+    if (choosingStartingUpgrade) {
+        if (FMOD_manager) FMOD_manager->Update();
+        return;
+    }
+
     EnsureShatter();
     if (deathRewind.Active()) {
         Q_Held = false;

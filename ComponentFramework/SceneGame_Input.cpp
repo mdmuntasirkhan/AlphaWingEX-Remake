@@ -15,6 +15,8 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         if (!debugKey) return;
     }
 
+    if (choosingStartingUpgrade) return;
+
     if (shopWarp) {
         if (upgradeMenuOpen && sdlEvent.type == SDL_EVENT_KEY_DOWN && !sdlEvent.key.repeat &&
             sdlEvent.key.scancode == SDL_SCANCODE_ESCAPE) {
