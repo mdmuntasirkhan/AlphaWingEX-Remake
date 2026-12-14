@@ -1,6 +1,6 @@
 musicvolume 0.1
 sfxvolume 0.05
-fullscreen 0
+fullscreen 1
 resindex 2
 vsyncmode 1
 targetfps 0
