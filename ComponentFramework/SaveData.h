@@ -20,6 +20,7 @@ struct SaveData {
     float posX     = 0.0f;
     float posY     = 0.0f;
     float waveTime = 0.0f;   // enemy wave progression timer
+    int startingUpgrade = -1;   // UpgradeTree::Upgrade value, or no selection
 
     // Lost shard beacon (FromSoftware-style: drops on game over, recoverable next run)
     bool  hasLostShards    = false;

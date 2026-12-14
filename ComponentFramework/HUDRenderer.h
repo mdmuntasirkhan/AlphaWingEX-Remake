@@ -5,6 +5,7 @@
 #include <string>
 #include <SDL3/SDL_stdinc.h>
 #include <Matrix.h>
+#include "Upgradetree.h"
 
 struct SDL_AudioStream;
 class Player;
@@ -46,6 +47,7 @@ public:
         SDL_AudioStream* hoverStream       = nullptr;
         Sound*           uiClickSound      = nullptr;
         FMOD_AudioManager* fmod_manager     = nullptr;
+        UpgradeTree* upgradeTree      = nullptr;
 
         MATH::Matrix4 projectionMatrix;
         MATH::Matrix4 viewMatrix;
@@ -64,13 +66,17 @@ public:
         float* musicVolume       = nullptr;
         float* sfxVolume         = nullptr;
         float* heatLevel         = nullptr;
+        float* upgradeMenuTime   = nullptr;
 
+
+        std::function<bool(UpgradeTree::Upgrade)> tryPurchaseUpgrade;
         // SceneMuntasir::shards is a private std::vector<Shard>; this callback lets
         // DrawGameOver's "Try Again" button clear it without exposing the Shard type.
         std::function<void()> clearShards;
 
         // Called by "Try Again" so the scene can put the boss section back to the start.
         std::function<void()> resetBoss;
+        std::function<void()> retryRun;
     };
 
     HUDRenderer();
@@ -129,6 +135,10 @@ public:
 
     void DrawSurroundingBars();
 
+    void resetUpgradeMenu();
+    bool DrawUpgradeMenu();
+    void DrawUpgradeDebug() const;
+
 private:
     int   cellShown = -1;     // -1: show the real count
     float cellPop = 0.0f;
@@ -156,6 +166,9 @@ private:
     int  pendingVsync;
     int  pendingTargetFPS;
     bool musicPaused;
+
+    float upgradeMenuTime = 0.0f;
+    UpgradeTree::Upgrade selectedUpgrade = UpgradeTree::Upgrade::MAX_HP;
 
     unsigned int lastHoveredId;
     Uint64       lastHoverTick;

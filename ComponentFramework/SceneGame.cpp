@@ -340,6 +340,10 @@ bool SceneGame::OnCreate() {
     hudCtx.gameOver          = &gameOver;
     hudCtx.score             = &score;
     hudCtx.shardCount        = &shardCount;
+    hudCtx.upgradeTree       = &upgradeTree;
+    hudCtx.tryPurchaseUpgrade = [this](UpgradeTree::Upgrade id) {
+            return upgradeMenuOpen && upgradeTree.purchaseUpgrade(id, shardCount, *player);
+        };
     hudCtx.currentPhase      = &currentPhase;
     hudCtx.prevLives         = &prevLives;
     hudCtx.autoSaveTimer     = &autoSaveTimer;
@@ -350,6 +354,7 @@ bool SceneGame::OnCreate() {
     hudCtx.sfxVolume         = &sfxVolume;
     hudCtx.clearShards       = [this]() { powerCells.Clear(); cellFlyers.clear(); };
     hudCtx.resetBoss         = [this]() { ResetBossFight(); };
+    if (!bossTestMode) hudCtx.retryRun = [this]() { ResetRunForRetry(); };
     hudCtx.fmod_manager      = FMOD_manager.get();   // the pause menu sliders and UI clicks use FMOD
     hudCtx.viewMatrix        = viewMatrix;           // the ring around the ship needs the camera
     hudCtx.projectionMatrix  = projectionMatrix;
@@ -413,6 +418,7 @@ void SceneGame::OnDestroy() {
         SaveData::current.posX        = 0.0f;
         SaveData::current.posY        = 0.0f;
         SaveData::current.waveTime    = 0.0f;
+        SaveData::current.startingUpgrade = -1;
         SaveData::current.Save();
     } else {
         SaveGame();

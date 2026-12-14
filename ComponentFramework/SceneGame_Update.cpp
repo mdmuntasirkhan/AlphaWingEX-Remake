@@ -10,6 +10,7 @@ void SceneGame::Update(const float frameDt) {
     // frameDt is the real time of this frame. deltaTime becomes the WORLD time below (slowed down while paused).
     float deltaTime = frameDt;
     debugOverlay->Update(deltaTime);
+    tapeDue = false;
 
     // The title shot: while it is on, it owns the camera and the ship and nothing of the game runs.
     // When it ends, the camera is exactly the game camera and the ship is in the left quarter, standing still.
@@ -66,10 +67,60 @@ void SceneGame::Update(const float frameDt) {
         ApplyMusicGains();
     }
 
-    // The death rewind (DeathRewind.h). While the tape plays backwards the world stands still: only the rewind runs.
+    if (choosingStartingUpgrade) {
+        if (FMOD_manager) FMOD_manager->Update();
+        return;
+    }
+
     EnsureShatter();
-    if (deathRewind.Active() && !deathRewind.InBreak()) { UpdateDeathRewind(frameDt); return; }
-    tapeDue = !deathRewind.Active() && !gameOver && rewindTape.Ready() && rewindTape.Due(frameDt);   // this frame goes on the tape
+    if (deathRewind.Active()) {
+        Q_Held = false;
+        Q_HoldTimer = 0.0f;
+        if (!deathRewind.InBreak()) {
+            UpdateDeathRewind(frameDt);
+            return;
+        }
+    }
+
+    if (Q_Held && !deathRewind.Active() && !gamePaused && !gameOver && !environment->IsWarpActive()) {
+        Q_HoldTimer += frameDt;
+        if (Q_HoldTimer >= 3.0f) {
+            Q_Held = false;
+            Q_HoldTimer = 0.0f;
+            environment->TriggerWarp(10.0f, true);
+            shopWarp = true;
+            prevWarping = true;
+            hudAssemble.Hide();
+            hudRenderer->SetPanelFly(0.0f);
+            missileDock.SetAssemble(0.0f);
+        }
+
+    }
+
+    if (shopWarp) {
+        // Advance the visual effects while the gameplay state stays in the original level.
+        environment->Update(frameDt);
+        lookTime += frameDt;
+        FMOD_manager->Update();
+        if (journeyReady) {
+            journey.SetFadeTarget(0.0f);
+            journey.SetFadeRate(0.8f);
+            journey.SetWarp(0.0f);
+            journey.Update(frameDt, 0.0f);
+        }
+
+        if (!environment->IsWarpActive()) {
+            shopWarp = false;
+        }
+        else if (!upgradeMenuOpen && environment->IsWarpHodingAtPeak()) {
+            hudRenderer->resetUpgradeMenu();
+            upgradeMenuOpen = true;
+        }
+        return;
+
+    }
+
+    tapeDue = !deathRewind.Active() && !gameOver && rewindTape.Ready() && rewindTape.Due(frameDt);
 
     // Slow motion pause. timeScale slides toward its target a little every frame (an exponential ease:
     // fast at first, then gently settling), so the world glides into slow motion instead of stopping dead.
@@ -169,11 +220,11 @@ void SceneGame::Update(const float frameDt) {
         journey.SetQuiet(bossEncounter->IsActive());   // no new planets in the boss arena
         // The level's jumps (the start, the exit) happen in this same sky: the streaks follow the jump's speed.
         // The Q warp (Jacky's shop, later) keeps its own look for now: the sky hides and stops, like before.
-        journey.SetFadeTarget(shopWarp ? 0.0f : 1.0f);
+        journey.SetFadeTarget(1.0f);
         journey.SetFadeRate(0.8f);
         journey.SetBodiesVisible(true);
-        journey.SetWarp(shopWarp ? 0.0f : environment->WarpAmount());
-        journey.Update(worldDt, shopWarp ? 0.0f : 1.0f);
+        journey.SetWarp(environment->WarpAmount());
+        journey.Update(worldDt, 1.0f);
         if (!warp && !gameOver) {
             const Vec3 p = player->GetPosition();
             const Vec3 g = journey.Gravity(p.x, p.y);
@@ -243,19 +294,6 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
     if (levelDirector->PopWarpExitRequest())  environment->TriggerWarpExit(8.0f);
     if (levelDirector->PopWarpFullRequest())  environment->TriggerWarp(8.0f);
 
-    // Q hold-to-warp — charge for 3 s then fire
-    if (Q_Held && !environment->IsWarpActive()) {
-        Q_HoldTimer += playerDt;   // a key held by the player: real time, not the slowed world
-        if (Q_HoldTimer >= 3.0f) {
-            environment->TriggerWarp(10.0f);
-            shopWarp = true;   // the Q warp keeps its own look (it becomes the shop)
-            Q_Held      = false;
-            Q_HoldTimer = 0.0f;
-        }
-    } else if (!Q_Held) {
-        Q_HoldTimer = 0.0f;
-    }
-
     // The HUD fly-in. The cinematic warp hides the HUD, and it flies in again when that warp ends.
     // A level that does not start with a jump gets a short fly-in at its start.
     if (environment->IsFullWarp())          hudAssemble.Hide();
@@ -287,7 +325,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
     }
     // the ship and everything that belongs to it run on the player's time (the shield slow motion only slows the world)
     player->Update(dtMult * playerDt);
-    coreHeat.Update(playerDt, player->GetHeatLevel(), player->GetHeatLockdown());   // the thermal trace follows the heat
+    const float heatPercent = 100.0f * player->GetHeatLevel() / player->GetMaxHeat();
+    coreHeat.Update(playerDt, heatPercent, player->GetHeatLockdown());
     shieldFx.Update(playerDt, 1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), player->IsShieldRecharging());   // the electricity follows the shield use
     shieldAudio.Update(1.0f - player->GetShieldChargeFraction(), player->IsShieldActive(), sfxVolume);   // and so do the shield sounds
     missileDock.Update(playerDt, player->GetPosition(), bullet->GetMissileCount(), bullet->GetMaxMissiles(), bullet->GetReloadFraction());   // the missiles under the ship

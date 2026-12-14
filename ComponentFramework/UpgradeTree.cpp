@@ -11,7 +11,7 @@ UpgradeTree::UpgradeTree()
     nodes[toIndex(Upgrade::SHIELD_RECOVERY)] = { "Shield Recovery Rate", 0, 10, 5, 1.2f, std::nullopt };
 }
 
-bool UpgradeTree::canUnlock(Upgrade id)
+bool UpgradeTree::canUnlock(Upgrade id) const
 {
     const UpgradeNode& node = getNode(id);
 

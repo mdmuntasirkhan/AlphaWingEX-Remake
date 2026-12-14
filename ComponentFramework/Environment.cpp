@@ -77,7 +77,8 @@ void Environment::TriggerWarpExit(float duration) {
     warpSpeed    = 1.0f;    // starts at normal; accelerates to peak
 }
 
-void Environment::TriggerWarp(float duration) {
+void Environment::TriggerWarp(float duration, bool holdAtPeak) {
+    holdWarpAtPeak = holdAtPeak;
     warpMode     = WarpMode::FULL;
     warpActive   = true;
     warpTimer    = 0.0f;
@@ -88,6 +89,9 @@ void Environment::TriggerWarp(float duration) {
 void Environment::Update(float deltaTime) {
     if (warpActive) {
         warpTimer += deltaTime;
+        if (warpMode == WarpMode::FULL && holdWarpAtPeak) {
+            warpTimer = std::min(warpTimer, warpDuration * kWarpPeakStart);
+        }
         float t = warpTimer / warpDuration;   // 0..1
 
         if (t >= 1.0f) {
@@ -114,8 +118,8 @@ void Environment::Update(float deltaTime) {
             case WarpMode::FULL:
             default:
                 // 3 phases: ramp-up (30%) → hold (40%) → ramp-down (30%), all smoothstepped.
-                if (t < 0.3f) {
-                    float p   = t / 0.3f;
+                if (warpTimer < warpDuration * kWarpPeakStart) {
+                    float p   = t / kWarpPeakStart;
                     warpSpeed = 1.0f + smoothstep(p) * 39.0f;  // 1 → 40
                 } else if (t < 0.7f) {
                     warpSpeed = 40.0f;

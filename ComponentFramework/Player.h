@@ -93,6 +93,8 @@ private:
 
 	static constexpr float flashDuration = 0.1f;
 
+	static constexpr float kBaseHeatRecovery = 0.1f;
+
 	float rollAngle;
 	float rollVelocity;
 	float rollStiffness;

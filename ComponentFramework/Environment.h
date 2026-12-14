@@ -56,6 +56,10 @@ private:
     float    postWarpSpeed;     // speed at the moment EXIT warp ended
     float    postWarpCooldown;  // seconds remaining in post exit deceleration
 
+    static constexpr float kWarpPeakStart = 0.3f;
+
+    bool holdWarpAtPeak = false;
+
 public:
     Environment();
     ~Environment();
@@ -92,7 +96,9 @@ public:
     // WARP_EXIT
     void TriggerWarpExit(float duration = 10.0f);
     // WARP_FULL
-    void TriggerWarp(float duration = 10.0f);
+    void TriggerWarp(float duration = 10.0f, bool holdAtPeak = false);
+    bool IsWarpHodingAtPeak() const { return IsFullWarp() && holdWarpAtPeak && warpTimer >= warpDuration * kWarpPeakStart; }
+    void ReleaseWarpHold() { holdWarpAtPeak = false; }
 
     bool IsWarpActive() const { return warpActive; }
     bool IsFullWarp()   const { return warpActive && warpMode == WarpMode::FULL; }

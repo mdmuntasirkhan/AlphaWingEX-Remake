@@ -221,6 +221,7 @@
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="SceneMain.h" />
     <ClInclude Include="SceneSwitcher.h" />
+    <ClInclude Include="Theme.h" />
     <ClInclude Include="TitleMenu.h" />
     <ClInclude Include="TitleUi.h" />
     <ClInclude Include="SceneIntro.h" />

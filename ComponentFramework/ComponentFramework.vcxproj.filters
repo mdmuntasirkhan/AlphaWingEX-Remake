@@ -157,6 +157,8 @@
     <ClCompile Include="Asteroid.cpp">
       <Filter>Character\Enemy</Filter>
     </ClCompile>
+    <ClCompile Include="Bot03.cpp" />
+    <ClCompile Include="UpgradeTree.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DebugOverlay.h" />
@@ -331,6 +333,9 @@
     <ClInclude Include="Asteroid.h">
       <Filter>Character\Enemy</Filter>
     </ClInclude>
+    <ClInclude Include="Bot03.h" />
+    <ClInclude Include="UpgradeTree.h" />
+    <ClInclude Include="Theme.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="shaders\alphaWingFrag.glsl" />
