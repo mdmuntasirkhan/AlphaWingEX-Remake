@@ -520,6 +520,11 @@ void SceneMain::OnDestroy() {
         FMOD_manager->OnDestroy();
         FMOD_manager.reset();
     }
+
+    if (hudRenderer) {
+        delete hudRenderer;
+        hudRenderer = nullptr;
+    }
 }
 
 // HandleEvents
