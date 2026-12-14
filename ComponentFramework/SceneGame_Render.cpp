@@ -504,11 +504,12 @@ void SceneGame::DrawGui() {
         return;
     }
 
-    if (choosingStartingUpgrade) {
+    if (choosingStartingUpgrade && enableStartingUpgradeMenu) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
         DrawStartingUpgradeMenu();
         return;
     }
+
 
     // Camera Debug
     if (showCameraDebug && !TitleOn()) {

@@ -339,6 +339,9 @@ private:
 	float upgradeMenuTime = 0.0f;
 	void CloseUpgradeMenu();
 
+	// for starting upgrade menu
+	static constexpr bool enableStartingUpgradeMenu = false;
+
 public:
 	// bossTestMode defaults to false, so the normal game is built the same way as before
 	explicit SceneGame(bool bossTestMode_ = false);
