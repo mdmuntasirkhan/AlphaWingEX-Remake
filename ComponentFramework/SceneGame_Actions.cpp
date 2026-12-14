@@ -9,6 +9,8 @@
 #include <random>
 
 void SceneGame::RollStartingUpgrades() {
+    if (!enableStartingUpgradeMenu) return; // disable starting upgrade if enable startinging upgrade menu = false
+
     std::array<UpgradeTree::Upgrade, static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT)> pool{};
     static_assert(pool.size() >= std::tuple_size_v<decltype(startingUpgradeChoices)>);
     for (std::size_t i = 0; i < pool.size(); ++i) {
