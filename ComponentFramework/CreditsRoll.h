@@ -17,6 +17,8 @@
 #include "imgui.h"
 #include "Theme.h"
 #include "Fonts.h"
+#include <glew.h>
+#include <SDL3_image/SDL_image.h>
 #include <cmath>
 #include <algorithm>
 
@@ -106,7 +108,7 @@ public:
     }
 
 private:
-    enum Kind { HEAD, ROLE, NAME, SMALL, GAP };
+    enum Kind { HEAD, ROLE, NAME, SMALL, GAP, LOGO };   // LOGO: the Humber logo (textures/ui/humber_logo_white.png)
     struct Line { Kind kind; const char* a; const char* b; };
 
     static constexpr float kRoll0 = 4.5f, kRoll1 = 46.0f, kEnd = 59.3f, kSkipFade = 0.5f;
@@ -127,7 +129,7 @@ private:
         { NAME,  "Eren Ayaz", nullptr }, { NAME, "Miguel Domingues", nullptr }, { NAME, "Colin Wuthmann", nullptr },
         { GAP,   nullptr, nullptr },
         { HEAD,  "FRAMEWORK AND MATH LIBRARY", nullptr },
-        { NAME,  "Scott Fielder", nullptr }, { SMALL, "Humber College", nullptr },
+        { NAME,  "Scott Fielder", nullptr }, { SMALL, "Humber Polytechnic", nullptr },
         { GAP,   nullptr, nullptr },
         { HEAD,  "MUSIC", nullptr },
         { ROLE,  "Title Theme", "Alpha Wing EX theme, remixed" },
@@ -151,10 +153,10 @@ private:
         { SMALL, "Dear ImGui by Omar Cornut   /   tiny_obj_loader by Syoyo Fujita", nullptr },
         { SMALL, "Blender   /   Visual Studio", nullptr },
         { GAP,   nullptr, nullptr },
-        { HEAD,  "AI ASSISTANCE", nullptr },
+        { HEAD,  "DEVELOPMENT ASSISTANT", nullptr },
         { NAME,  "Claude by Anthropic", nullptr },
-        { SMALL, "research, brainstorming, debugging and code help", nullptr },
-        { SMALL, "not vibe coded: every change was directed, reviewed and tested", nullptr },
+        { SMALL, "research, prototyping and debugging support", nullptr },
+        { SMALL, "all design, direction and final decisions made in-house", nullptr },
         { GAP,   nullptr, nullptr },
         { HEAD,  "BASED ON", nullptr },
         { NAME,  "Alpha Wing EX", nullptr },
@@ -166,9 +168,10 @@ private:
         { GAP,   nullptr, nullptr },
         { HEAD,  "INSTRUCTOR", nullptr },
         { NAME,  "Juriel Garcia Sanchez", nullptr },
-        { SMALL, "GAME 211, Humber College", nullptr },
+        { SMALL, "GAME 211, Humber Polytechnic", nullptr },
         { GAP,   nullptr, nullptr }, { GAP, nullptr, nullptr },
-        { SMALL, "Humber College Game Programming  /  2026", nullptr },
+        { LOGO,  nullptr, nullptr },
+        { SMALL, "Game Programming  /  2026", nullptr },
     };
     count = (int)(sizeof(kLines) / sizeof(kLines[0]));
     return kLines;
@@ -197,7 +200,7 @@ private:
     static float LineH(Kind k, float H) {
         switch (k) {
         case HEAD: return H * 0.042f; case ROLE: return H * 0.036f; case NAME: return H * 0.036f;
-        case SMALL: return H * 0.028f; default: return H * 0.040f;
+        case SMALL: return H * 0.028f; case LOGO: return H * 0.39f * 215.0f / 800.0f + H * 0.03f; default: return H * 0.040f;
         }
     }
 
@@ -228,8 +231,48 @@ private:
         dl->AddText(f, size, ImVec2(x, y), col, text);
     }
 
+    // The Humber logo, the white version for dark screens (see-through, white instead of navy, the gold kept).
+    // Loaded once, the first time it is needed, with smooth filtering so it stays clean when it is drawn smaller.
+    static GLuint LogoTexture(int& w, int& h) {
+        static GLuint tex = 0;
+        static int tw = 0, th = 0;
+        static bool tried = false;
+        if (!tried) {
+            tried = true;
+            if (SDL_Surface* s = IMG_Load("textures/ui/humber_logo_white.png")) {
+                if (SDL_Surface* rgba = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32)) {
+                    glGenTextures(1, &tex);
+                    glBindTexture(GL_TEXTURE_2D, tex);
+                    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba->pixels);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glBindTexture(GL_TEXTURE_2D, 0);
+                    tw = rgba->w; th = rgba->h;
+                    SDL_DestroySurface(rgba);
+                }
+                SDL_DestroySurface(s);
+            }
+        }
+        w = tw; h = th;
+        return tex;
+    }
+
     void DrawLine(ImDrawList* dl, const Line& l, float cx, float y, float H, float a) const {
         ImFont* f = Small();
+        if (l.kind == LOGO) {
+            int tw = 0, th = 0;
+            const GLuint tex = LogoTexture(tw, th);
+            if (tex && tw > 0) {
+                const float w = std::round(H * 0.39f), h = std::round(w * (float)th / (float)tw);   // 420 px wide at 1080p
+                const ImVec2 p0(std::round(cx - w * 0.5f), std::round(y + H * 0.01f));
+                dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex), p0, ImVec2(p0.x + w, p0.y + h), ImVec2(0, 0), ImVec2(1, 1),
+                             IM_COL32(255, 255, 255, (int)(255.0f * a)));
+            }
+            return;   // (if the file is missing, the space just stays empty)
+        }
         switch (l.kind) {
         case HEAD: { const float s = Size(H * 0.018f); Tracked(dl, f, s, cx, y + H * 0.012f, l.a, HeadCol(a), s * 0.35f, a); break; }
         case NAME: { const float s = Size(H * 0.026f); Tracked(dl, f, s, cx, y + H * 0.004f, l.a, NameCol(a), 0.0f, a); break; }

@@ -190,6 +190,10 @@ bool SceneGame::OnCreate() {
     static constexpr int kLaserHitPipe   = 1; // cleared before each play for instant response
     static constexpr int kHoverPipe      = 2; // UI hover clicks
 
+    // the volume the player has (settings.dat, never under 0.45 at the start, see SaveData::LoadMachineSettings)
+    musicVolume = SaveData::current.musicVolume;
+    sfxVolume   = SaveData::current.sfxVolume;
+
     // Music stream
     bgmPlayer = soundManager->GetBGMStream();
     if (!bgmPlayer) std::cout << "Failed to create music player\n";
