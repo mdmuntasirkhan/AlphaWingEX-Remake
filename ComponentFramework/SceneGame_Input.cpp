@@ -8,7 +8,7 @@
 void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
     // While the title is on, the title menu owns the keyboard and the mouse (only the debug window keys still work)
     // (the same while the death rewind plays: the ship is in pieces, no pause, no shooting)
-    if (TitleOn() || deathRewind.Active()) {
+    if (TitleOn() || deathRewind.Active() || endCredits.Active()) {
         const bool debugKey = sdlEvent.type == SDL_EVENT_KEY_DOWN &&
             (sdlEvent.key.scancode == SDL_SCANCODE_F8 || sdlEvent.key.scancode == SDL_SCANCODE_F9 || sdlEvent.key.scancode == SDL_SCANCODE_F10 ||
              sdlEvent.key.scancode == SDL_SCANCODE_P);
@@ -86,6 +86,10 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         case SDL_SCANCODE_SPACE:
             if (!gamePaused) FireLaser(kHeatLaserSpace);
             break;
+        case SDL_SCANCODE_RSHIFT:
+            // Right Shift: a homing missile, the same as the right mouse button (one per press, holding does not repeat)
+            if (!gamePaused && !sdlEvent.key.repeat) FireMissile();
+            break;
         case SDL_SCANCODE_TAB:
             // switch the lock to the next enemy (Shift + Tab: the previous one)
             if (!gamePaused && !gameOver)
@@ -111,77 +115,80 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
                 FireLaser(kHeatLaserClick);
             }
         }
-        // Right click - homing missile
+        // Right click - homing missile (Right Shift does the same, see the keys above)
         if (sdlEvent.button.button == SDL_BUTTON_RIGHT) {
-            // no missile while overheated (the lasers already work like this)
-            if (!ImGui::GetIO().WantCaptureMouse && !player->GetHeatLockdown() && bullet->GetMissileCount() > 0) {
-                const int missilesBefore = bullet->GetMissileCount();
-                // the missile that leaves is the last loaded one, and it starts at its own slot under the ship
-                const Vec3 muzzle = MissileDock::SlotPos(missilesBefore - 1, player->GetPosition());
-                auto nearestIdx = [&](const std::vector<Vec3>& pool) -> int {
-                    Vec3 p = player->GetPosition();
-                    int best = 0;
-                    float bestDist = -1.0f;
-                    for (int i = 0; i < (int)pool.size(); i++) {
-                        float dx = pool[i].x - p.x, dy = pool[i].y - p.y;
-                        float d = dx*dx + dy*dy;
-                        if (bestDist < 0.0f || d < bestDist) { bestDist = d; best = i; }
-                    }
-                    return best;
-                };
-
-                // Missiles go for bots and the boss first. A lock on an asteroid only counts for a missile
-                // when the player picked it by hand with Tab.
-                if (targeting->IsLocked() &&
-                    (targeting->GetLockKind() != TargetingSystem::Kind::ASTEROID || targeting->IsManualPick())) {
-                    // locked: the missile chases the locked enemy. The type and index are only the
-                    // fallback, used if the lock is lost while the missile is flying.
-                    switch (targeting->GetLockKind()) {
-                    case TargetingSystem::Kind::ASTEROID:
-                        bullet->SpawnHoming(muzzle, MissileTargetType::ASTEROID,
-                            nearestIdx(asteroid->GetAsteroidPositions()), true);
-                        break;
-                    case TargetingSystem::Kind::BOT01:
-                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT01,
-                            nearestIdx(bot01->GetBot01Positions()), true);
-                        break;
-                    case TargetingSystem::Kind::BOT02:
-                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
-                            nearestIdx(bot02->GetPositions()), true);
-                        break;
-                    case TargetingSystem::Kind::BOSS:
-                        // the boss is the last one in the Bot02 target list, after the real Bot02s
-                        bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
-                            (int)bot02->GetPositions().size(), true);
-                        break;
-                    }
-                }
-                else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
-                    // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
-                    bullet->SpawnHoming(muzzle,
-                        MissileTargetType::BOT02, (int)bot02->GetPositions().size());
-                }
-                else if (!bot02->GetPositions().empty()) {
-                    bullet->SpawnHoming(muzzle,
-                        MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
-                }
-                else if (!bot01->GetBot01Positions().empty()) {
-                    bullet->SpawnHoming(muzzle,
-                        MissileTargetType::BOT01, nearestIdx(bot01->GetBot01Positions()));
-                }
-                else if (!asteroid->GetAsteroidPositions().empty()) {
-                    bullet->SpawnHoming(muzzle,
-                        MissileTargetType::ASTEROID, nearestIdx(asteroid->GetAsteroidPositions()));
-                }
-                // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
-                // Before this, every click added heat and recoil even when no missile was fired.
-                if (bullet->GetMissileCount() < missilesBefore) {
-                    particles.MissileLaunch(muzzle);                    // a small flash and a puff of vapor
-                    player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
-                    player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
-                }
-            }
+            if (!ImGui::GetIO().WantCaptureMouse) FireMissile();
         }
         break;
+    }
+}
+
+// A homing missile (right mouse button or Right Shift). No missile while overheated, the lasers work the same way.
+void SceneGame::FireMissile() {
+    if (player->GetHeatLockdown() || bullet->GetMissileCount() <= 0) return;
+    const int missilesBefore = bullet->GetMissileCount();
+    // the missile that leaves is the last loaded one, and it starts at its own slot under the ship
+    const Vec3 muzzle = MissileDock::SlotPos(missilesBefore - 1, player->GetPosition());
+    auto nearestIdx = [&](const std::vector<Vec3>& pool) -> int {
+        Vec3 p = player->GetPosition();
+        int best = 0;
+        float bestDist = -1.0f;
+        for (int i = 0; i < (int)pool.size(); i++) {
+            float dx = pool[i].x - p.x, dy = pool[i].y - p.y;
+            float d = dx*dx + dy*dy;
+            if (bestDist < 0.0f || d < bestDist) { bestDist = d; best = i; }
+        }
+        return best;
+    };
+
+    // Missiles go for bots and the boss first. A lock on an asteroid only counts for a missile
+    // when the player picked it by hand with Tab.
+    if (targeting->IsLocked() &&
+        (targeting->GetLockKind() != TargetingSystem::Kind::ASTEROID || targeting->IsManualPick())) {
+        // locked: the missile chases the locked enemy. The type and index are only the
+        // fallback, used if the lock is lost while the missile is flying.
+        switch (targeting->GetLockKind()) {
+        case TargetingSystem::Kind::ASTEROID:
+            bullet->SpawnHoming(muzzle, MissileTargetType::ASTEROID,
+                nearestIdx(asteroid->GetAsteroidPositions()), true);
+            break;
+        case TargetingSystem::Kind::BOT01:
+            bullet->SpawnHoming(muzzle, MissileTargetType::BOT01,
+                nearestIdx(bot01->GetBot01Positions()), true);
+            break;
+        case TargetingSystem::Kind::BOT02:
+            bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
+                nearestIdx(bot02->GetPositions()), true);
+            break;
+        case TargetingSystem::Kind::BOSS:
+            // the boss is the last one in the Bot02 target list, after the real Bot02s
+            bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
+                (int)bot02->GetPositions().size(), true);
+            break;
+        }
+    }
+    else if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen()) {
+        // the boss is the last one in the Bot02 target list (see Update), so its index comes after the real Bot02s
+        bullet->SpawnHoming(muzzle,
+            MissileTargetType::BOT02, (int)bot02->GetPositions().size());
+    }
+    else if (!bot02->GetPositions().empty()) {
+        bullet->SpawnHoming(muzzle,
+            MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
+    }
+    else if (!bot01->GetBot01Positions().empty()) {
+        bullet->SpawnHoming(muzzle,
+            MissileTargetType::BOT01, nearestIdx(bot01->GetBot01Positions()));
+    }
+    else if (!asteroid->GetAsteroidPositions().empty()) {
+        bullet->SpawnHoming(muzzle,
+            MissileTargetType::ASTEROID, nearestIdx(asteroid->GetAsteroidPositions()));
+    }
+    // SpawnHoming says nothing when it refuses (cooldown or empty), so check that a missile really left.
+    // Before this, every click added heat and recoil even when no missile was fired.
+    if (bullet->GetMissileCount() < missilesBefore) {
+        particles.MissileLaunch(muzzle);                    // a small flash and a puff of vapor
+        player->IncreaseHeatLevel(kHeatMissile);           // every missile heats the ship
+        player->ApplyImpulse(Vec3(-3.5f, 0.0f, 0.0f)); // heavier recoil than laser
     }
 }

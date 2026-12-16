@@ -119,7 +119,7 @@ void SceneGame::Render() const {
         rewindTape.CapturePatch(r);
     }
     // The missiles under the ship go first, so the shield glow of the player draws over them
-    if (!TitleOn() && !deathRewind.Active()) missileDock.Render(shader, projectionMatrix, viewMatrix);   // (they go with the ship when it breaks)
+    if (!TitleOn() && !deathRewind.Active() && !endCredits.Active()) missileDock.Render(shader, projectionMatrix, viewMatrix);   // (they go with the ship when it breaks)
 
     // Player always visible during any warp
     player->SetPixelArt(postReady && look.on && (look.style == 1 || look.style == 2));   // the pixel looks need the bigger shield hexagons
@@ -134,7 +134,7 @@ void SceneGame::Render() const {
     if (TitleOn()) titleShot->RenderBeacon(shader, projectionMatrix, viewMatrix);
 
     // Enemies, bullets and level geometry hidden during any warp (and during the title)
-    if (!anyWarp && !TitleOn() && !tapeOn) {
+    if (!anyWarp && !TitleOn() && !tapeOn && !endCredits.Active()) {
         glUniform4f(shader->GetUniformID("color"), 1.0f, 1.0f, 0.0f, 1.0f);
         bullet->Render(shader, projectionMatrix, viewMatrix);
 
@@ -147,10 +147,10 @@ void SceneGame::Render() const {
     }
 
     // Power cells: cyan hex chips with a glowing middle, turning like coins (PowerCells.h). Their arcs are drawn with the enemy shots.
-    if (!tapeOn) powerCells.Render(shader, projectionMatrix, viewMatrix, player->GetPosition(), shotTime);
+    if (!tapeOn && !endCredits.Active()) powerCells.Render(shader, projectionMatrix, viewMatrix, player->GetPosition(), shotTime);
 
     // Shard beacon — satellite marker at death position (manages its own GL state)
-    if (!tapeOn) shardBeacon->Render(shader, projectionMatrix, viewMatrix);
+    if (!tapeOn && !endCredits.Active()) shardBeacon->Render(shader, projectionMatrix, viewMatrix);
 
     // The particles (explosions, sparks, shard twinkles): glowing dots on top of the world
     if (!tapeOn) {
@@ -163,7 +163,7 @@ void SceneGame::Render() const {
 
     // The enemy bullets go last in the world, on top of everything (you must always see them). The lens comes after,
     // so every look shows them its own way.
-    if (!anyWarp && !TitleOn() && !tapeOn)
+    if (!anyWarp && !TitleOn() && !tapeOn && !endCredits.Active())
     {
         // the arcs that lock power cells to the ship use the same lightning as the sparks
         powerCells.GetArcs(player->GetPosition(), cellLinks, shotTime);
@@ -220,7 +220,7 @@ void SceneGame::Render() const {
     glUseProgram(shader->GetProgram());
 
     // The top-left pictures (lives, shard, satellite) are real game meshes, on top of everything in the 3D world
-    if (!TitleOn() && !environment->IsFullWarp() && !deathRewind.Active())
+    if (!TitleOn() && !environment->IsFullWarp() && !deathRewind.Active() && !endCredits.Active())
         hudRenderer->RenderCounterMeshes(shader, powerCells.BodyMesh(), powerCells.CoreMesh(), hudAssemble.Get(HudAssemble::COUNTERS), (float)ImGui::GetTime());
 
     glUseProgram(0);
@@ -426,6 +426,15 @@ void SceneGame::DrawGui() {
     // (the title menu, the pause menu, the game over screen and the F10 window).
     const bool menuUp = (TitleOn() && titleShot->IsTitle()) || gamePaused || gameOver || showCameraDebug || showLookTuner || deathRewind.IsHolding();
     if (!menuUp) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+
+    // The end credits after the Spider boss (CreditsRoll.h): no HUD, only the credits over the sky
+    if (endCredits.Active()) {
+        endCredits.Draw(ImGui::GetIO().DeltaTime);
+        return;
+    }
+
+    // The controls next to the P key: only in the game (not on the title, in the death rewind or on game over)
+    if (!TitleOn() && !deathRewind.Active() && !gameOver) keysWidget.Draw(look.style);
 
     // The death rewind: no HUD, only the rewind look; RETRY and EXIT once it has stopped before the jump
     if (deathRewind.Active()) {

@@ -69,6 +69,7 @@ void SceneGame::Update(const float frameDt) {
     // The death rewind (DeathRewind.h). While the tape plays backwards the world stands still: only the rewind runs.
     EnsureShatter();
     if (deathRewind.Active() && !deathRewind.InBreak()) { UpdateDeathRewind(frameDt); return; }
+    if (endCredits.Active()) { UpdateEndCredits(frameDt); return; }   // the end credits: only the sky and the ship move
     tapeDue = !deathRewind.Active() && !gameOver && rewindTape.Ready() && rewindTape.Due(frameDt);   // this frame goes on the tape
 
     // Slow motion pause. timeScale slides toward its target a little every frame (an exponential ease:
@@ -391,8 +392,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
                 SaveGame();
             }
 
-            // the section is over, the level timeline carries on
-            if (bossEncounter->PopFinished()) levelDirector->ReleaseHold();
+            // the section is over: the Spider boss is the end of the game, so the credits roll (the timeline stays held)
+            if (bossEncounter->PopFinished()) StartEndCredits();
         }
 
         // The floor is faster while the arena slides in. The boss's legs follow it.
@@ -539,5 +540,48 @@ void SceneGame::UpdateDeathRewind(const float frameDt) {
     if (!deathRewind.InBreak()) {   // the rest of Update does not run while the tape plays: keep the sound and the grain going
         if (FMOD_manager) FMOD_manager->Update();
         lookTime += frameDt;
+    }
+}
+
+// The end credits start: no more input, no HUD (DrawGui), the ship starts to glide to the left quarter
+void SceneGame::StartEndCredits() {
+    endCredits.Begin();
+    endCreditsFrom    = player->GetPosition();
+    endCreditsTime    = 0.0f;
+    endCreditsLeaving = false;
+    player->SetInputEnabled(false);
+    SaveGame();
+}
+
+// While the credits roll: the sky keeps moving, the particles finish, the ship floats where the title leaves it.
+// Nothing else of the game runs (no enemies, no timeline). When the credits end, back to the title.
+void SceneGame::UpdateEndCredits(const float frameDt) {
+    endCreditsTime += frameDt;
+    lookTime += frameDt;
+    shakeAmount = 0.0f; shakeX = shakeY = 0.0f;
+    particles.Update(frameDt);
+    environment->Update(frameDt);
+    if (journeyReady) {
+        journey.aspectGuess = currentAspect;
+        journey.SetAllowBlackHoles(true);
+        journey.SetQuiet(false);
+        journey.SetFadeTarget(1.0f);
+        journey.SetFadeRate(0.8f);
+        journey.SetBodiesVisible(true);
+        journey.SetWarp(0.0f);
+        journey.Update(frameDt, 1.0f);
+    }
+    // the ship glides to the left quarter in 3 s, then floats (a slow bob and a little roll)
+    const float k = std::min(1.0f, endCreditsTime / 3.0f);
+    const float e = k * k * (3.0f - 2.0f * k);
+    const Vec3 to(RewindFlightEndX(), 0.0f, GameConst::kWorldZ);
+    const Vec3 p(endCreditsFrom.x + (to.x - endCreditsFrom.x) * e,
+                 endCreditsFrom.y + (to.y - endCreditsFrom.y) * e + 0.06f * sinf(endCreditsTime * 1.3f) * e,
+                 to.z);
+    player->SetPresentationPose(p, 4.0f * sinf(endCreditsTime * 0.75f), 0.0f, frameDt);
+    if (FMOD_manager) FMOD_manager->Update();
+    if (endCredits.Done() && !endCreditsLeaving) {
+        endCreditsLeaving = true;
+        SceneSwitcher::Request(GameScene::GAME);   // back to the title, the same way as the Escape menu
     }
 }
