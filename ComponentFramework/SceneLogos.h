@@ -41,6 +41,8 @@ private:
     // The notice: holding any key (or a mouse button) makes its square fill faster and faster (1x up to kMaxHoldBoost)
     float  holdBoost = 1.0f;
     bool   holding = false;
+    int    heldScancode = -1;      // the key that is held on the notice (-1 = none, -2 = a mouse button), its name shows in the square
+    char   heldName[24] = {};
     static constexpr float kMaxHoldBoost = 16.0f;   // the fastest the notice runs while a key is held (about 2 s to the end)
     static constexpr float kHoldRampPerSec = 10.0f; // how fast it speeds up while held (slowly at first, then faster)
     int    skipTarget = 0;        // the page that starts after the skip fade
