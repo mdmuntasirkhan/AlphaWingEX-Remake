@@ -38,6 +38,8 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
         //            aiming and shooting on rocks before anything shoots back
         {   0.0f, E::WARP_ENTER,           {}, nullptr, {}, 0.0f, 0.0f, 0 },
         {   0.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 2.4f, 1.5f, 0 },
+        {   0.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 1 },   // music: the build
+        {   8.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 2 },   // the riser, the beat drops as the first bots come (0:15)
         {  15.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 3.2f, 2.0f, 0 },   // back to the normal amount once the bots come
 
         // ---- 0:15  the first bots: two Bot01s, 3 seconds apart
@@ -52,6 +54,10 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
         // ---- 1:02  Bot03 with the electric shield (time the missiles around it)
         {  62.0f, E::SPAWN_BOT03,          {}, nullptr, {}, 1.0f, 0.0f, 1 },
 
+        // ---- 1:10  music back to the build, then the riser: the beat drops again as Bot02 comes in
+        {  70.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 1 },
+        {  74.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 2 },
+
         // ---- 1:18  Bot02's moment: nothing else comes for 20 seconds
         {  78.0f, E::PHASE_CHANGE,         {}, nullptr, {}, 0.0f, 0.0f, 3 },
         {  78.0f, E::SPAWN_BOT02,          {}, nullptr, {}, 0.0f, 0.0f, 0 },
@@ -63,6 +69,7 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
 
         // ---- 1:58  a breather: the rocks thin out before the boss
         { 118.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 4.5f, 3.0f, 0 },
+        { 118.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 1 },   // music: the build again before the boss
 
         // ---- 2:06  the Spider boss (it starts 4 seconds later, about 2:10)
         { 126.0f, E::BOSS_ENCOUNTER,       {}, nullptr, {}, 0.0f, 0.0f, 0 },

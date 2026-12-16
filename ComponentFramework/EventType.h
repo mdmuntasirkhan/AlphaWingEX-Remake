@@ -16,6 +16,8 @@ enum class EventType {
     SPAWN_BOT03,          // Bot03 (Jacky): phaseId = kind (0 dash, 1 shielded, 2 pincer pair, 3 standard),
                           //   scale = count (standard only), scrollSpeed = seconds between them (standard only)
     SET_ASTEROID_RATE,    // scale=large interval (s), scrollSpeed=small interval (s)
+    MUSIC_PHASE,          // the game music in the normal level: phaseId 1 = the build (riser), 2 = the beat
+                          //   (FMOD "intensive"; the boss section keeps its own music, see SceneGame_Update)
     BOSS_ENCOUNTER,       
 };
 

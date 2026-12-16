@@ -215,6 +215,8 @@ public:
 
 	// For the health bar
 	Vec3  GetPosition() const { return pos; }
+	static float HitRadiusX() { return kHitRadiusX; }   // the body's hit ellipse (the scene pushes the ship out of it)
+	static float HitRadiusY() { return kHitRadiusY; }
 	float GetHealthFraction() const { return health / kMaxHealth; }
 	float GetHealthTrailFraction() const { return healthTrail / kMaxHealth; }
 	bool  IsOnScreen() const { return active && state != State::DEAD && pos.x < GameConst::kSpawnX - 2.5f; }

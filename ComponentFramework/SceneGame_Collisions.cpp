@@ -127,6 +127,7 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetMissilePositions()[m].y - bot01->GetBot01Positions()[e].y;
             if ((dx*dx)/(0.65f*0.65f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 if (bot01->IsBot01ShieldActive(e)) {
+                    FMOD_manager->PlaySFXEvent(FxSFXShieldHit);   // the missile hits the bot's shield: a shield hit sound
                     MissileHit(bullet->GetMissilePositions()[m]);
                     bullet->RemoveMissileAt(m);
                     break;
@@ -168,6 +169,7 @@ void SceneGame::CollideShotsWithEnemies() {
             float dy = bullet->GetMissilePositions()[m].y - bot03->GetBot03Positions()[e].y;
             if ((dx*dx)/(0.65f*0.65f) + (dy*dy)/(0.35f*0.35f) < 1.0f) {
                 if (bot03->IsBot03ShieldActive(e)) {
+                    FMOD_manager->PlaySFXEvent(FxSFXShieldHit);   // the missile hits the bot's shield: a shield hit sound
                     MissileHit(bullet->GetMissilePositions()[m]);
                     bullet->RemoveMissileAt(m);
                     break;
@@ -478,6 +480,8 @@ void SceneGame::CollideReflectedBullets() {
                     Boom(deathPos, 8);
                     score += 300;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
+                } else {
+                    FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // a bounced bullet that hits but does not kill
                 }
                 hit = true;
             }
@@ -495,6 +499,8 @@ void SceneGame::CollideReflectedBullets() {
                     Boom(deathPos, 5);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
+                } else {
+                    FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // a bounced bullet that hits but does not kill
                 }
                 hit = true;
             }
@@ -512,6 +518,8 @@ void SceneGame::CollideReflectedBullets() {
                     Boom(deathPos, 5);
                     score += 100;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
+                } else {
+                    FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // a bounced bullet that hits but does not kill
                 }
                 hit = true;
             }
@@ -529,6 +537,8 @@ void SceneGame::CollideReflectedBullets() {
                     Boom(deathPos, 3);
                     score += 50;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
+                } else {
+                    FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // a bounced bullet that hits but does not kill
                 }
                 hit = true;
             }
@@ -546,6 +556,8 @@ void SceneGame::CollideReflectedBullets() {
                     Boom(deathPos, 2);
                     score += 25;
                     if (explosionCooldownTimer <= 0.0f) { FMOD_manager->PlaySFXEvent(FxSFXExplosion); explosionCooldownTimer = explosionCooldown; }
+                } else {
+                    FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // a bounced bullet that hits but does not kill
                 }
                 hit = true;
             }
@@ -644,14 +656,13 @@ void SceneGame::CollideBot02() {
                 Vec3 hitPos = bullet->GetPositions()[b];          // where the laser hit (for the spark)
                 bullet->RemoveAt(b);
                 bot02->PushBot02(e, 0.5f, 0.0f);
+                FMOD_manager->PlaySFXEvent(FxSFXLaserHit);   // the hit sound (it was missing for Bot02)
                 if (bot02->DamageBot02(e)) {
                     SpawnShards(deathPos, 8);
                     Boom(deathPos, 8);
                     score += 300;
-                    if (explosionCooldownTimer <= 0.0f) {
-                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
-                        explosionCooldownTimer = explosionCooldown;
-                    }
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);   // Bot02 is a big kill: its explosion always sounds
+                    explosionCooldownTimer = explosionCooldown;
                 } else {
                     particles.HitSparks(hitPos);   // a hit that does not kill: a sharp cold spark (a kill shows only the explosion)
                 }
@@ -678,10 +689,8 @@ void SceneGame::CollideBot02() {
                     SpawnShards(deathPos, 10);
                     Boom(deathPos, 10);
                     score += 300;
-                    if (explosionCooldownTimer <= 0.0f) {
-                        FMOD_manager->PlaySFXEvent(FxSFXExplosion);
-                        explosionCooldownTimer = explosionCooldown;
-                    }
+                    FMOD_manager->PlaySFXEvent(FxSFXExplosion);   // Bot02 is a big kill: its explosion always sounds
+                    explosionCooldownTimer = explosionCooldown;
                 } else {
                     Boom(deathPos, 3);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
@@ -799,6 +808,29 @@ void SceneGame::CollideBoss() {
         if (explosionCooldownTimer <= 0.0f) {
             FMOD_manager->PlaySFXEvent(FxSFXExplosion);
             explosionCooldownTimer = explosionCooldown;
+        }
+    }
+
+    // Touching the boss body (when it is not charging): it is solid and electric. The ship is pushed out of it every
+    // frame it overlaps, and it gets a shock (damage, sparks, a shake and an electric sound) at most every 0.6 s.
+    // Before, the ship could fly right through the boss and nothing happened, only the charge hurt.
+    if (bossSpider && bossSpider->IsAlive() && bossSpider->IsOnScreen() && !deathRewind.Active() &&
+        bossSpider->IsHit(player->GetPosition(), 0.3f)) {
+        const Vec3 bp = bossSpider->GetPosition(), pp = player->GetPosition();
+        float nx = (pp.x - bp.x) / (BossSpider::HitRadiusX() + 0.3f);
+        float ny = (pp.y - bp.y) / (BossSpider::HitRadiusY() + 0.3f);
+        float len = sqrtf(nx * nx + ny * ny);
+        if (len < 0.001f) { nx = -1.0f; ny = 0.0f; len = 1.0f; }   // right in the middle: out to the left
+        nx /= len; ny /= len;
+        player->ApplyImpulse(Vec3(nx * 9.0f, ny * 9.0f, 0.0f));   // pushed out, away from the body
+        if (bossShockTimer <= 0.0f) {
+            bossShockTimer = 0.6f;
+            const Vec3 contact(bp.x + nx * BossSpider::HitRadiusX(), bp.y + ny * BossSpider::HitRadiusY(), pp.z);
+            particles.HitSparks(contact, nx < 0.0f ? -1.0f : 1.0f);
+            particles.HitSparks(pp, nx < 0.0f ? -1.0f : 1.0f);
+            AddShake(0.015f);
+            DamagePlayer(kBossShockDamage);                 // the shield stops it, like every hit
+            FMOD_manager->PlaySFXEvent(FxSFXShieldHit);     // an electric zap
         }
     }
 

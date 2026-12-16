@@ -12,6 +12,8 @@
 //   47 s    "CREATED AND DIRECTED BY MUNTASIR KHAN" (the only place his name is in the roll)
 //   53.5 s  THANK YOU FOR PLAYING
 //   59.3 s  done, right after THANK YOU FOR PLAYING has faded out (no black screen); the title menu fades back in
+//           After the Spider boss (Begin(true)) THE END fades in instead and stays: it is the picture on screen while
+//           the title loads (the screen holds still for a moment there), then the title blends in over it. Done at 61.2 s.
 // SPACE (held) runs it 4 times faster, ESC fades whatever is on screen out quickly and ends. Header only, so the project file needs no new entry.
 
 #include "imgui.h"
@@ -24,7 +26,7 @@
 
 class CreditsRoll {
 public:
-    void Begin() { t = 0.0f; on = true; done = false; skip = -1.0f; }
+    void Begin(bool theEndCard = false) { t = 0.0f; on = true; done = false; skip = -1.0f; theEnd = theEndCard; }
     void Stop()  { on = false; done = false; }
     bool Active() const { return on; }
     bool Done()   const { return done; }   // it has ended (or was skipped); Active stays true until Stop, so nothing behind it moves on
@@ -39,13 +41,26 @@ public:
             t += dt * speed;
             if (canUse && skip < 0.0f && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) skip = 0.0f;   // skip: fade out what is on screen
             if (skip >= 0.0f) skip += dt;
-            if (t >= kEnd || skip >= kSkipFade) { done = true; endedNow = true; }
+            if (theEnd) { if (t >= kEndTheEnd || skip >= kSkipFade + 1.1f) { done = true; endedNow = true; } }
+            else if (t >= kEnd || skip >= kSkipFade) { done = true; endedNow = true; }
         }
 
         const ImVec2 ds = ImGui::GetIO().DisplaySize;
         const float W = ds.x, H = ds.y;
         ImDrawList* dl = ImGui::GetForegroundDrawList();
         const float cx = W * 0.66f;   // the right side: the ship floats on the left
+
+        // THE END (after the Spider boss only): it fades in after THANK YOU FOR PLAYING (or right after an ESC skip)
+        // and stays, also after the roll is done, so it is what holds on screen while the title loads
+        if (theEnd) {
+            const float endA = alpha * (skip >= 0.0f ? Sm((skip - 0.3f) / 0.8f) : Sm((t - 59.3f) / 1.2f));
+            if (endA > 0.01f) {
+                const float s1 = Size(H * 0.06f), s2 = Size(H * 0.018f);
+                const float y = H * 0.44f;
+                Tracked(dl, Big(), s1, cx, y, "THE END", NameCol(endA), s1 * 0.25f, endA);
+                Tracked(dl, Small(), s2, cx, y + s1 * 1.6f, "returning to title", TextCol(0.8f * endA), s2 * 0.3f, 0.8f * endA);
+            }
+        }
 
         // ESC: everything fades out quickly (no black screen)
         if (skip >= 0.0f) alpha *= 1.0f - Sm(skip / kSkipFade);
@@ -111,10 +126,11 @@ private:
     enum Kind { HEAD, ROLE, NAME, SMALL, GAP, LOGO };   // LOGO: the Humber logo (textures/ui/humber_logo_white.png)
     struct Line { Kind kind; const char* a; const char* b; };
 
-    static constexpr float kRoll0 = 4.5f, kRoll1 = 46.0f, kEnd = 59.3f, kSkipFade = 0.5f;
+    static constexpr float kRoll0 = 4.5f, kRoll1 = 46.0f, kEnd = 59.3f, kSkipFade = 0.5f, kEndTheEnd = 61.2f;
     float t = 0.0f;
     bool  on = false, done = false;
     float skip = -1.0f;   // time since ESC was pressed (-1 = not skipped)
+    bool  theEnd = false; // after the Spider boss: THE END stays on screen at the end (see the top of the file)
 
     // Everything in the roll. ROLE = role on the left of the middle line, name on the right.
     // (inside a function, so it builds in C++14 as well as C++17)

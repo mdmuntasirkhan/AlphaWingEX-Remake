@@ -40,7 +40,7 @@ void SceneGame::ApplySaveToWorld() {
 
 // The music volume of the two tracks: the saved music volume times how far each one is faded in (title theme, then the game music)
 void SceneGame::ApplyMusicGains() {
-    if (bgmPlayer) SDL_SetAudioStreamGain(bgmPlayer, musicVolume * titleMusicGain);
+    MusicCarry::SetGain(musicVolume * titleMusicGain);   // the title theme plays on MusicCarry (above the scenes)
     if (FMOD_manager) FMOD_manager->SetBGMVolume(musicVolume * gameMusicGain);
 }
 

@@ -41,6 +41,7 @@
 #include "ShipShatter.h"     // the equipped ship cut into pieces, for the death rewind
 #include "DeathRewind.h"     // the death: the ship breaks, time rewinds, the ship rebuilds, RETRY before the jump
 #include "CreditsRoll.h"     // the end credits after the Spider boss
+#include "MusicCarry.h"      // the title theme on a music player above the scenes (no break when the scene changes)
 #include "KeysWidget.h"      // the controls on screen, next to the P key
 #include <vector>
 #include <memory>
@@ -289,7 +290,13 @@ private:
 	// Audio — streams are borrowed from soundManager, not owned here
 	SoundManager* soundManager;
 	SDL_AudioStream* bgmPlayer;
-	Sound*           titleTheme = nullptr;   // the Alpha Wing EX theme: plays on the title through bgmPlayer, gone when the game starts
+	Sound*           titleTheme = nullptr;   // (not used any more: the title theme plays on MusicCarry)
+	bool             titleMusicCarried = false;   // the theme was still playing from the end credits when this title started
+	bool             musicPhase2 = false;         // the game music's phase (FMOD "intensive"), with a gap between the switch points
+	float            musicPhaseHold = 0.0f;       // seconds before the music phase may switch again
+	float            bossShockTimer = 0.0f;       // the boss body shocks the ship at most every 0.6 s (SceneGame_Collisions)
+	static constexpr float kBossShockDamage = 15.0f;   // one shock from touching the boss body
+	int              levelMusicPhase = 1;         // the normal level's music, set by MUSIC_PHASE events: 1 build (riser), 2 beat
 	float            titleMusicGain = 0.0f;  // 0 to 1, how loud the title theme is (the title sets it)
 	float            gameMusicGain  = 1.0f;  // 0 to 1, how loud the FMOD game music is (1 when there is no title)
 	bool             gameMusicStarted = false;

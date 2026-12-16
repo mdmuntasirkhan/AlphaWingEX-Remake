@@ -4,9 +4,7 @@
 
 #include "SceneGameShared.h"
 
-// Set when the end credits go back to the title: the next title keeps its theme at full volume (no silent gap).
-// (static, so it lives on while the scene is rebuilt)
-static bool musicFromCredits = false;
+
 #include <algorithm>
 
 // Update
@@ -45,20 +43,18 @@ void SceneGame::Update(const float frameDt) {
 
         // The music: the theme plays on the title and fades out when the pilot starts, and the game music starts from its
         // beginning at that moment and fades in while the title flies into the game
-        if (titleTheme && titleTheme->IsLoaded() && bgmPlayer &&
-            SDL_GetAudioStreamQueued(bgmPlayer) < (int)titleTheme->GetLength())
-            titleTheme->Play(bgmPlayer);                                       // keeps the theme looping
+        MusicCarry::Feed();                                                     // keeps the theme looping (MusicCarry.h)
         if (!gameMusicStarted && titleShot->GetState() == TitleShot::State::TRANSITION) {
             FMOD_manager->PlayBGMEvent(FxMainTheme);
             gameMusicStarted = true;
         }
         titleMusicGain = titleShot->TitleMusicGain();
         gameMusicGain  = titleShot->GameMusicGain();
-        // right after the end credits the theme is already playing, so the title keeps it at full volume
-        // instead of fading it in from silence (until the pilot starts, then the normal fade to the game music)
-        if (musicFromCredits) {
+        // right after the end credits the theme is still playing (it lives above the scenes, MusicCarry.h), so the title
+        // keeps it at full volume instead of fading it in from silence (until the pilot starts, then the normal fade)
+        if (titleMusicCarried) {
             if (titleShot->GetState() == TitleShot::State::TITLE) titleMusicGain = 1.0f;
-            else musicFromCredits = false;
+            else titleMusicCarried = false;
         }
         ApplyMusicGains();
         return;
@@ -66,11 +62,8 @@ void SceneGame::Update(const float frameDt) {
 
     // The title is over: the theme is gone and the game music is at full volume
     // (not during the end credits: there the theme is back on purpose, StartEndCredits)
-    if (titleTheme && !endCredits.Active()) {
-        if (bgmPlayer) SDL_ClearAudioStream(bgmPlayer);
-        titleTheme->OnDestroy();
-        delete titleTheme;
-        titleTheme = nullptr;
+    if (MusicCarry::IsPlaying() && !endCredits.Active()) {
+        MusicCarry::Stop();
         titleMusicGain = 0.0f;
         gameMusicGain  = 1.0f;
         if (!gameMusicStarted) { FMOD_manager->PlayBGMEvent(FxMainTheme); gameMusicStarted = true; }
@@ -116,13 +109,31 @@ void SceneGame::Update(const float frameDt) {
         }
     }
 
-    // Under half health the music moves to its second phase
-    FMOD_manager->setBGMintiensive(player->GetHealth() <= player->GetMaxHealth() / 2 ? FxPhase2 : FxPhase1);
+    // The music. In the normal level the level timeline decides it (MUSIC_PHASE events in Level01Script): the build with
+    // its riser in the calm parts, and the beat drops when the action starts, like a DJ. Before, the beat only came
+    // under half health, so a player who played well never heard it. The boss section keeps its music as it was:
+    // under half health the music moves to its second phase. With health regeneration the health goes up and down
+    // across the half line all the time, and every crossing told FMOD to switch again, so a riser could be cut off
+    // and the beat came in off the grid. Now: phase 2 below 50 percent, back to phase 1 only above 65 percent,
+    // and a phase always stays at least 8 seconds, so a riser always gets to finish into its beat.
+    {
+        const float hp = player->GetHealth(), maxHp = player->GetMaxHealth();
+        musicPhaseHold = std::max(0.0f, musicPhaseHold - frameDt);
+        if (musicPhaseHold <= 0.0f) {
+            if (!musicPhase2 && hp <= maxHp * 0.50f)     { musicPhase2 = true;  musicPhaseHold = 8.0f; }
+            else if (musicPhase2 && hp >= maxHp * 0.65f) { musicPhase2 = false; musicPhaseHold = 8.0f; }
+        }
+        if (bossEncounter->IsActive())
+            FMOD_manager->setBGMintiensive(musicPhase2 ? FxPhase2 : FxPhase1);            // the boss: as before
+        else
+            FMOD_manager->setBGMintiensive(levelMusicPhase >= 2 ? FxPhase2 : FxPhase1);    // the normal level: the timeline
+    }
     FMOD_manager->Update();
 
     // Cooldown timers
     if (explosionCooldownTimer > 0.0f)
         explosionCooldownTimer -= deltaTime;
+    if (bossShockTimer > 0.0f) bossShockTimer -= deltaTime;   // the boss body's shock can come again
     if (shieldHitCooldownTimer > 0.0f)
         shieldHitCooldownTimer -= deltaTime;
 
@@ -565,7 +576,7 @@ void SceneGame::UpdateDeathRewind(const float frameDt) {
 
 // The end credits start: no more input, no HUD (DrawGui), the ship starts to glide to the left quarter
 void SceneGame::StartEndCredits() {
-    endCredits.Begin();
+    endCredits.Begin(true);   // with THE END at the end, which holds on screen while the title loads
     endCreditsFrom    = player->GetPosition();
     endCreditsTime    = 0.0f;
     endCreditsLeaving = false;
@@ -573,17 +584,10 @@ void SceneGame::StartEndCredits() {
     SaveGame();
     // The music of the ending: the game music fades out and the title theme (the Alpha Wing EX remix) fades in
     // over the first seconds of the credits, so the game ends on the theme and the title can carry it on.
-    if (!titleTheme) {
-        titleTheme = new Sound("audio/music/AlphaWing-MainTheme.wav");
-        titleTheme->OnCreate();
-        if (bgmPlayer && titleTheme->IsLoaded()) {
-            SDL_ClearAudioStream(bgmPlayer);
-            titleMusicGain = 0.0f;
-            ApplyMusicGains();
-            titleTheme->Play(bgmPlayer);
-            titleTheme->Play(bgmPlayer);
-        }
-    }
+    // (it plays on MusicCarry, the music player above the scenes, so it keeps going when the title is loaded)
+    titleMusicGain = 0.0f;
+    ApplyMusicGains();
+    MusicCarry::Start();
 }
 
 // While the credits roll: the sky keeps moving, the particles finish, the ship floats where the title leaves it.
@@ -614,9 +618,7 @@ void SceneGame::UpdateEndCredits(const float frameDt) {
     player->SetPresentationPose(p, 4.0f * sinf(endCreditsTime * 0.75f), 0.0f, frameDt);
     if (FMOD_manager) FMOD_manager->Update();
     // the music: the game music fades out and the title theme fades in over 4 s, and the theme keeps looping
-    if (titleTheme && titleTheme->IsLoaded() && bgmPlayer &&
-        SDL_GetAudioStreamQueued(bgmPlayer) < (int)titleTheme->GetLength())
-        titleTheme->Play(bgmPlayer);
+    MusicCarry::Feed();
     {
         const float m = std::min(1.0f, endCreditsTime / 4.0f);
         const float s = m * m * (3.0f - 2.0f * m);
@@ -626,7 +628,6 @@ void SceneGame::UpdateEndCredits(const float frameDt) {
     }
     if (endCredits.Done() && !endCreditsLeaving) {
         endCreditsLeaving = true;
-        musicFromCredits = true;                    // the title that comes next starts its theme at full volume (no silent gap)
         SceneSwitcher::Request(GameScene::GAME);   // back to the title, the same way as the Escape menu
     }
 }

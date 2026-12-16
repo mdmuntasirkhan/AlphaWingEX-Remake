@@ -298,6 +298,8 @@ bool SceneGame::OnCreate() {
         bot01->TriggerWave(shielded ? Bot01WaveType::SHIELDED : Bot01WaveType::STANDARD,
                            count, interval);
     });
+    // MUSIC_PHASE: the level decides the music (build in the calm parts, the beat drops when the action starts)
+    levelDirector->SetMusicCallback([this](int phase) { levelMusicPhase = phase; });
     levelDirector->SetBot01PincerCallback([this]() {
         bot01->TriggerWave(Bot01WaveType::PINCER, 2, 0.0f);
     });
@@ -377,14 +379,12 @@ bool SceneGame::OnCreate() {
 
         // The title music: the Alpha Wing EX theme on the music stream. Two copies are queued so the loop is seamless
         // (Update queues another one before they run out). It starts silent and fades up with the title.
-        titleTheme = new Sound("audio/music/AlphaWing-MainTheme.wav");
-        titleTheme->OnCreate();
-        if (bgmPlayer && titleTheme->IsLoaded()) {
-            titleMusicGain = 0.0f;
-            ApplyMusicGains();
-            titleTheme->Play(bgmPlayer);
-            titleTheme->Play(bgmPlayer);
-        }
+        // It plays on MusicCarry (MusicCarry.h), a music player above the scenes: if the end credits are still playing
+        // the theme, it simply carries on at full volume, with no break while this scene was loading.
+        titleMusicCarried = MusicCarry::IsPlaying();
+        titleMusicGain = titleMusicCarried ? 1.0f : 0.0f;
+        ApplyMusicGains();
+        MusicCarry::Start();
     }
 
     return true;
