@@ -23,55 +23,49 @@
 // ============================================================
 
 std::vector<LevelEvent> Level01Script::GetEvents() const {
+    // About 2:10 to the Spider boss. Few enemies, one moment at a time: never more than two bots on screen,
+    // and every encounter gets 15 to 20 seconds, so there is time to see what each enemy does and to fight it.
+    // The bots hover in front of the player at a distance and leave after about 10 seconds (Bot01.cpp, Bot03.cpp).
+    //
+    // Good to know when changing it:
+    //  - A new Bot01 wave stops the Bot01 wave before it if that one is still spawning (same for Bot03).
+    //  - SHIELDED, PINCER and Bot03 waves spawn right away. A STANDARD wave's first bot comes after one interval.
+    //  - SPAWN_BOT03: phaseId = kind (0 dash, 1 shielded, 2 pincer pair, 3 standard).
+    //  - Phase 3 (Bot02's moment) pauses new Bot01s, Bot03s and asteroids, phase 4 lets them come again.
+    using E = EventType;
     return {
+        // ---- 0:00  warp in. The first 15 seconds are only asteroids, a few more than usual: time to learn the HUD,
+        //            aiming and shooting on rocks before anything shoots back
+        {   0.0f, E::WARP_ENTER,           {}, nullptr, {}, 0.0f, 0.0f, 0 },
+        {   0.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 2.4f, 1.5f, 0 },
+        {  15.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 3.2f, 2.0f, 0 },   // back to the normal amount once the bots come
 
-        // ============================================================
-        //  ASTEROIDS
-        //  SET_ASTEROID_RATE — scale=large spawn interval (s), scrollSpeed=small spawn interval (s)
-        //  Lower number = more asteroids. Change mid-level to ramp up density.
-        // ============================================================
-        // Opening hyperspace jump — scene opens at peak warp speed, decelerates to normal
-        { 0.0f,   EventType::WARP_ENTER,        {}, nullptr, {}, 0.0f, 0.0f, 0 },
+        // ---- 0:15  the first bots: two Bot01s, 3 seconds apart
+        {  12.0f, E::SPAWN_BOT01_GROUP,    {}, nullptr, {}, 2.0f, 3.0f, 0 },   // the first one comes one interval later, at 0:15
 
-        { 0.0f, EventType::SET_ASTEROID_RATE, {}, nullptr, {}, 3.2f, 2.0f, 0 }, // opening density
+        // ---- 0:30  Jacky's Bot03, the dasher, alone
+        {  30.0f, E::SPAWN_BOT03,          {}, nullptr, {}, 1.0f, 0.0f, 0 },
 
-        // ============================================================
-        //  BOT01 WAVES
-        //  SPAWN_BOT01_GROUP    — standard bots (no shield)
-        //  SPAWN_BOT01_SHIELDED — shielded bots (activate shield when missile is near)
-        //  scale       = number of bots to spawn
-        //  scrollSpeed = seconds between each individual spawn (0 = all at once)
-        // ============================================================
-        { 40.0f,  EventType::SPAWN_BOT01_GROUP,    {}, nullptr, {}, 5.0f, 10.0f, 0 }, // 5 bots, one every 10 s
-        { 95.0f,  EventType::SPAWN_BOT01_SHIELDED, {}, nullptr, {}, 1.0f,  0.0f, 0 }, // 1 shielded bot
-        { 145.0f, EventType::SPAWN_BOT01_GROUP,    {}, nullptr, {}, 3.0f,  8.0f, 0 }, // 3 bots, one every 8 s
-        { 165.0f, EventType::SPAWN_BOT01_SHIELDED, {}, nullptr, {}, 1.0f,  0.0f, 0 }, // 1 shielded bot
+        // ---- 0:47  a Bot01 pincer: one at the top, one at the bottom
+        {  47.0f, E::SPAWN_BOT01_PINCER,   {}, nullptr, {}, 0.0f, 0.0f, 0 },
 
-        // ============================================================
-        //  BOT02
-        //  SPAWN_BOT02 — spawns a Bot02 pair at the given time.
-        //  Pair stays until both are killed. Add another SPAWN_BOT02
-        //  below if you want a second appearance later in the level.
-        //  The PHASE_CHANGE events at 115/140 pause Bot01+asteroids
-        //  during the Bot02 intro window — adjust them together.
-        // ============================================================
-        { 115.0f, EventType::PHASE_CHANGE, {}, nullptr, {}, 0.0f, 0.0f, 3 }, // pause Bot01+asteroids
-        { 115.0f, EventType::SPAWN_BOT02,  {}, nullptr, {}, 0.0f, 0.0f, 0 }, // Bot02 appears
-        { 140.0f, EventType::PHASE_CHANGE, {}, nullptr, {}, 0.0f, 0.0f, 4 }, // resume Bot01+asteroids
+        // ---- 1:02  Bot03 with the electric shield (time the missiles around it)
+        {  62.0f, E::SPAWN_BOT03,          {}, nullptr, {}, 1.0f, 0.0f, 1 },
 
-        // ============================================================
-        //  ENVIRONMENT GEOMETRY
-        //  SPAWN_ENV_CHUNK — a Blender OBJ mesh that scrolls left through the scene.
-        //  position.y  = vertical spawn position (±6 = top/bottom of screen)
-        //  color       = Vec3(R, G, B) tint   scale = visual size   scrollSpeed = units/s leftward
-        // ============================================================
-        // { 5.0f, EventType::SPAWN_ENV_CHUNK, Vec3(15.0f, 0.0f, -10.0f), "meshes/level01_rock.obj", Vec3(0.5f, 0.5f, 0.6f), 1.0f, 1.5f },
-        //BossSpider
-        // (2026-12-12: the boss moved from 170 s to 210 s, so the sky can show every kind of planet first.
-        //  170 to 210 s is free for new enemy waves.)
-        { 210.0f, EventType::BOSS_ENCOUNTER, {}, nullptr, {}, 0.0f, 0.0f, 0 },
-        // Exit hyperspace jump — normal speed accelerates to peak, transitioning to Level 02
-        { 220.0f, EventType::WARP_EXIT,         {}, nullptr, {}, 0.0f, 0.0f, 0 },
+        // ---- 1:18  Bot02's moment: nothing else comes for 20 seconds
+        {  78.0f, E::PHASE_CHANGE,         {}, nullptr, {}, 0.0f, 0.0f, 3 },
+        {  78.0f, E::SPAWN_BOT02,          {}, nullptr, {}, 0.0f, 0.0f, 0 },
+        {  98.0f, E::PHASE_CHANGE,         {}, nullptr, {}, 0.0f, 0.0f, 4 },
 
+        // ---- 1:40  the last fight: a dasher, then a shielded Bot01 six seconds later
+        { 100.0f, E::SPAWN_BOT03,          {}, nullptr, {}, 1.0f, 0.0f, 0 },
+        { 106.0f, E::SPAWN_BOT01_SHIELDED, {}, nullptr, {}, 1.0f, 0.0f, 0 },
+
+        // ---- 1:58  a breather: the rocks thin out before the boss
+        { 118.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 4.5f, 3.0f, 0 },
+
+        // ---- 2:06  the Spider boss (it starts 4 seconds later, about 2:10)
+        { 126.0f, E::BOSS_ENCOUNTER,       {}, nullptr, {}, 0.0f, 0.0f, 0 },
+        { 136.0f, E::WARP_EXIT,            {}, nullptr, {}, 0.0f, 0.0f, 0 },
     };
 }

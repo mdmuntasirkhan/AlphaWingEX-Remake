@@ -16,6 +16,9 @@
     <ClCompile Include="Bot02.cpp">
       <Filter>Character\Enemy</Filter>
     </ClCompile>
+    <ClCompile Include="Bot03.cpp">
+      <Filter>Character\Enemy</Filter>
+    </ClCompile>
     <ClCompile Include="Body.cpp">
       <Filter>Character</Filter>
     </ClCompile>
@@ -173,6 +176,9 @@
       <Filter>Character\Player</Filter>
     </ClInclude>
     <ClInclude Include="Bot02.h">
+      <Filter>Character\Enemy</Filter>
+    </ClInclude>
+    <ClInclude Include="Bot03.h">
       <Filter>Character\Enemy</Filter>
     </ClInclude>
     <ClInclude Include="Bot01.h">

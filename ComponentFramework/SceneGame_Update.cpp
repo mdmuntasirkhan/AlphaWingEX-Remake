@@ -3,6 +3,10 @@
 // Brief:  SceneGame: one frame of the game. Update() runs the steps in order.
 
 #include "SceneGameShared.h"
+
+// Set when the end credits go back to the title: the next title keeps its theme at full volume (no silent gap).
+// (static, so it lives on while the scene is rebuilt)
+static bool musicFromCredits = false;
 #include <algorithm>
 
 // Update
@@ -50,12 +54,19 @@ void SceneGame::Update(const float frameDt) {
         }
         titleMusicGain = titleShot->TitleMusicGain();
         gameMusicGain  = titleShot->GameMusicGain();
+        // right after the end credits the theme is already playing, so the title keeps it at full volume
+        // instead of fading it in from silence (until the pilot starts, then the normal fade to the game music)
+        if (musicFromCredits) {
+            if (titleShot->GetState() == TitleShot::State::TITLE) titleMusicGain = 1.0f;
+            else musicFromCredits = false;
+        }
         ApplyMusicGains();
         return;
     }
 
     // The title is over: the theme is gone and the game music is at full volume
-    if (titleTheme) {
+    // (not during the end credits: there the theme is back on purpose, StartEndCredits)
+    if (titleTheme && !endCredits.Active()) {
         if (bgmPlayer) SDL_ClearAudioStream(bgmPlayer);
         titleTheme->OnDestroy();
         delete titleTheme;
@@ -218,6 +229,8 @@ void SceneGame::Update(const float frameDt) {
     bool bossFlowActive = bossEncounter->IsActive();
     bool asteroidsSpawning = !bossTestMode && !bossFlowActive && (currentPhase < 3 || currentPhase >= 4);
     bot01->SetSpawningEnabled(currentPhase != 3 && !bossFlowActive);
+    bot03->SetSpawningEnabled(currentPhase != 3 && !bossFlowActive);
+    bot03->SetReturnEnabled(!bossFlowActive);   // the dasher keeps coming back until it is killed, but not into the boss fight
     asteroid->SetSpawningEnabled(asteroidsSpawning);
 
     // Save on each life lost
@@ -309,6 +322,7 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
             const Vec3 noVel(0.0f, 0.0f, 0.0f);
             const Vec3 asteroidVel(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f);
             const Vec3 bot01Vel(-bot01->GetBot01Speed(), 0.0f, 0.0f);
+            const Vec3 bot03Vel(-bot03->GetBot03Speed(), 0.0f, 0.0f);
             // hp and maxHp are only for the readout next to the reticle
             for (int i = 0; i < (int)asteroid->GetAsteroidPositions().size(); i++)
                 candidates.push_back({ asteroid->GetAsteroidPositions()[i], asteroidVel, 0.30f, TargetingSystem::Kind::ASTEROID,
@@ -316,6 +330,9 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
             for (int i = 0; i < (int)bot01->GetBot01Positions().size(); i++)
                 candidates.push_back({ bot01->GetBot01Positions()[i], bot01Vel, 0.28f, TargetingSystem::Kind::BOT01,
                                        bot01->GetHP(i), Bot01::GetMaxHP() });
+            for (int i = 0; i < (int)bot03->GetBot03Positions().size(); i++)
+                candidates.push_back({ bot03->GetBot03Positions()[i], bot03Vel, 0.28f, TargetingSystem::Kind::BOT03,
+                                       bot03->GetHP(i), Bot03::GetMaxHP() });
             for (int i = 0; i < (int)bot02->GetPositions().size(); i++)
                 candidates.push_back({ bot02->GetPositions()[i], noVel, 0.38f, TargetingSystem::Kind::BOT02,
                                        bot02->GetHP(i), Bot02::GetMaxHP() });
@@ -339,7 +356,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
         bullet->Update(deltaTime,
             asteroid->GetAsteroidPositions(), Vec3(-asteroid->GetAsteroidSpeed(), 0.0f, 0.0f),
             bot01->GetBot01Positions(),       Vec3(-bot01->GetBot01Speed(), 0.0f, 0.0f),
-            bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f));
+            bot02Targets,                     Vec3(0.0f, 0.0f, 0.0f),
+            bot03->GetBot03Positions(),       Vec3(-bot03->GetBot03Speed(), 0.0f, 0.0f));
         asteroid->Update(deltaTime);
         // the burning rock pieces: the asteroid's burn state machine says where fire is, the particles draw it
         for (const Asteroid::FireEvent& e : asteroid->GetFireEvents()) {
@@ -354,6 +372,8 @@ void SceneGame::UpdateWorld(const float deltaTime, const float playerDt) {
         asteroid->GetFireEvents().clear();
         bot01->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
         bot01->UpdateShields(deltaTime, bullet->GetMissilePositions());
+        bot03->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
+        bot03->UpdateShields(deltaTime, bullet->GetMissilePositions());   // the electric shield comes up when a missile gets close
         bot02->Update(deltaTime, player->GetPosition().x, player->GetPosition().y);
 
         // The boss section: the corridor, the warning, the fight, the ending
@@ -551,6 +571,19 @@ void SceneGame::StartEndCredits() {
     endCreditsLeaving = false;
     player->SetInputEnabled(false);
     SaveGame();
+    // The music of the ending: the game music fades out and the title theme (the Alpha Wing EX remix) fades in
+    // over the first seconds of the credits, so the game ends on the theme and the title can carry it on.
+    if (!titleTheme) {
+        titleTheme = new Sound("audio/music/AlphaWing-MainTheme.wav");
+        titleTheme->OnCreate();
+        if (bgmPlayer && titleTheme->IsLoaded()) {
+            SDL_ClearAudioStream(bgmPlayer);
+            titleMusicGain = 0.0f;
+            ApplyMusicGains();
+            titleTheme->Play(bgmPlayer);
+            titleTheme->Play(bgmPlayer);
+        }
+    }
 }
 
 // While the credits roll: the sky keeps moving, the particles finish, the ship floats where the title leaves it.
@@ -580,8 +613,20 @@ void SceneGame::UpdateEndCredits(const float frameDt) {
                  to.z);
     player->SetPresentationPose(p, 4.0f * sinf(endCreditsTime * 0.75f), 0.0f, frameDt);
     if (FMOD_manager) FMOD_manager->Update();
+    // the music: the game music fades out and the title theme fades in over 4 s, and the theme keeps looping
+    if (titleTheme && titleTheme->IsLoaded() && bgmPlayer &&
+        SDL_GetAudioStreamQueued(bgmPlayer) < (int)titleTheme->GetLength())
+        titleTheme->Play(bgmPlayer);
+    {
+        const float m = std::min(1.0f, endCreditsTime / 4.0f);
+        const float s = m * m * (3.0f - 2.0f * m);
+        titleMusicGain = s;
+        gameMusicGain  = 1.0f - s;
+        ApplyMusicGains();
+    }
     if (endCredits.Done() && !endCreditsLeaving) {
         endCreditsLeaving = true;
+        musicFromCredits = true;                    // the title that comes next starts its theme at full volume (no silent gap)
         SceneSwitcher::Request(GameScene::GAME);   // back to the title, the same way as the Escape menu
     }
 }

@@ -141,6 +141,7 @@ void SceneGame::Render() const {
         levelDirector->Render(shader, projectionMatrix, viewMatrix);
         asteroid->Render(shader, projectionMatrix, viewMatrix);
         bot01->Render(shader, projectionMatrix, viewMatrix);
+        bot03->Render(shader, projectionMatrix, viewMatrix);
         bot02->Render(shader, projectionMatrix, viewMatrix);
         if (bossSpider) bossSpider->Render(shader, projectionMatrix, viewMatrix);
         if (bossBullets) bossBullets->Render(shader, projectionMatrix, viewMatrix);
@@ -541,6 +542,11 @@ void SceneGame::DrawGui() {
     const bool haveShield = hudRenderer->GetShieldEllipse(sx, sy, srx, sry);
     if (!gameOver && haveShield)
         shieldFx.Draw(bg, ImVec2(sx, sy), srx, sry);        // electricity around the shield
+    // Bot03's electric shield, the same electricity as the player's (only while its shield is up)
+    if (!environment->IsWarpActive() && !TitleOn()) {
+        bot01->DrawShieldFx(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
+        bot03->DrawShieldFx(ImGui::GetBackgroundDrawList(), projectionMatrix, viewMatrix);
+    }
     if (haveShield && healthEnd >= ringStart) {
         // Two pieces, each grows out of the ship on its own: the health bar (first in the list), then the shield bar with its electricity (the rest)
         HudAssemble::Fly(bg, ringStart, hudAssemble.Get(HudAssemble::HEALTH), ImVec2(sx, sy), healthEnd);

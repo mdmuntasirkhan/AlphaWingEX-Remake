@@ -5,12 +5,14 @@
 
 #include "SceneGameShared.h"
 #include "MeshPaths.h"
+#include <algorithm>
 
 SceneGame::SceneGame(bool bossTestMode_) :
     levelDirector{ nullptr },
     player{ nullptr },
     asteroid{ nullptr },
     bot01{ nullptr },
+    bot03{ nullptr },
     bot02{ nullptr },
     bossSpider{ nullptr },
     bossBullets{ nullptr },
@@ -85,6 +87,13 @@ bool SceneGame::OnCreate() {
     }
 
     // Bot01
+    // Bot03 (Jacky): the same mesh as Bot01, drawn red; it dashes or carries the electric shield
+    bot03 = new Bot03();
+    if (bot03->OnCreate(MeshPath::kBot01, MeshPath::kAsteroid) == false) {
+        std::cout << "Bot03 failed to load!\n";
+        return false;
+    }
+
     bot01 = new Bot01();
     if (bot01->OnCreate(MeshPath::kBot01,
         MeshPath::kAsteroid) == false) {
@@ -289,9 +298,17 @@ bool SceneGame::OnCreate() {
         bot01->TriggerWave(shielded ? Bot01WaveType::SHIELDED : Bot01WaveType::STANDARD,
                            count, interval);
     });
+    levelDirector->SetBot01PincerCallback([this]() {
+        bot01->TriggerWave(Bot01WaveType::PINCER, 2, 0.0f);
+    });
     levelDirector->SetBot02Callback([this]() {
         if (bot02->GetCount() == 0)
             bot02->Spawn(player->GetPosition().y);
+    });
+    // SPAWN_BOT03: phaseId picks the kind (0 dash, 1 shielded, 2 pincer pair, 3 standard), scale = how many, scrollSpeed = seconds between them
+    levelDirector->SetBot03Callback([this](int kind, int count, float interval) {
+        static const Bot03WaveType kinds[4] = { Bot03WaveType::DASH, Bot03WaveType::SHIELDED, Bot03WaveType::PINCER, Bot03WaveType::STANDARD };
+        bot03->TriggerWave(kinds[std::max(0, std::min(3, kind))], std::max(1, count), interval);
     });
     levelDirector->SetAsteroidCallback([this](float largeInterval, float smallInterval) {
         asteroid->SetSpawnRates(largeInterval, smallInterval);
@@ -322,6 +339,7 @@ bool SceneGame::OnCreate() {
     hudCtx.levelDirector     = levelDirector;
     hudCtx.asteroid          = asteroid;
     hudCtx.bot01             = bot01;
+    hudCtx.bot03             = bot03;
     hudCtx.bot02             = bot02;
     hudCtx.bgmPlayer         = bgmPlayer;
     hudCtx.sfxPlayer         = sfxPlayer;
@@ -438,6 +456,11 @@ void SceneGame::OnDestroy() {
     bot01->OnDestroy();
     delete bot01;
     bot01 = nullptr;
+    if (bot03) {
+        bot03->OnDestroy();
+        delete bot03;
+        bot03 = nullptr;
+    }
 
     bot02->OnDestroy();
     delete bot02;

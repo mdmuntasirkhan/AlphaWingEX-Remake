@@ -15,7 +15,8 @@ enum class MissileTargetType {
 	NONE,
 	ASTEROID,
 	BOT01,
-	BOT02
+	BOT02,
+	BOT03
 };
 
 class Bullet {
@@ -83,6 +84,7 @@ private:
 		const std::vector<Vec3>& asteroidPositions,
 		const std::vector<Vec3>& bot01Positions,
 		const std::vector<Vec3>& bot02Positions,
+		const std::vector<Vec3>& bot03Positions,
 		MissileTargetType& outType, int& outIndex) const;
 
 public:
@@ -95,7 +97,8 @@ public:
 	void Update(float deltaTime,
 				const std::vector<Vec3>& asteroidPositions, const Vec3& asteroidVelocity,
 				const std::vector<Vec3>& bot01Positions,   const Vec3& bot01Velocity,
-				const std::vector<Vec3>& bot02Positions,   const Vec3& bot02Velocity);
+				const std::vector<Vec3>& bot02Positions,   const Vec3& bot02Velocity,
+				const std::vector<Vec3>& bot03Positions = {}, const Vec3& bot03Velocity = {0.0f, 0.0f, 0.0f});
 	void Render(Shader* shader,
 				const Matrix4& projectionMatrix,
 				const Matrix4& viewMatrix) const;

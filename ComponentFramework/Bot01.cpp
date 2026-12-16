@@ -5,6 +5,7 @@
 #include <glew.h>
 #include <cstdlib>
 #include <cmath>
+#include <algorithm>
 #include <iostream>
 
 // Wave cycle table — STANDARD (5-bot) → PINCER (top+bottom pair) → SHIELDED (missile-blocker)
@@ -98,6 +99,8 @@ void Bot01::OnDestroy() {
 	bot01ShieldOnCooldown.clear();
 	bot01ShieldTimer.clear();
 	bot01ShieldCooldownTimer.clear();
+	bot01Ages.clear();
+	bot01ShieldFx.clear();
 	debris.clear();
 }
 
@@ -113,6 +116,8 @@ void Bot01::SpawnBot01(float x, float y, bool hasShield) {
 	bot01ShieldOnCooldown.push_back(false);
 	bot01ShieldTimer.push_back(0.0f);
 	bot01ShieldCooldownTimer.push_back(0.0f);
+	bot01Ages.push_back(0.0f);
+	bot01ShieldFx.emplace_back();
 }
 
 void Bot01::Update(float deltaTime, float playerX, float playerY) {
@@ -129,7 +134,7 @@ void Bot01::Update(float deltaTime, float playerX, float playerY) {
 			}
 		} else if (currentWaveType == Bot01WaveType::SHIELDED) {
 			if (waveSpawned == 0) {
-				float spawnY = -3.5f + (rand() % 701) / 100.0f;
+				float spawnY = SpreadY();
 				SpawnBot01(GameConst::kSpawnX, spawnY, true);
 				waveSpawned = 1;
 			}
@@ -138,7 +143,7 @@ void Bot01::Update(float deltaTime, float playerX, float playerY) {
 			bot01SpawnTimer += deltaTime;
 			if (bot01SpawnTimer >= bot01SpawnInterval) {
 				bot01SpawnTimer = 0.0f;
-				float spawnY = -3.5f + (rand() % 701) / 100.0f;
+				float spawnY = SpreadY();
 				SpawnBot01(GameConst::kSpawnX, spawnY, false);
 				waveSpawned++;
 			}
@@ -151,15 +156,32 @@ void Bot01::Update(float deltaTime, float playerX, float playerY) {
 		bot01XKnockbackVels[i] *= expf(-kKnockbackDecay * deltaTime);
 		if (fabsf(bot01XKnockbackVels[i]) < 0.01f) bot01XKnockbackVels[i] = 0.0f;
 
-		// Shielded bots hover at standoff range (4.5 units right of player) — they don't
-		// close in while the shield is up. Standard bots use arrival steering to close in.
+		// Every bot keeps its distance: it flies in, then hovers in front of the player (about 5 units to the
+		// right), following the player up and down, so there is time to see what it does and to fight it.
+		// After kStayTime seconds it gives up and flies off to the left, so the screen never fills up.
+		// Bots also push away from each other a little, so they never fly inside one another.
 		static constexpr float kSlowingRadius  = 14.0f;
-		static constexpr float kStandoffX      = 4.5f;
-		float targetX = bot01HasShield[i] ? playerX + kStandoffX : playerX;
-		float farSpd  = bot01HasShield[i] ? 5.0f : 7.0f;
-		float nearSpd = bot01HasShield[i] ? 0.3f : 0.6f;
+		static constexpr float kStandoffX      = 5.0f;    // how far in front of the player it hovers
+		static constexpr float kStayTime       = 10.0f;   // seconds before it leaves
+		static constexpr float kSeparation     = 2.6f;    // bots closer than this push apart (clearly one above the other)
+		bot01Ages[i] += deltaTime;
+		const bool leaving = bot01Ages[i] > kStayTime + (bot01HasShield[i] ? 2.0f : 0.0f);
+		float targetX = leaving ? GameConst::kCullX - 5.0f : playerX + kStandoffX + (bot01HasShield[i] ? 0.5f : 0.0f);
+		float farSpd  = leaving ? 6.0f : (bot01HasShield[i] ? 5.0f : 7.0f);
+		float nearSpd = leaving ? 6.0f : (bot01HasShield[i] ? 0.3f : 0.6f);
 		float dx   = targetX - bot01Positions[i].x;
 		float dy   = playerY - bot01Positions[i].y;
+		// the push away from the other bots
+		for (int j = 0; j < (int)bot01Positions.size(); j++) {
+			if (j == i) continue;
+			const float sx = bot01Positions[i].x - bot01Positions[j].x, sy = bot01Positions[i].y - bot01Positions[j].y;
+			const float d = sqrtf(sx * sx + sy * sy);
+			if (d < kSeparation && d > 0.0001f) {
+				const float k = (kSeparation - d) / kSeparation * 14.0f * deltaTime;
+				bot01XVelocities[i] += sx / d * k;
+				bot01YVelocities[i] += sy / d * k * 2.2f;   // mostly up and down, so they spread over the height
+			}
+		}
 		float dist = sqrtf(dx * dx + dy * dy);
 		float t    = dist / kSlowingRadius;
 		if (t > 1.0f) t = 1.0f;
@@ -195,6 +217,8 @@ void Bot01::Update(float deltaTime, float playerX, float playerY) {
 			bot01ShieldOnCooldown   .erase(bot01ShieldOnCooldown.begin()   + i);
 			bot01ShieldTimer        .erase(bot01ShieldTimer.begin()        + i);
 			bot01ShieldCooldownTimer.erase(bot01ShieldCooldownTimer.begin() + i);
+			bot01Ages.erase(bot01Ages.begin() + i);
+			bot01ShieldFx.erase(bot01ShieldFx.begin() + i);
 		}
 	}
 
@@ -245,6 +269,31 @@ void Bot01::UpdateShields(float deltaTime, const std::vector<Vec3>& missilePosit
 				}
 			}
 		}
+		// the electricity is always there on a shielded bot (a faint crackle, so you can tell it has a shield),
+		// and it flares up bright (amber to red) while the shield is really up
+		const float usage = bot01ShieldTimer[i] / kShieldDuration;
+		bot01ShieldFx[i].Update(deltaTime, bot01ShieldActive[i] ? 0.85f + 0.15f * usage : 0.12f, true, false);
+	}
+}
+
+// The electricity around shielded bots, drawn with ImGui like the player's shield (the same ShieldFx)
+void Bot01::DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, const Matrix4& viewMatrix) {
+	const ImGuiViewport* viewPort = ImGui::GetMainViewport();
+	const Matrix4 vp = projectionMatrix * viewMatrix;
+	auto toScreen = [viewPort](const Vec4& clip) {
+		return ImVec2(viewPort->Pos.x + (0.5f + 0.5f * clip.x / clip.w) * viewPort->Size.x,
+		              viewPort->Pos.y + (0.5f - 0.5f * clip.y / clip.w) * viewPort->Size.y);
+	};
+	const float shieldRadiusX = 3.5f * kScale * 1.06f;
+	const float shieldRadiusY = 2.5f * kScale * 1.06f;
+	for (int i = 0; i < (int)bot01Positions.size(); ++i) {
+		if (!bot01HasShield[i]) continue;
+		const Vec4 centerClip = vp * Vec4(bot01Positions[i], 1.0f);
+		if (centerClip.w <= 0.0f) continue;
+		const ImVec2 center = toScreen(centerClip);
+		const ImVec2 right  = toScreen(vp * Vec4(bot01Positions[i] + Vec3(shieldRadiusX, 0.0f, 0.0f), 1.0f));
+		const ImVec2 top    = toScreen(vp * Vec4(bot01Positions[i] + Vec3(0.0f, shieldRadiusY, 0.0f), 1.0f));
+		bot01ShieldFx[i].Draw(drawList, center, std::abs(right.x - center.x), std::abs(top.y - center.y));
 	}
 }
 
@@ -350,6 +399,8 @@ bool Bot01::DamageBot01(int index, int amount) {
 		bot01ShieldOnCooldown   .erase(bot01ShieldOnCooldown.begin()   + index);
 		bot01ShieldTimer        .erase(bot01ShieldTimer.begin()        + index);
 		bot01ShieldCooldownTimer.erase(bot01ShieldCooldownTimer.begin() + index);
+		bot01Ages.erase(bot01Ages.begin() + index);
+		bot01ShieldFx.erase(bot01ShieldFx.begin() + index);
 		return true;
 	}
 	bot01HitTimers[index] = GameConst::kHitFlashDuration;
@@ -370,6 +421,8 @@ void Bot01::RemoveBot01(int index) {
 	bot01ShieldOnCooldown   .erase(bot01ShieldOnCooldown.begin()   + index);
 	bot01ShieldTimer        .erase(bot01ShieldTimer.begin()        + index);
 	bot01ShieldCooldownTimer.erase(bot01ShieldCooldownTimer.begin() + index);
+	bot01Ages.erase(bot01Ages.begin() + index);
+	bot01ShieldFx.erase(bot01ShieldFx.begin() + index);
 }
 
 void Bot01::ResetWave() {
@@ -393,6 +446,8 @@ void Bot01::Reset() {
 	bot01ShieldOnCooldown.clear();
 	bot01ShieldTimer.clear();
 	bot01ShieldCooldownTimer.clear();
+	bot01Ages.clear();
+	bot01ShieldFx.clear();
 	debris.clear();
 	bot01SpawnTimer  = 0.0f;
 	totalTime        = 0.0f;
@@ -408,4 +463,17 @@ void Bot01::TriggerWave(Bot01WaveType type, int count, float interval) {
 	waveSpawned        = 0;
 	bot01SpawnTimer    = 0.0f;
 	bot01SpawnInterval = interval;
+}
+
+// A height for a new bot, away from the bots already on screen: of 10 random heights it takes the one
+// that is furthest from all of them, so two bots never come in at about the same height.
+float Bot01::SpreadY() const {
+	float bestY = -3.5f + (rand() % 701) / 100.0f, bestGap = -1.0f;
+	for (int k = 0; k < 10; k++) {
+		const float y = -3.5f + (rand() % 701) / 100.0f;
+		float gap = 99.0f;
+		for (const Vec3& p : bot01Positions) gap = std::min(gap, std::fabs(p.y - y));
+		if (gap > bestGap) { bestGap = gap; bestY = y; }
+	}
+	return bestY;
 }

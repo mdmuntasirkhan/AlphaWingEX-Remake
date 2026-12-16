@@ -9,6 +9,7 @@
 #include "Asteroid.h"
 #include "Bot01.h"
 #include "Bot02.h"
+#include "Bot03.h"          // Jacky's Bot03: the red bot that dashes (with after-images) or carries the electric shield
 #include "BossSpider.h"
 #include "BossBullets.h"
 #include "BossArena.h"
@@ -62,6 +63,7 @@ private:
 	Player* player;
 	Asteroid* asteroid;
 	Bot01* bot01;
+	Bot03* bot03;
 	Bot02* bot02;
 	BossSpider* bossSpider;
 	BossBullets* bossBullets;

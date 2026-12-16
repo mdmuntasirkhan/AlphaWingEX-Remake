@@ -57,6 +57,9 @@ void SceneGame::ApplyAudioPrefs() {
 void SceneGame::SaveGame() {
     SaveData::current.shardCount      = shardCount;
     SaveData::current.score           = score;
+    // the best score is kept on every save, not only at game over: beating the Spider boss (the end credits)
+    // saves here too, and before this a win never counted as a high score
+    if (score > SaveData::current.highScore) SaveData::current.highScore = score;
     SaveData::current.health          = player->GetHealth();
     SaveData::current.lives           = player->GetLives();
     SaveData::current.posX            = player->GetPosition().x;
@@ -203,6 +206,7 @@ void SceneGame::ResetRunForRetry() {
     player->Reset();
     asteroid->Reset();
     bot01->Reset();
+    bot03->Reset();
     bot02->Reset();
     levelDirector->Reset();
     ResetBossFight();          // also clears the enemy bullets

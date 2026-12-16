@@ -149,6 +149,7 @@
     <ClCompile Include="DebugOverlay.cpp" />
     <ClCompile Include="Bot01.cpp" />
     <ClCompile Include="Bot02.cpp" />
+    <ClCompile Include="Bot03.cpp" />
     <ClCompile Include="Controls.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
     </ClCompile>
@@ -229,6 +230,7 @@
     <ClInclude Include="SceneTestOliver.h" />
     <ClInclude Include="Version.h" />
     <ClInclude Include="Bot02.h" />
+    <ClInclude Include="Bot03.h" />
     <ClInclude Include="ShardBeacon.h" />
     <ClInclude Include="Bullet.h" />
     <ClInclude Include="Camera.h" />

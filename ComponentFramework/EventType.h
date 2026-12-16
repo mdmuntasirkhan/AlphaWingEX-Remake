@@ -12,6 +12,9 @@ enum class EventType {
     SPAWN_BOT01_GROUP,    // standard wave   — scale=count, scrollSpeed=spawn interval (s)
     SPAWN_BOT01_SHIELDED, // shielded wave   — scale=count, scrollSpeed=spawn interval (s)
     SPAWN_BOT02,          // spawns top + bottom pair — no extra fields needed
+    SPAWN_BOT01_PINCER,   // two Bot01s at once, one at the top and one at the bottom — no extra fields
+    SPAWN_BOT03,          // Bot03 (Jacky): phaseId = kind (0 dash, 1 shielded, 2 pincer pair, 3 standard),
+                          //   scale = count (standard only), scrollSpeed = seconds between them (standard only)
     SET_ASTEROID_RATE,    // scale=large interval (s), scrollSpeed=small interval (s)
     BOSS_ENCOUNTER,       
 };

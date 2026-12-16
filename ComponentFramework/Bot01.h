@@ -3,6 +3,7 @@
 
 #include "Enemy.h"
 #include <vector>
+#include "ShieldFx.h"
 
 enum class Bot01WaveType { STANDARD, PINCER, SHIELDED };
 
@@ -35,6 +36,8 @@ private:
     std::vector<bool>  bot01ShieldOnCooldown;
     std::vector<float> bot01ShieldTimer;
     std::vector<float> bot01ShieldCooldownTimer;
+    std::vector<float> bot01Ages;        // seconds since it came in (it leaves after a while)
+    std::vector<ShieldFx> bot01ShieldFx; // the electricity around a shielded bot (the same as the player's shield)
 
     // Tuning Constants
     static constexpr int   kHP              = 10;    // health points per bot
@@ -64,6 +67,7 @@ private:
 
     // pushes one bot to all parallel vectors
     void SpawnBot01(float x, float y, bool hasShield);
+    float SpreadY() const;   // a spawn height away from the bots already on screen
 
 public:
     Bot01();
@@ -74,6 +78,7 @@ public:
     void OnDestroy() override;
     void Update(float deltaTime, float playerX = 0.0f, float playerY = 0.0f) override;
     void UpdateShields(float deltaTime, const std::vector<Vec3>& missilePositions);
+    void DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, const Matrix4& viewMatrix);
     void Render(Shader* shader, const Matrix4& projectionMatrix, const Matrix4& viewMatrix) const override;
     void Reset() override;
 

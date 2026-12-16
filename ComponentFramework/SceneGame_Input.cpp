@@ -160,6 +160,10 @@ void SceneGame::FireMissile() {
             bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
                 nearestIdx(bot02->GetPositions()), true);
             break;
+        case TargetingSystem::Kind::BOT03:
+            bullet->SpawnHoming(muzzle, MissileTargetType::BOT03,
+                nearestIdx(bot03->GetBot03Positions()), true);
+            break;
         case TargetingSystem::Kind::BOSS:
             // the boss is the last one in the Bot02 target list, after the real Bot02s
             bullet->SpawnHoming(muzzle, MissileTargetType::BOT02,
@@ -175,6 +179,10 @@ void SceneGame::FireMissile() {
     else if (!bot02->GetPositions().empty()) {
         bullet->SpawnHoming(muzzle,
             MissileTargetType::BOT02, nearestIdx(bot02->GetPositions()));
+    }
+    else if (!bot03->GetBot03Positions().empty()) {
+        bullet->SpawnHoming(muzzle,
+            MissileTargetType::BOT03, nearestIdx(bot03->GetBot03Positions()));
     }
     else if (!bot01->GetBot01Positions().empty()) {
         bullet->SpawnHoming(muzzle,

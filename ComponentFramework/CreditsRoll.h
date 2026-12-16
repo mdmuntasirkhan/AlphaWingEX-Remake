@@ -121,7 +121,7 @@ private:
     static const Line* Lines(int& count) {
     static const Line kLines[] = {
         { HEAD,  "TEAM MJO  /  GAME 211 MIDSTONE", nullptr },
-        { ROLE,  "FMOD Audio and Banks, Linker Setup, Merging, First HUD Concept", "Jacky (Yaoqiang Yu)" },
+        { ROLE,  "FMOD Audio, Linker Setup, Merging, HUD Concept, Bot03 Enemy", "Jacky (Yaoqiang Yu)" },
         { ROLE,  "Heat System and Upgrade System", "Oliver McCormack" },
         { GAP,   nullptr, nullptr },
         { HEAD,  "PLAYTESTERS", nullptr },

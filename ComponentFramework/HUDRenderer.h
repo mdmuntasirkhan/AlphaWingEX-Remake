@@ -15,6 +15,7 @@ class LevelDirector;
 class Asteroid;
 class Bot01;
 class Bot02;
+class Bot03;
 class Sound;
 class FMOD_AudioManager;
 class ImVec2;
@@ -36,6 +37,7 @@ public:
         Asteroid*      asteroid      = nullptr;
         Bot01*         bot01         = nullptr;
         Bot02*         bot02         = nullptr;
+        Bot03*         bot03         = nullptr;
 
         // Audio (not owned by HUDRenderer)
         SDL_AudioStream* bgmPlayer         = nullptr;
