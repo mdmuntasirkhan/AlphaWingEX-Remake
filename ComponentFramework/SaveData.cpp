@@ -79,8 +79,8 @@ void SaveData::Reset() {
     lostShardPosY   = 0.0f;
     lostShardCount  = 0;
     deathLevelTime  = 0.0f;
-    musicVolume     = 0.10f;
-    sfxVolume       = 0.05f;
+    musicVolume     = 0.45f;
+    sfxVolume       = 0.45f;
 }
 
 std::vector<std::pair<std::string, int>> SaveData::GetLeaderboard() {

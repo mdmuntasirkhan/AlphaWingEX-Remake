@@ -11,9 +11,8 @@
 //           original game, special thanks
 //   47 s    "CREATED AND DIRECTED BY MUNTASIR KHAN" (the only place his name is in the roll)
 //   53.5 s  THANK YOU FOR PLAYING
-//   58.5 s  the screen fades to black
-//   61 s    done (black); whoever shows the credits fades the screen back in from black
-// SPACE (held) runs it 4 times faster, ESC jumps to the fade to black. Header only, so the project file needs no new entry.
+//   59.3 s  done, right after THANK YOU FOR PLAYING has faded out (no black screen); the title menu fades back in
+// SPACE (held) runs it 4 times faster, ESC fades whatever is on screen out quickly and ends. Header only, so the project file needs no new entry.
 
 #include "imgui.h"
 #include "Theme.h"
@@ -23,7 +22,7 @@
 
 class CreditsRoll {
 public:
-    void Begin() { t = 0.0f; on = true; done = false; }
+    void Begin() { t = 0.0f; on = true; done = false; skip = -1.0f; }
     void Stop()  { on = false; done = false; }
     bool Active() const { return on; }
     bool Done()   const { return done; }   // it has ended (or was skipped); Active stays true until Stop, so nothing behind it moves on
@@ -36,8 +35,9 @@ public:
             float speed = 1.0f;
             if (canUse && ImGui::IsKeyDown(ImGuiKey_Space)) speed = 4.0f;
             t += dt * speed;
-            if (canUse && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && t < 59.0f) t = 59.0f;   // skip: straight to the fade to black
-            if (t >= kEnd) { done = true; endedNow = true; t = kEnd; }
+            if (canUse && skip < 0.0f && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) skip = 0.0f;   // skip: fade out what is on screen
+            if (skip >= 0.0f) skip += dt;
+            if (t >= kEnd || skip >= kSkipFade) { done = true; endedNow = true; }
         }
 
         const ImVec2 ds = ImGui::GetIO().DisplaySize;
@@ -45,9 +45,9 @@ public:
         ImDrawList* dl = ImGui::GetForegroundDrawList();
         const float cx = W * 0.66f;   // the right side: the ship floats on the left
 
-        // the end: the screen fades to black (also after a skip)
-        const float dark = Sm((t - 58.5f) / 1.5f);
-        if (dark > 0.001f) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(255.0f * dark * alpha)));
+        // ESC: everything fades out quickly (no black screen)
+        if (skip >= 0.0f) alpha *= 1.0f - Sm(skip / kSkipFade);
+        if (done) return endedNow;
 
         // the opening card: A MUNTASIR KHAN GAME / the name / REMAKE
         if (float a = Card(0.3f, 4.6f) * alpha) {
@@ -96,7 +96,7 @@ public:
         }
 
         // the keys, bottom right
-        if (!done && t < 58.5f && canUse) {
+        if (!done && skip < 0.0f && t < 58.5f && canUse) {
             const float s = Size(H * 0.016f);
             const char* hint = "SPACE  faster     ESC  skip";
             const float w = TitleUi_Width(Small(), s, hint, s * 0.15f);
@@ -109,9 +109,10 @@ private:
     enum Kind { HEAD, ROLE, NAME, SMALL, GAP };
     struct Line { Kind kind; const char* a; const char* b; };
 
-    static constexpr float kRoll0 = 4.5f, kRoll1 = 46.0f, kEnd = 61.0f;
+    static constexpr float kRoll0 = 4.5f, kRoll1 = 46.0f, kEnd = 59.3f, kSkipFade = 0.5f;
     float t = 0.0f;
     bool  on = false, done = false;
+    float skip = -1.0f;   // time since ESC was pressed (-1 = not skipped)
 
     // Everything in the roll. ROLE = role on the left of the middle line, name on the right.
     // (inside a function, so it builds in C++14 as well as C++17)
@@ -119,9 +120,10 @@ private:
     static const Line kLines[] = {
         { HEAD,  "TEAM MJO  /  GAME 211 MIDSTONE", nullptr },
         { ROLE,  "FMOD Audio and Banks, Linker Setup, Merging, First HUD Concept", "Jacky (Yaoqiang Yu)" },
-        { ROLE,  "Heat System and Health Regeneration", "Oliver" },
+        { ROLE,  "Heat System and Upgrade System", "Oliver McCormack" },
         { GAP,   nullptr, nullptr },
         { HEAD,  "PLAYTESTERS", nullptr },
+        { SMALL, "GAME 211 classmates", nullptr },
         { NAME,  "Eren Ayaz", nullptr }, { NAME, "Miguel Domingues", nullptr }, { NAME, "Colin Wuthmann", nullptr },
         { GAP,   nullptr, nullptr },
         { HEAD,  "FRAMEWORK AND MATH LIBRARY", nullptr },
@@ -130,7 +132,8 @@ private:
         { HEAD,  "MUSIC", nullptr },
         { ROLE,  "Title Theme", "Alpha Wing EX theme, remixed" },
         { ROLE,  "\"Hidden T\"", "Enrico Sangiuliano" },
-        { SMALL, "Drumcode  /  remix made with Ableton Live", nullptr },
+        { SMALL, "released on Drumcode", nullptr },
+        { SMALL, "remixed for this game in Ableton Live", nullptr },
         { GAP,   nullptr, nullptr },
         { HEAD,  "ADDITIONAL SOUND", nullptr },
         { NAME,  "craigsmith", nullptr }, { SMALL, "Freesound  /  CC0", nullptr },

@@ -29,8 +29,8 @@ struct SaveData {
     float deathLevelTime   = 0.0f;  // level time at which the beacon activates (0 = immediate)
 
     // Audio preferences
-    float musicVolume = 0.10f;
-    float sfxVolume   = 0.05f;
+    float musicVolume = 0.45f;   // the first time the game starts (later, settings.dat keeps what the player picked)
+    float sfxVolume   = 0.45f;
 
     // Video preferences (machine-level, not profile-specific)
     bool fullscreen      = false;

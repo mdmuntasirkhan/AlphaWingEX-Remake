@@ -578,7 +578,7 @@ TitleShot::Action TitleShot::DrawMenu() {
     } else if (menuAlpha > 0.01f) {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
-        const float a = menuAlpha;
+        const float a = menuAlpha * menu.ReturnFade();   // after the credits the name fades back in with the menu
         const float cx = Theme::TitleLayout().cx;   // the middle of the name and the menu (on the right, the same edge in every look)
 
         // Header
