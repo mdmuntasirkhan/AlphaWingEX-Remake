@@ -76,7 +76,7 @@ How to play?
 ![Profile](ComponentFramework/screenshots/profile.png)
 ![Starting](ComponentFramework/screenshots/startingGame.png)
 ![Gameplay](ComponentFramework/screenshots/Upgrades.png)
-![Gameplay](ComponentFramework/screenshots/Gameplay1.png)
+![Gameplay](ComponentFramework/screenshots/GamePlay1.png)
 ![Gameplay](ComponentFramework/screenshots/Gameplay2.png)
 ![Gameplay](ComponentFramework/screenshots/Bossfight1.png)
 ![Gameplay](ComponentFramework/screenshots/Bossfight2.png)
