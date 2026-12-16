@@ -211,6 +211,14 @@ void SceneGame::ResetRunForRetry() {
     shakeAmount  = 0.0f;
     shieldTimeScale = 1.0f;
     prevLives = player->GetLives();
+    // The beacon with the lost cells comes back at the moment of the death, the same as loading the save
+    shardBeacon->Clear();
+    beaconTriggerTime = 0.0f;
+    if (SaveData::current.hasLostShards) {
+        if (SaveData::current.deathLevelTime > 0.0f) beaconTriggerTime = SaveData::current.deathLevelTime;
+        else shardBeacon->Place(Vec3(SaveData::current.lostShardPosX, SaveData::current.lostShardPosY, -10.0f),
+                                SaveData::current.lostShardCount);
+    }
     SaveData::current.lives      = 3;
     SaveData::current.health     = 100.0f;
     SaveData::current.score      = 0;

@@ -430,6 +430,11 @@ void SceneGame::UpdateEnemyShots(const float worldDt) {
 
 // Shard physics, the lost shard beacon and the game over check
 void SceneGame::UpdateShardsAndBeacon(const float deltaTime) {
+    // While the death rewind plays, the ship is in pieces: it picks nothing up, and the beacon of the cells it just lost
+    // must not come out yet. (Before this, the slow motion moved the level clock past the death moment, the beacon came
+    // out at once right where the ship broke, the dead ship "collected" it, and RETRY then set the cells back to 0.)
+    if (deathRewind.Active()) return;
+
     UpdatePowerCells(deltaTime);   // the power cells: magnetic fields, arcs, collect
     const Vec3 ppos = player->GetPosition();
 
