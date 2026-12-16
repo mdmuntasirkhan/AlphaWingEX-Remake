@@ -93,14 +93,22 @@ bool TitleMenu::NameTaken(const std::string& name) const {
 
 TitleMenu::Result TitleMenu::Draw(float alpha, bool canUse) {
     if (page != Page::CREDITS) DrawHangarStrip(alpha, canUse);   // its own box at the bottom, on every page but the credits (it never touches the menu)
+    Result result = Result::NONE;
     switch (page) {
-        case Page::MAIN:     return DrawMain(alpha, canUse);
-        case Page::NEW_GAME: return DrawNewGame(alpha, canUse);
-        case Page::LOAD:     return DrawLoad(alpha, canUse);
-        case Page::SETTINGS: return DrawSettings(alpha, canUse);
-        case Page::CREDITS:  DrawCredits(alpha, canUse); return Result::NONE;
+        case Page::MAIN:     result = DrawMain(alpha, canUse); break;
+        case Page::NEW_GAME: result = DrawNewGame(alpha, canUse); break;
+        case Page::LOAD:     result = DrawLoad(alpha, canUse); break;
+        case Page::SETTINGS: result = DrawSettings(alpha, canUse); break;
+        case Page::CREDITS:  DrawCredits(alpha, canUse); break;
     }
-    return Result::NONE;
+    // after the credits: the screen is black, and the title and the menu fade back in from black (the same feel as they faded out)
+    if (fadeFromBlack > 0.0f) {
+        const ImVec2 ds = ImGui::GetIO().DisplaySize;
+        const float k = fadeFromBlack * fadeFromBlack * (3.0f - 2.0f * fadeFromBlack);   // smooth
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, (int)(255.0f * k)));
+        fadeFromBlack = std::max(0.0f, fadeFromBlack - ImGui::GetIO().DeltaTime / 1.5f);
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -727,5 +735,5 @@ void TitleMenu::DrawCredits(float alpha, bool canUse) {
     // The film-style credits (CreditsRoll.h) over the title sky. SPACE runs them faster, ESC goes back to the menu.
     if (!creditsRoll.Active()) creditsRoll.Begin();
     creditsRoll.Draw(ImGui::GetIO().DeltaTime, alpha, canUse);
-    if (creditsRoll.Done()) { creditsRoll.Stop(); GoMain(); }
+    if (creditsRoll.Done()) { creditsRoll.Stop(); GoMain(); fadeFromBlack = 1.0f; }
 }

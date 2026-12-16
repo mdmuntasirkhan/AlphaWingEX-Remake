@@ -8,6 +8,7 @@
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
 #include "SceneSwitcher.h"
+#include "QrCodes.h"        // the GitHub, portfolio and LinkedIn QR codes under the title menu
 #include <MMath.h>
 #include "imgui.h"
 #include <SDL3/SDL_events.h>
@@ -595,6 +596,7 @@ TitleShot::Action TitleShot::DrawMenu() {
         DrawTracked(dl, fSmall, own, cx, L.top - own - subSize * 0.22f, "A MUNTASIR KHAN GAME", Col(115, 225, 255, a), own * 0.22f);
         const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
         DrawTracked(dl, fSmall, subSize, cx, L.top + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
+        if (menu.OnMain()) QrCodes::Draw(a);   // under the menu box: GITHUB, PORTFOLIO, LINKEDIN (only on the main menu page)
         const float lineY = L.top + titleH + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 

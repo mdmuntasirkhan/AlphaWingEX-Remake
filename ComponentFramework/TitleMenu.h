@@ -46,6 +46,7 @@ public:
 
     // The credits are rolling: the title hides its name, so only the credits and the sky are on screen
     bool OnCredits() const { return page == Page::CREDITS; }
+    bool OnMain() const    { return page == Page::MAIN; }      // the five rows (the QR codes show under them only here)
 
 private:
     enum class Page { MAIN, NEW_GAME, LOAD, SETTINGS, CREDITS };
@@ -79,6 +80,7 @@ private:
 
     Page page;
     CreditsRoll creditsRoll;
+    float fadeFromBlack = 0.0f;   // 1 = black, right after the credits end; goes to 0 as the title fades back in
     int  selected;
     int  lastSelected;
 
