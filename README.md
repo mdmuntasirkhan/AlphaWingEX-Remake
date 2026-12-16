@@ -69,14 +69,17 @@ How to play?
 
 # Screenshots
 
+![introTitle](ComponentFramework/screenshots/IntroTitle.png)
 ![Title](ComponentFramework/screenshots/title.png)
+![Title](ComponentFramework/screenshots/title2.png)
 ![Settings](ComponentFramework/screenshots/settings.png)
 ![Profile](ComponentFramework/screenshots/profile.png)
-![Gameplay](ComponentFramework/screenshots/gameplayHyperJump.png)
-![Gameplay](ComponentFramework/screenshots/gameplayAsteroids.png)
-![Gameplay](ComponentFramework/screenshots/GameplayBot01.png)
-![Gameplay](ComponentFramework/screenshots/GameplayBot01Shielded.png)
-![Gameplay](ComponentFramework/screenshots/GameplayBot02.png)
+![Starting](ComponentFramework/screenshots/startingGame.png)
+![Gameplay](ComponentFramework/screenshots/Upgrades.png)
+![Gameplay](ComponentFramework/screenshots/Gameplay1.png)
+![Gameplay](ComponentFramework/screenshots/Gameplay2.png)
+![Gameplay](ComponentFramework/screenshots/Bossfight1.png)
+![Gameplay](ComponentFramework/screenshots/Bossfight2.png)
 ![Gameplay](ComponentFramework/screenshots/GameplayPaused.png)
 ![Gameplay](ComponentFramework/screenshots/gameover.png)
 
