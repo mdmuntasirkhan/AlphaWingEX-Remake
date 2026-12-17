@@ -1,98 +1,109 @@
 # CONTROLS.md, Key Bindings
 
-> Complete reference for all controls, gameplay, menus, and debug.
-> Update this file whenever a new key binding is added or changed.
+> Every key in the game: flying, menus and the developer keys.
+> Update this file whenever a key is added or changed.
+> Last checked against the code: Dec 16, 2026 (branch Muntasir, commit 83dd6d1).
 
 ---
 
-## Gameplay Controls
+## Flying
 
-| Key / Input | Action |
-|-------------|--------|
-| `W` | Move ship up |
-| `A` | Move ship left |
-| `S` | Move ship down |
-| `D` | Move ship right |
-| `Space` or `Left Click` | Fire laser |
-| `Right Click` | Launch homing missile (finite supply, auto-reloads) |
-| `E` | Activate shield (10s active, tiered recharge penalty) |
-| `Q` (hold 3s) | Trigger hyperspace warp (release before 3s to cancel) |
-| `ESC` | Toggle pause menu |
+| Key / Input | What it does |
+|---|---|
+| `W` `A` `S` `D` | Move the ship (thrust and friction, not instant) |
+| `Space` | Fire the laser (adds 4.5 heat) |
+| `Left Click` | Fire the laser (adds 3.5 heat) |
+| `Right Click` or `Shift` (left or right) | Fire a homing missile (3 in the dock, one comes back every 3 s, adds 15 heat). Holding Shift does not repeat |
+| `E` | Shield on or off (up to 10 s from a full charge, adds 18 heat per second) |
+| `Tab` | Switch the lock to the next enemy |
+| `Shift` + `Tab` | Switch the lock to the previous enemy |
+| `Q` (hold 3 s) | Hyperspace warp. At full warp speed the UPGRADES shop opens (Jacky). Let go before 3 s to cancel |
+| `1` `2` `3` | Old quick upgrades: thrust, max health, health regen (see the note at the bottom) |
+| `P` | Change the look: Smooth, Pixel, Amber, ASCII |
+| `Caps Lock` | Show or hide the on-screen controls (the keys and the mouse in the bottom left). Saved in settings.dat |
+| `Esc` | Pause menu (slow motion, the world keeps moving very slowly behind the menu) |
 
----
-
-## Menu / UI Controls
-
-| Key / Input | Action |
-|-------------|--------|
-| `W` `S` or arrow keys (title) | Move the highlight |
-| `Enter` or `Space` (title) | Choose |
-| `Esc` (title, inside a page) | Back to the main list |
-| Mouse | Navigate menus, click buttons |
+The on-screen controls hide by themselves while the game is paused. The `CAPS` and `P` keys stay on screen.
 
 ---
 
-## Debug Shortcuts
+## Upgrade shop (inside the Q warp)
 
-| Key | Action | Notes |
-|-----|--------|-------|
-| `F1` | Switch to SceneSTG | Placeholder / teammate test scene (to be removed) |
-| `F2` | Switch to SceneJA | Jacky's test scene (to be removed) |
-| `F3` | Switch to SceneGame | The real game, starts on the title |
-| `F9` | Cycle debug overlay | Hidden → Minimal → Detailed → Hidden |
-| `F10` | Toggle camera FOV debug window | Live FOV slider + preset buttons |
-| `F12` | Toggle wireframe rendering | Shows mesh geometry |
+| Key / Input | What it does |
+|---|---|
+| Mouse | Click an upgrade to buy it with power cells |
+| `Esc` or the X in the corner | Close the shop, the warp carries on and ends |
 
 ---
 
-## Debug Overlay Modes (F9)
+## Title and menus
 
-| Mode | What shows |
-|------|-----------|
-| Hidden | Nothing |
-| Minimal | FPS, CPU%, GPU%, RAM% as text only |
-| Detailed | Text + 30px scrolling waveform graph per stat |
+| Key / Input | What it does |
+|---|---|
+| `W` `S` or the arrow keys | Move the highlight |
+| `Enter` or `Space` | Choose |
+| `Esc` (inside a page) | Back to the main list |
+| `A` `D` or the left and right arrows | Switch the Settings tabs (AUDIO, VIDEO, GRAPHICS) |
+| `Delete` (Load Game) | Delete the picked pilot (it asks first, like the X button) |
+| `Esc` (during the credits) | Skip the credits |
+| Mouse | Everything above also works with the mouse |
 
-Stats: FPS (green), CPU % (cyan), GPU % (purple via PDH), RAM % (orange).  
-128-sample ring buffer, 0.5s poll → ~64 seconds of history in Detailed mode.
+### Logo pages and the notice
 
----
-
-## Camera Debug Window (F10)
-
-| Control | Action |
-|---------|--------|
-| FOV slider | Drag 25°–75°, live updates camera, no recompile needed |
-| `30deg` button | Preset: near-orthographic, minimal distortion |
-| `40deg` button | Preset: strong telephoto |
-| `48deg` button | Preset: current default (same visible area as old 70°) |
-| `50deg` button | Preset: balanced |
-| `60deg` button | Preset: mild reduction |
-| `70deg` button | Preset: original wide-angle |
-
-Camera Z is auto-calculated to maintain the same visible world area at any FOV.  
-Once a final FOV is chosen, bake it into `GameConst::kCameraZ` in `GameConstants.h`.
+| Key / Input | What it does |
+|---|---|
+| Any key or mouse button (logo pages) | Go to the next page |
+| Hold any key or mouse button (notice) | Speed the notice up (slowly, then up to about 16 times). The square on the right shows it, with the name of the key you hold |
 
 ---
 
-## Pause Menu Options
+## Pause menu
 
-| Button | Action |
-|--------|--------|
-| RESUME | Close pause menu, return to game |
-| SETTINGS | Open audio/video settings panel |
-| TITLE | Save and return to title screen |
-| QUIT GAME | Save and exit application |
+| Item | What it does |
+|---|---|
+| RESUME | Back to the game |
+| SETTINGS + / - | Opens or closes the settings inside the pause menu: music and SFX volume, video (resolution, fullscreen, sync, frame cap, APPLY VIDEO), graphics (quality, scale, glow, sky, particles, Show FPS, Show controls) |
+| BACK TO TITLE | Save and go back to the title |
+| QUIT GAME | Save and close the game |
 
-Settings panel: audio volume sliders, resolution, fullscreen toggle, vsync mode, frame cap.  
-Changes to video settings require pressing **APPLY**, nothing is applied until then.
+Video changes only happen when you press APPLY VIDEO.
+
+## Game over
+
+| Item | What it does |
+|---|---|
+| TRY AGAIN | Start the level again from the beginning |
+| BACK TO TITLE | Back to the title |
+| EXIT | Close the game |
+
+With the EX-S Star ship the last death is a rewind instead (RETRY or EXIT).
 
 ---
 
-## Game Over Screen
+## Developer keys (remove or lock before the public release)
 
-| Button | Action |
-|--------|--------|
-| TRY AGAIN | Restart level from beginning (rewinds LevelDirector timeline) |
-| TITLE | Return to title screen |
-| EXIT | Quit application |
+| Key | Where | What it does |
+|---|---|---|
+| `F1` | SceneManager | Asks for SceneSTG, which no longer exists. The scene is deleted and the game closes. **Do not press** |
+| `F2` | SceneManager | Jacky's test scene (SceneJA) |
+| `F3` | SceneManager | Restart SceneGame (starts on the title) |
+| `F4` | SceneManager | Oliver's test scene (SceneTestOliver) |
+| `F5` | SceneManager | SceneGame in boss test mode |
+| `F6` | SceneManager | The old SceneMain. Note: SceneGame also has an F6 (start the boss section), but SceneManager switches scenes first, so SceneGame never gets it |
+| `F7` | SceneGame | Kill the spider boss (to test the ending) |
+| `F8` | SceneGame | Look and speed window (look sliders and GPU timings) |
+| `F9` | SceneGame | Debug overlay: hidden, minimal, detailed |
+| `F10` | SceneGame | Camera FOV window |
+| `F12` | SceneGame | Wireframe |
+| `I` | SceneGame | 9999 power cells (cheat) |
+
+---
+
+## Note on the upgrade keys
+
+There are two ways to upgrade right now:
+
+1. **The shop** (hold Q). It uses Oliver's UpgradeTree: 7 upgrades, each starts at 5 cells and costs 1.2 times more per level, up to level 10.
+2. **The old 1, 2, 3 keys.** They have their own prices (5 times how many you bought) and do not count as shop levels.
+
+Both work and they stack. Levels bought in the shop are not saved yet.

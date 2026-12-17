@@ -1,454 +1,432 @@
-# SYSTEMS.md — How Each System Works
+# SYSTEMS.md, How Each System Works
 
 > Deep dives into each major system.
-> Read [ARCHITECTURE.md](ARCHITECTURE.md) first for the big picture.
-> For step-by-step recipes, see [HOW_TO_ADD.md](HOW_TO_ADD.md).
+> Read [ARCHITECTURE.md](ARCHITECTURE.md) first for the big picture. For recipes, see [HOW_TO_ADD.md](HOW_TO_ADD.md).
+> Last checked against the code: Dec 16, 2026 (branch Muntasir, commit 83dd6d1).
 
 ---
 
 ## Table of Contents
 
-1. [Level Scripting System](#1-level-scripting-system)
-2. [Phase-Based Enemy Progression](#2-phase-based-enemy-progression)
-3. [Enemy System](#3-enemy-system)
-4. [Player System](#4-player-system)
-5. [Bullet and Missile System](#5-bullet-and-missile-system)
-6. [Collision Detection](#6-collision-detection)
-7. [Warp System](#7-warp-system)
-8. [RPG Shard System](#8-rpg-shard-system)
-9. [Save and Load System](#9-save-and-load-system)
-10. [Audio System](#10-audio-system)
-11. [HUD and ImGui System](#11-hud-and-imgui-system)
-12. [Debug Overlay](#12-debug-overlay)
+1. [Level Scripting](#1-level-scripting)
+2. [Phases](#2-phases)
+3. [Enemies](#3-enemies)
+4. [Boss Section](#4-boss-section)
+5. [Player](#5-player)
+6. [Heat](#6-heat)
+7. [Lasers, Missiles and Lock On](#7-lasers-missiles-and-lock-on)
+8. [Collisions](#8-collisions)
+9. [Warp and the Upgrade Shop](#9-warp-and-the-upgrade-shop)
+10. [Power Cells, the Beacon and Upgrades](#10-power-cells-the-beacon-and-upgrades)
+11. [Save and Load](#11-save-and-load)
+12. [Audio](#12-audio)
+13. [The Look: Lens, Themes and Fonts](#13-the-look-lens-themes-and-fonts)
+14. [Sky: SpaceJourney](#14-sky-spacejourney)
+15. [HUD](#15-hud)
+16. [Title, Jump, Credits](#16-title-jump-credits)
+17. [Death Rewind](#17-death-rewind)
+18. [Debug Tools](#18-debug-tools)
 
 ---
 
-## 1. Level Scripting System
+## 1. Level Scripting
 
-### Overview
-
-The level is entirely data-driven. No enemy spawning logic lives in `SceneMuntasir::Update()` directly — instead, timed events fire from a master timeline managed by `LevelDirector`.
-
-### How the timeline works
+The level is data. No spawning is written into `SceneGame::Update()`; timed events fire from a timeline in `LevelDirector`.
 
 ```
-LevelScript (abstract base)
-    └── GetEvents() → returns list of LevelEvent structs with LOCAL timestamps
+LevelScript (abstract)
+    GetEvents() returns LevelEvents with LOCAL times (from 0)
 
-LevelDirector::AddScript(script, timeOffset)
-    └── shifts all local times by offset → adds to master timeline
-    └── pre-loads all mesh files referenced by SPAWN_ENV_CHUNK events
+LevelDirector::AddScript(script, offset)
+    shifts the times by offset, adds them to the master timeline, sorts it,
+    and preloads the meshes of SPAWN_ENV_CHUNK events
 
-LevelDirector::Update(deltaTime)
-    └── advances levelTime
-    └── fires any events whose time ≤ levelTime (walks sorted vector)
-    └── scrolls active environment chunks left, culls off-screen ones
-
-SceneMuntasir::Update()
-    └── calls levelDirector->Update(dt)
-    └── polls pop-flags: PopWarpEnterRequest(), PopWarpExitRequest(), etc.
+LevelDirector::Update(worldDt)
+    moves the level time on (not while holding)
+    fires every event whose time has come
+    scrolls and removes environment chunks
 ```
 
-### Currently registered scripts
+| Script | Offset | Content |
+|---|---|---|
+| `Level01Script` | 0 s | The whole level now: about 2:10 to the boss (timeline in GDD.md, section 7) |
+| `Level02Script` | 180 s | No events yet |
 
-| Script | Offset | Active from | Content |
-|--------|--------|-------------|---------|
-| `Level01Script` | 0s | t=0 | Opening warp, asteroids, Bot01 waves, Bot02 intro |
-| `Level02Script` | 180s | t=3min | New zone — content TBD |
+### LevelEvent fields
 
-### Event types
+```
+{ time, type, position, meshFile, color, scale, scrollSpeed, phaseId }
+```
 
-| EventType | What fires | Key fields |
-|-----------|-----------|------------|
-| `SPAWN_ENV_CHUNK` | Spawns a scrolling OBJ mesh | position, meshFile, color, scale, scrollSpeed |
-| `PHASE_CHANGE` | Advances `currentPhase` | phaseId |
-| `SPAWN_BOT01_GROUP` | Triggers a standard Bot01 wave | scale=count, scrollSpeed=interval |
-| `SPAWN_BOT01_SHIELDED` | Triggers a shielded Bot01 wave | scale=count, scrollSpeed=interval |
-| `SPAWN_BOT02` | Spawns the Bot02 pair | — |
-| `SET_ASTEROID_RATE` | Changes asteroid spawn density | scale=large interval, scrollSpeed=small interval |
-| `WARP_ENTER` | Triggers entry warp (peak → normal) | — |
-| `WARP_EXIT` | Triggers exit warp (normal → peak) | — |
-| `WARP_FULL` | Triggers full 3-phase cinematic warp | — |
+### Event types (EventType.h)
 
-### Callback wiring
+| EventType | What it does | Fields used |
+|---|---|---|
+| `SPAWN_ENV_CHUNK` | A Blender mesh that scrolls through the level | position, meshFile, color, scale, scrollSpeed |
+| `WARP_ENTER` | Jump in: peak speed down to normal (6 s) | none |
+| `WARP_EXIT` | Jump out: normal up to peak speed (8 s) | none |
+| `WARP_FULL` | Full warp: up, hold, down | none |
+| `PHASE_CHANGE` | Sets `currentPhase` | phaseId |
+| `SPAWN_BOT01_GROUP` | Standard Bot01 wave | scale = count, scrollSpeed = seconds between |
+| `SPAWN_BOT01_SHIELDED` | Shielded Bot01 wave | scale = count, scrollSpeed = seconds between |
+| `SPAWN_BOT01_PINCER` | Two Bot01s at once, top and bottom | none |
+| `SPAWN_BOT02` | Bot02 (only if none is out) | none |
+| `SPAWN_BOT03` | Bot03 wave | phaseId = kind (0 dash, 1 shielded, 2 pincer pair, 3 standard), scale = count and scrollSpeed = seconds between (standard only) |
+| `SET_ASTEROID_RATE` | Asteroid spawn rate | scale = large interval, scrollSpeed = small interval |
+| `MUSIC_PHASE` | The music: 1 = the build, 2 = the beat | phaseId |
+| `BOSS_ENCOUNTER` | Starts the boss section, the timeline holds until it is done | none |
 
-Four lambdas are registered in `SceneMuntasir::OnCreate()`:
+### Wiring (SceneGame::OnCreate)
+
+Most events use callbacks:
 
 ```cpp
-levelDirector->SetPhaseCallback([this](int id)           { currentPhase = id; });
-levelDirector->SetBot01Callback([this](int n, float t, bool s) { bot01->TriggerWave(...); });
-levelDirector->SetBot02Callback([this]()                 { bot02->Spawn(); });
-levelDirector->SetAsteroidCallback([this](float l, float s)   { asteroid->SetRates(l, s); });
+levelDirector->SetPhaseCallback([this](int id) { currentPhase = id; });
+levelDirector->SetBot01Callback(...);        // standard and shielded waves
+levelDirector->SetBot01PincerCallback(...);
+levelDirector->SetBot02Callback(...);
+levelDirector->SetBot03Callback(...);        // (kind, count, interval)
+levelDirector->SetAsteroidCallback(...);
+levelDirector->SetMusicCallback([this](int phase) { levelMusicPhase = phase; });
+levelDirector->SetBossCallback([this]() { if (!bossEncounter->Start(4.0f)) levelDirector->ReleaseHold(); });
 ```
 
-Warp events use pop-flags instead of callbacks (polled each frame in `Update()`):
-```cpp
-if (levelDirector->PopWarpEnterRequest()) environment->TriggerWarpEnter(10.0f);
-```
+Warps use pop flags, read every frame: `PopWarpEnterRequest()`, `PopWarpExitRequest()`, `PopWarpFullRequest()`.
 
-### Reset
+`LevelDirector::Reset()` rewinds the timeline to 0 without loading the meshes again (TRY AGAIN).
 
-`LevelDirector::Reset()` rewinds `levelTime` to 0 and clears active chunks without reloading meshes. Called by Try Again to replay the level from the start.
+Good to know:
+- A new Bot01 wave stops the one before it if that one is still spawning (same for Bot03).
+- Shielded, pincer and Bot03 waves spawn right away. A standard wave's first bot comes one interval later.
 
 ---
 
-## 2. Phase-Based Enemy Progression
+## 2. Phases
 
-`currentPhase` is an int in `SceneMuntasir`. It gates which enemies are active in `Update()`.
+`currentPhase` in SceneGame. Right now only phase 3 has a special rule:
 
-| Phase | Triggered at | What is active |
-|-------|-------------|----------------|
-| 1 | t=0 (implicit) | Asteroids only |
-| 2 | t=40s | + Bot01 waves |
-| 3 | t=115s | Bot02 intro — Bot01 and asteroids paused |
-| 4 | t=140s | All enemies simultaneously |
+| Phase | What it does |
+|---|---|
+| 3 | Bot02's moment: no new Bot01s, Bot03s or asteroids |
+| 4 | Everything can come again |
 
-In `SceneMuntasir::Update()`:
-```cpp
-if (currentPhase >= 2 && !warping) bot01->Update(...);
-if (currentPhase == 3 || currentPhase >= 4) bot02->Update(...);
-```
-
-To add a new phase: add a `PHASE_CHANGE` event to the level script with the new `phaseId`, then add a gate in `Update()` for the new enemy using `currentPhase >= N`.
+During the boss section nothing new spawns either.
 
 ---
 
-## 3. Enemy System
+## 3. Enemies
 
 ### Class hierarchy
 
 ```
-Enemy (abstract base — Enemy.h)
-    ├── shared debris vector
-    ├── SpawnHitDebris() / SpawnKillDebris() helpers
-    └── virtual interface: Update, Render, OnDestroy, Reset
-
-    ├── Asteroid   — manages two pools: large (6 HP) and small (3 HP)
-    ├── Bot01      — wave-based enemies (10 HP), two-phase AI
-    └── Bot02      — mini-boss (20 HP), hovers + fires projectiles
+Enemy (Enemy.h, abstract)
+    shared debris, SpawnHitDebris(), SpawnKillDebris()
+    virtual Update, Render, OnDestroy, Reset
+ ├── Asteroid     large (6 HP) and small (3 HP), 3 rock shapes, burning pieces
+ ├── Bot01        10 HP, waves: standard, pincer, shielded
+ ├── Bot02        20 HP, mini boss, shoots gold orbs
+ ├── Bot03        10 HP (Jacky), dash, shielded, pincer, standard
+ └── BossSpider   400 HP, animated mesh, three phases
 ```
 
-Each concrete enemy is owned as a **raw pointer** in `SceneMuntasir` and allocated/destroyed in `OnCreate()` / `OnDestroy()`.
+Each enemy is a raw pointer in SceneGame, made in `OnCreate()` and deleted in `OnDestroy()`. Enemies keep their instances in parallel vectors (positions, health, hit timers, and so on).
 
 ### Asteroid
-
-- Two pools: large and small asteroids, both using one shared mesh.
-- Spawn rate controlled by `SET_ASTEROID_RATE` events (separate intervals for large and small).
-- `DamageAsteroid(index, amount)` / `DamageSmallAsteroid(index, amount)` return `true` on kill.
-- `PushAsteroid()` / `PushSmallAsteroid()` apply knockback with exponential velocity decay.
+- Three rock meshes (A, B, C), one picked at random.
+- Every hit knocks off small chips. The last hit breaks the rock into its 5 real pieces, which catch fire, crack into chips and fall (a small state machine per piece: FLYING, BURNING, CRACKED, with 4 burn styles).
+- Spawn rate set by `SET_ASTEROID_RATE`.
 
 ### Bot01
-
-- **Wave types:** `STANDARD` (timer-spaced), `PINCER` (top+bottom pair), `SHIELDED` (one per interval).
-- **Two-phase AI:** flies straight on entry until within 7 units of player X, then steers toward player Y.
-- **Shielded variant:** activates a Fresnel shield bubble when a missile is nearby; stands off at `kStandoffX` instead of closing in.
-- **Hit flash:** per-instance `bot01HitTimers` drive a white-flash effect on damage (`kHitFlashDuration = 0.18s`).
-- **Knockback:** `PushX()` / `PushY()` use separate velocity vectors that decay independently via `expf(-8 * dt)`.
+- Waves: STANDARD (timer spaced), PINCER (top and bottom), SHIELDED.
+- Flies in, then hovers about 5 units in front of the player, keeps a distance from other bots, and leaves after 10 s (12 s with a shield).
+- Spawn heights are spread so two bots never come in at the same height.
+- The shielded kind puts up its shield when a missile is near.
 
 ### Bot02
+- One at a time, hovers and fires gold orbs at the player (EnemyShots).
 
-- Max 2 active at once (top and bottom of screen).
-- Hovers at fixed world X (`kHoverX = 6.0f`), oscillates vertically.
-- Fires projectiles at the player every `kFireInterval = 3.0f` seconds.
-- Four mesh parts: body, cockpit, fin, thrust — plus a bullet mesh and fragment mesh.
-- Bot02 bullets are a separate collision pool from player bullets — handle them separately.
-- Homing missiles prioritize Bot02 first, then Bot01, then large asteroids.
+### Bot03 (Jacky)
+- DASH: crosses fast with after-images, then comes back in from the right until it is killed (not during the boss).
+- SHIELDED: the electric shield (the same lightning as the player's), always crackling.
+- PINCER: a pair. STANDARD: a timed group.
+- Only one Bot03 on screen. Extra waves wait in `pendingWaves`.
 
-### Knockback system (all enemies)
-
-All three enemy types support physics knockback applied at collision time:
-- Accumulated into per-instance velocity vectors.
-- Decays via `expf(-8 or -9 × deltaTime)` each frame.
-- Independent from the enemy's normal movement logic.
-- Missile impacts: force ~2–4× larger than bullet impacts.
-- Bullet impacts: fixed +X direction (lasers travel horizontally).
-- Missile direction: derived from `GetMissileVelocities()[m]` normalized.
+### Knockback and hit flash
+- Hits push enemies with their own velocity that decays with `expf(-8 * dt)`. Missiles push harder than lasers.
+- A hit flashes the enemy white for `GameConst::kHitFlashDuration` (0.18 s).
 
 ---
 
-## 4. Player System
+## 4. Boss Section
+
+`BossEncounter.h` runs the stages. The scene reads the stage every frame and does the work.
+
+```
+LEAD_IN    quiet, the enemies stop coming
+ENTRY      the arena hull slides in, the player flies through the corridor (BossGate)
+WARNING    3 seconds of WARNING
+FIGHT      the spider walks in, the fight lasts until it dies
+ARENA_OUT  the floor opens and slides away
+FADE_OUT, BLACK (checkpoint save), FADE_IN
+DONE       the timeline is let go, then the warp out, the credits, THE END, the title
+```
+
+`BossSpider`:
+- Walks between set points, the head follows the player, one attack at each stop. The attack tables are in `BossSpider.cpp`.
+- Phases change at 60 percent and 30 percent health.
+- The body is solid: touching it does `kBossShockDamage` (15) every 0.6 s, pushes the ship out, sparks and plays the shield hit sound. Uses `HitRadiusX()` and `HitRadiusY()`.
+- `BossBullets` holds its bullets and guided missiles.
+
+---
+
+## 5. Player
 
 ### Movement
-
-WASD input → velocity accumulation → friction-based deceleration each frame. Hard-clamped to `±kWorldBoundX` / `±kWorldBoundY`.
-
-**Z-roll on W/S:** 5° intentional wobble. This is a design decision — do not change without asking.
-
-**Recoil:** firing laser or missile applies a negative-X impulse to the player.
+WASD adds thrust, friction slows the ship. Speed cap, kept inside the world bounds. A 5° roll on W and S (a design choice, do not change without asking). Firing pushes the ship back a little.
 
 ### Health and lives
+100 health, 3 lives. At 0 health a life is lost and health refills.
 
-- 100 HP. Damage reduces HP; reaching 0 loses a life and restores HP.
-- Lives lost → `prevLives` tracked to detect the moment of death for beacon/shard system.
+### Shield (E)
+- Up to 10 s from a full charge.
+- The collision shape is an ellipse.
+- Recharge rate is picked when the shield goes off:
+  - less than 80 percent used: 1.0 (fast)
+  - 80 percent or more: 0.5
+  - 90 percent or more, or empty: 0.15
+- While it is on, the world slows (section 9 of ARCHITECTURE.md). The shield look is shader emissive 3: a glass shell with a hexagon grid and lightning around the edge (ShieldFx).
+- `ShieldAudio` plays the warning sounds.
 
-### Shield
-
-- Activated by `E` key. Active for up to 10 seconds.
-- Shield collision is **elliptical**: X half-axis 1.05, Y half-axis 0.75 world units.
-- Fresnel rim shader effect while active (emissive > 0.5 in fragment shader).
-- Recharge uses **tiered penalty rates** locked in at deactivation:
-  - < 80% charge used → 1.0× rate (fast recharge)
-  - ≥ 80% used → 0.5× rate (medium penalty)
-  - ≥ 90% used or fully expired → 0.15× rate (heavy penalty)
-
-### State persistence
-
-`Player` exposes setters used by the save/load system to restore exact mid-session state (position, health, lives).
+### Ships
+`ShipCatalog.h`: Alpha Wing EX, EX-F Fighter, EX-S Star. Only Alpha Wing EX flies in Release builds.
 
 ---
 
-## 5. Bullet and Missile System
+## 6. Heat
 
-All projectiles live in `Bullet.h` / `Bullet.cpp`. Two separate pools.
+Heat is on the player (Oliver's system). The numbers are in `SceneGameShared.h`:
 
-### Laser (straight shot)
+| Source | Heat |
+|---|---|
+| Laser (Space) | 4.5 |
+| Laser (left click) | 3.5 |
+| Missile | 15 |
+| Shield | 18 per second |
+| Cooling | 12 per second |
 
-- Spawned at player position, travels in +X direction at fixed speed.
-- Culled when `X > kSpawnX`.
-- Collision vs all enemy types in `SceneMuntasir::Update()`.
-
-### Homing Missile
-
-- **Target acquisition priority:** Bot02 first → Bot01 → large asteroids.
-- **Re-acquisition:** if locked target is destroyed, finds nearest remaining target. Upgrades target mid-flight if a higher-priority type appears.
-- **Guidance:** proportional-navigation (PN) with `missileNavigationGain`.
-- **Three-phase speed profile:**
-  1. Launch burst — straight flight, homing not yet active
-  2. Cruise — decelerate to cruise speed, homing active
-  3. Terminal sprint — accelerates when within `missileTerminalRange`
-- **Lifetime:** culled by `missileMaxLifetime` timeout (does NOT die when leaving screen).
-- **Supply:** finite count, auto-reloads over time. Reload progress shown in HUD.
+At the maximum the ship overheats: no shield and no weapons until it cools down. The upgrades can raise the maximum (Max Heat Capacity) and the cooling (Heat Recovery Rate). Shown by the heat trace (`CoreHeat.h`) in the bottom left.
 
 ---
 
-## 6. Collision Detection
+## 7. Lasers, Missiles and Lock On
 
-All collision shapes are **ellipses**, not circles. Lives in `SceneMuntasir::Update()`.
+All shots live in `Bullet.h` / `Bullet.cpp`.
 
-The method iterates bullet/missile/shield position vectors against enemy position vectors. Each enemy type uses different half-axis constants. On hit:
-- Calls `DamageX(index, amount)` — returns `true` on kill.
-- Calls `PushX(index, impulse)` for knockback.
-- Spawns debris via `SpawnHitDebris()` or `SpawnKillDebris()`.
-- Applies score and shard drops on kill.
+### Laser
+- Leaves from the gun port under the nose (`kGunX`, `kGunY`), small random spread.
+- Drawn as blue crescent bolts (`LaserBolts.h`), with a muzzle flash.
+- If a target is locked, the laser turns toward it a little (`kLaserTurnRate` 9 rad/s). A laser that never hits is removed after 6 s.
 
-Shield collision is checked separately — kills score at reduced rates (10/5 pts per enemy type).
+### Missile
+- 3 slots in the dock (`MissileDock.h`), one comes back every 3 s (`missileReloadInterval`).
+- Launch straight, slow down and steer (proportional navigation), then a fast last run at the target.
+- Vapor trail, engine glow, heavy hit effects.
+
+### Lock on (TargetingSystem.h)
+- The idle box floats 5.5 units in front of the ship. An enemy within 7 units and inside the search cone gets focused, and locked after 0.7 s.
+- Tab and Shift+Tab switch targets. After a manual switch the auto swap waits 2.2 s.
+- Colors: cyan searching, amber focusing, green locked.
+- It is the only cursor while flying. Lock on starts after the opening jump.
 
 ---
 
-## 7. Warp System
+## 8. Collisions
 
-### Three modes
+All in `SceneGame_Collisions.cpp`. Every shape is an ellipse. On a hit:
+- `DamageX(index, amount)` returns true on a kill.
+- Knockback, hit spark or explosion, hit sound, screen shake and a short hit stop on kills.
+- Score and power cells on a kill.
 
-| Mode | Behavior | Trigger |
-|------|----------|---------|
-| `WARP_ENTER` | Opens at peak 40× speed, smoothly decelerates to normal | Level start, `WARP_ENTER` event |
-| `WARP_EXIT` | Starts at normal, smoothly accelerates to peak 40× | Level end, `WARP_EXIT` event |
-| `WARP_FULL` | Ramp-up (30%) → hold (40%) → ramp-down (30%) | F11 hold-to-fire, `WARP_FULL` event |
+| Kill | Score |
+|---|---|
+| Large asteroid | 50 |
+| Small asteroid | 25 |
+| Bot01, Bot03 | 100 |
+| Bot02 | 300 |
+| Spider boss | 2000 |
+| Shield ram: bot / asteroid | 10 / 5 |
 
-### Speed curve
+The shield reflects enemy bullets. Reflected bullets can hit enemies. Missiles blocked by an enemy shield play a hit sound.
 
-All transitions use **smoothstep** (`3p² - 2p³`) — zero derivative at both endpoints, no pop or snap at start or end.
+---
 
+## 9. Warp and the Upgrade Shop
+
+`Environment` runs the warp (the 2D streaks) and `SpaceJourney::SetWarp` stretches the sky.
+
+| Mode | What it does | Started by |
+|---|---|---|
+| Enter | Peak speed down to normal (6 s) | `WARP_ENTER` |
+| Exit | Normal up to peak speed (8 s) | `WARP_EXIT` |
+| Full | Up, hold, down (10 s) | Hold Q for 3 s, or `WARP_FULL` |
+
+All speed changes use smoothstep, so nothing pops.
+
+**The Q warp is the shop** (Jacky). While `shopWarp` is on, the level does not move on: only the effects and FMOD update. When the warp holds at peak speed (`IsWarpHodingAtPeak()`), `upgradeMenuOpen` is set and `HUDRenderer::DrawUpgradeMenu()` shows the UPGRADES window. Esc or the X closes it and the warp ends. The player comes back to full control over 2.5 s.
+
+---
+
+## 10. Power Cells, the Beacon and Upgrades
+
+### Power cells (PowerCells.h)
+- Kills drop cells (the code and the save still call the count `shardCount`). Kills worth 5 or more drop big cells worth 5.
+- Each cell has a magnetic field: inside 1.45 units an arc locks it and reels it in. Further than 2.4 the arc snaps. At 0.3 it is collected and flies to the counter.
+
+### The beacon (ShardBeacon.h)
+- On death all cells drop into the beacon at the death point.
+- Within 3 units an arc locks it, beyond 4.6 it snaps. At the ship it opens and the cells stream into the counter.
+- Die again before getting it and those cells are lost. `deathLevelTime` is saved so the beacon shows up at the right moment of the next run.
+
+### Upgrades (UpgradeTree.h, Oliver)
+
+```cpp
+enum class Upgrade { MAX_HP, SPEED, HP_REGEN, MAX_HEAT_CAPACITY, HEAT_RECOVERY, MAX_SHIELD, SHIELD_RECOVERY, COUNT };
+struct UpgradeNode { name, currentLevel, maxLevel, baseCost, costMultiplier, prerequisite };
 ```
-ENTER: warpSpeed = 40 - smoothstep(t) * 39     (40 → 1)
-EXIT:  warpSpeed = 1  + smoothstep(t) * 39     (1 → 40)
-FULL:  t < 0.3  → ramp up    (1 → 40)
-       t < 0.7  → hold       (40)
-       t ≥ 0.7  → ramp down  (40 → 1)
-```
 
-### What pauses during warp
+- Every node: base cost 5, multiplier 1.2, max level 10. Cost = round(5 x 1.2^level).
+- `canUnlock()` checks the max level and the prerequisite (prerequisites are not used yet).
+- `purchaseUpgrade()` takes the cells and calls `upgradeStat()`, which changes the Player.
+- `grantFreeLevels()` gives levels for free (the starting upgrade).
 
-- All enemies (Bot01, Bot02, Asteroid), all bullets: **fully paused** (`!warping` gate).
-- Player movement: **dampened to 35%** during warp.
-- After warp ends: player speed eases back to 100% over **2.5 seconds** using smoothstep (`postWarpTimer` + `prevWarping` tracking in `SceneMuntasir`).
+The starting upgrade menu (3 random choices, 5 free levels, saved as `startingUpgrade`) is switched off by `enableStartingUpgradeMenu = false` in SceneGame.h.
 
-### Visual effects during warp
-
-- Stars streak into blue-white lines at `warpSpeed * star.speed` scroll rate.
-- Streak length: `(warpSpeed - 3) * size * 6`, capped at 120px.
-- During `WARP_FULL` only: enemies, bullets, level geometry hidden in `Render()`. Player ship stays visible.
-- HUD hidden during `WARP_FULL`.
-
-### F11 hold-to-warp
-
-Hold F11 for 3 seconds → fires `WARP_FULL` (10s duration).
-- `f11Held` + `f11HoldTimer` tracked in `SceneMuntasir`.
-- Charge bar in HUD (WARP DRIVE section, bottom of the HUD window).
-- Release before 3s cancels the charge.
+Still open: the old 1, 2, 3 keys (`upgradeThrustPowerCount` and the others) buy upgrades outside the tree, and the tree levels are not saved.
 
 ---
 
-## 8. RPG Shard System
+## 11. Save and Load
 
-Shards are the game's RPG currency — dropped on enemy kills, lost on death, recoverable from crash site.
+`SaveData::current` is one global. Two files, plain text, `key value` on each line.
 
-### Drop and collect
+### profile_<name>.dat
+Pilot name, cells, high score, health, lives, score, position, level time (`waveTime`), the beacon (`hasLostShards`, position, count, `deathLevelTime`), `startingUpgrade`. It also still writes the volume and the video settings, but the volume is not read back from it (settings.dat wins).
 
-- Enemies drop `Shard` structs (position, velocity, spin angle, spin speed) on kill.
-- Within `kMagnetRadius` (2.4 units): shards drift toward player using inverse-linear pull.
-- Within `kCollectRadius` (0.5 units): shard collected, added to `shardCount`.
+Autosave every 10 s (`kAutoSaveInterval`), and on losing a life, quitting and going back to the title. The high score updates on every save, a win included.
 
-### Death and beacon
+### settings.dat
+Music and SFX volume, fullscreen, resolution, vsync, frame cap (`targetfps`), graphics (preset, render scale, glow, sky, particles), `showfps`, `showcontrols`, equipped ship (`ship`).
 
-- On player death: all shards are dropped at the death position as a `DroppedShard` pile.
-- The pile pulses visually (beacon mesh) and can be recovered once per death within 1.2-unit radius.
-- `shardCount` is persisted to the save file.
-
-### FromSoftware-style risk/reward
-
-- Dying again before recovering the beacon = old shards lost permanently.
-- `deathLevelTime` is saved so the beacon only appears at the correct point in the next run's timeline (not immediately on respawn).
-
----
-
-## 9. Save and Load System
-
-`SaveData` is a global singleton (`SaveData::current`). Two separate file formats.
-
-### Profile file — `profile_<name>.dat`
-
-Plain-text key=value, one per line. Stores:
-- Profile name, shard count, high score
-- Full mid-session state: health, lives, score, player position, wave timer, lost shard pile
-- Audio volume preferences
-
-Written by `SaveData::SaveProfile()`, read by `LoadProfile()`.
-`SceneMuntasir` auto-saves every 10 seconds (`kAutoSaveInterval`) and saves explicitly on quit and scene exit.
-
-### Settings file — `settings.dat`
-
-Machine-level settings only: resolution index, fullscreen, vsync mode, frame cap, volume defaults.
-Written by `SaveMachineSettings()`, read by `LoadMachineSettings()`.
+Volume starts at 0.45 (`kStartVolume`) and `LoadMachineSettings()` never loads less than that. Pilot files do not load volume.
 
 ### Safety
+- Unknown keys are skipped, missing keys keep their defaults, so old files still load.
+- If you rename a key, also read the old name in the load function.
+- Pilot names: letters, numbers, `-` and `_`. Two names that only differ in capitals are not allowed (Windows sees one file).
+- The pilot list uses `_findfirst` / `_findnext` (Windows only).
 
-- New fields added to the save file don't break old saves — unknown keys are skipped, defaults are kept.
-- If you rename a key, add a migration line in `LoadProfile()` to read the old name and write to the new field.
-- Profile discovery uses `_findfirst` / `_findnext` (Windows-only `<io.h>`) — Windows platform dependency.
-
-### Pending video settings pattern
-
-Both `SceneTitle` and `SceneMuntasir` use a **pending/apply** pattern for video settings:
-- Local `pendingResIndex` / `pendingFullscreen` / `pendingVsync` fields copy from `SaveData` when the settings panel opens.
-- Nothing is applied until the user presses **APPLY**.
-- On APPLY: `SceneSwitcher::RequestVideo()` is called → `SceneManager` drains it after `DrawGui()` and applies the change.
+### Video settings
+Pages copy the settings into pending values. Nothing changes until APPLY. Then `SceneSwitcher::RequestVideo()` and SceneManager applies it at the end of the frame.
 
 ---
 
-## 10. Audio System
+## 12. Audio
 
-Two audio paths exist in parallel.
+### FMOD (Jacky's FMOD_AudioManager)
+Banks: `Master.bank`, `Master.strings.bank`, `Bus.bank`, `AlphaWingEX.bank` in `audio/bank`.
 
-### Per-scene SDL3 streams (currently in use)
+Event names are in `SceneGameShared.h`: `FxMainTheme`, `FxSFXLaser`, `FxSFXLaserHit`, `FxSFXExplosion`, `FxSFXMissileHit`, `FxSFXShieldHit`, `FxUIClick`.
 
-`SceneMuntasir` holds dedicated `SDL_AudioStream*` pointers:
+| Parameter | Values | Who sets it |
+|---|---|---|
+| `intensive` (on the music event) | `FxPhase1` 0 = the build, `FxPhase2` 3 = the beat | Normal level: the `MUSIC_PHASE` events. Boss fight: health (beat at 50 percent or less, back above 65, at least 8 s between changes) |
+| `PitchLevel` (global) | `FxNormalPitch` 0.5, `FxHitPitch` 0.25 | Drops when the player is hit, comes back over 1.25 s |
+| `paused` (on the music event) | 0 to 1 | Every frame, from the pause slow motion. The bank does not have it yet (FMOD_PAUSE_LOOP.md) |
 
-| Stream | Purpose |
-|--------|---------|
-| `bgmPlayer` | Background music (looping WAV) |
-| `sfxPlayer` | General SFX (queued) |
-| `sfxLaserHitStream` | Rapid-fire hit sounds (cleared before each play) |
-| `hoverStream` | UI hover sound (35% of sfx volume) |
+Sound effects are FMOD events: `FMOD_manager->PlaySFXEvent(FxSFXLaser)`.
 
-All streams open at 44100 Hz stereo S16 (`kAudioSampleRate`).
+### MusicCarry (MusicCarry.h)
+The title theme (`audio/music/AlphaWing-MainTheme.wav`) plays on a static SDL device and stream that lives above the scenes, so it keeps playing when SceneGame is rebuilt (after the credits, BACK TO TITLE). It crossfades with the game music.
 
-**For rapid-fire SFX** (sounds that fire many times per second like laser hits): always call `SDL_ClearAudioStream(stream)` before `Sound::Play()`. Without the clear, sounds stack up in the buffer and play delayed.
-
-### SoundManager (present but not wired)
-
-A pooled manager (`SoundManager`) with one BGM stream and 12 SFX pipes (`PIPE1`–`PIPE12`) exists in the codebase at 48000 Hz. It is the intended replacement for per-scene streams but is not yet wired into `SceneMuntasir`. When integrating it, note the sample rate difference (48000 vs 44100).
+### SDL sounds
+SceneGame still loads a few WAV files with `Sound` (laser, hits, explosion, shield, UI click). Most playing now goes through FMOD.
 
 ---
 
-## 11. HUD and ImGui System
+## 13. The Look: Lens, Themes and Fonts
 
-### Window structure
-
-`DrawGui()` in `SceneMuntasir` calls helpers in order:
-
-```
-DrawGui()
-    ├── debugOverlay->Draw()          — top-right, F9 toggle
-    ├── Camera debug window           — top-center, F10 toggle
-    ├── [early return if fullWarp]    — hides everything below during WARP_FULL
-    ├── DrawHUD()                     — top-left, always visible
-    │     ├── Level timer             — top, pinned left of camera debug panel (cx-200, 20)
-    │     └── Build version label     — bottom-right (x-10, y-10), both game and title scenes
-    ├── DrawPauseMenu()               — center, ESC toggle
-    └── DrawGameOver()                — center, on game over
-```
-
-### HUD layout (`DrawHUD()`)
-
-Fixed window anchored top-left at (20, 20), size 318×292. Contains:
-- Pilot name, score, high score
-- Shard count
-- Missile slots (colored pip bars) + vertical reload bar
-- Lives display
-- HP bar (color shifts green → yellow → red)
-- Shield charge bar (cyan → orange → red) + threshold tick marks
-- Shard beacon status (when active)
-- **Warp Drive charge bar** (always visible; idle = animated blue→violet gradient; charging = filling cyan)
-- ESC hint
-
-### Level timer
-
-Separate floating window pinned at `(cx - 200, 20)` pivot `(1, 0)`, sitting just left of the camera debug panel. Dark navy background, cyan border (via `PushStyleColor`). Displays:
-- `L E V E L` header at body font (`AppFonts::body`)
-- Large `MM:SS` digits using `PushFont(AppFonts::large)`: cyan minutes, pulsing white colon (`sinf(t * kPi)`), violet seconds
-
-### Build version label
-
-Transparent floating window anchored bottom-right `(x-10, y-10)` pivot `(1,1)` in both `SceneMuntasir` and `SceneTitle`. Reads values from `AppVersion` in `Version.h`:
-```cpp
-ImGui::TextDisabled("Alpha Engine  v%d.%d.%d  build %d",
-    AppVersion::kMajor, AppVersion::kMinor, AppVersion::kPatch, AppVersion::kBuild);
-```
-To bump the version, edit only `Version.h`.
-
-### Font system (`AppFonts`)
-
-`AppFonts.h/.cpp` exposes four `ImFont*` pointers loaded once in `SceneManager::Initialize()` from `fonts/Exo2-Regular.ttf` (Exo 2, Google Fonts, OFL). Falls back to ImGui's built-in default if the file is missing.
-
-| Pointer | Size | Used for |
-|---------|------|----------|
-| `AppFonts::body` | 14 px | Global default — all general HUD / menu text |
-| `AppFonts::medium` | 22 px | Leaderboard header, banner subtitle |
-| `AppFonts::large` | 32 px | Timer MM:SS digits |
-| `AppFonts::title` | 40 px | "ALPHA WING EX" banner |
-
-**Rule:** always use `PushFont(ptr)` / `PopFont()` — never `SetWindowFontScale()`. `SetWindowFontScale` stretches the rasterized texture and causes blur. `PushFont(nullptr)` is safe and silently uses the current default.
-
-### ImGui rules for this project
-
-- `NoDecoration` flag includes `NoResize` — it will **block** `AlwaysAutoResize`. Never combine them.
-- `GetContentRegionAvail()` is unreliable inside `AlwaysAutoResize` windows during layout passes — use fixed pixel widths.
-- All `PlotLines` / `ProgressBar` widgets in the same window must have **unique IDs**: `"##fps"`, `"##cpu"`, etc.
-- `PushStyleColor(n)` must always be followed by `PopStyleColor(n)` with the same count.
-- Right-align text without clipping: `SetCursorPosX(GetWindowWidth() - CalcTextSize(str).x - GetStyle().WindowPadding.x)`
-- **Modal popups:** `OpenPopup("##id")` must be called from the **root context** (after all `ImGui::End()` calls for the frame), not from inside a window block. Calling it inside a window and then `BeginPopupModal` outside causes the ID lookup to fail and the popup never opens. Use a bool flag set by the button, then call `OpenPopup` + `BeginPopupModal` together after all windows are closed.
+- `IntroPost` is the lens: the world is drawn into a texture, then put on the screen with glow, grain, dark edges, shake and the look.
+- Four looks (`look.style`, P key):
+  - 0 Smooth: full picture, Exo 2.
+  - 1 Pixel: a third of the size, blown up with sharp pixels, 8 shades, dither.
+  - 2 Amber: pixel art in 4 shades of amber, danger colors stay red.
+  - 3 ASCII: the picture becomes letters (hand drawn glyphs in code), titles become ASCII art (`AsciiBanner.h`), menus become a terminal (`TermUi.h`).
+- `Theme.h` draws every menu in the look that is on (pause, game over, title pages, shop). No rounded corners. One menu text size (`Theme::MenuTextSize()`).
+- `Fonts.h` keeps two font sets and switches them with the look.
+- `GraphicsSettings.h`: quality preset, render scale (Smooth), glow, sky detail, particles, Show FPS, Show controls. Saved in settings.dat.
+- `GpuTimer.h` measures each part of the frame for the F8 window.
 
 ---
 
-## 12. Debug Overlay
+## 14. Sky: SpaceJourney
 
-`DebugOverlay` (`DebugOverlay.h/.cpp`) — toggled with **F9**, cycles: hidden → Minimal → Detailed.
+- One sky for the whole game (`SpaceJourney::Shared()`), drawn by the intro, the logos, the title and the level, so it never restarts.
+- Shader `spaceJourneyFrag.glsl`, two passes (small slow pass, full size sharp pass).
+- Textured planets (Solar System Scope maps): lava, desert, cratered, gas giants with moons, ice giants, ringed planets, the sun, and a black hole that bends the stars and pulls the ship.
+- A sky director plays beats (FEATURE, CLUSTER, CALM) and uses decks so every kind shows before any repeats.
+- `SetWarp` stretches it into streaks during a jump. `SetQuiet` stops new bodies during the boss.
 
-### What it shows
+---
 
-| Stat | Color | Source |
-|------|-------|--------|
-| FPS | Green | Frame delta time |
-| CPU % | Cyan | `GetSystemTimes()` delta |
-| GPU % | Purple | Windows PDH `\GPU Engine(*engtype_3D)\Utilization Percentage` |
-| RAM % | Orange | `GetProcessMemoryInfo` + `GlobalMemoryStatusEx` |
+## 15. HUD
 
-### Modes
+The HUD is drawn without ImGui windows, around the ship:
 
-- **Minimal** — four text lines only, compact
-- **Detailed** — text + 30px scrolling waveform graph per stat
+| Part | File |
+|---|---|
+| Health and shield bars around the ship | `ShieldBars.h` |
+| Heat trace | `CoreHeat.h` / `HeatGauge.h` |
+| Missile dock | `MissileDock.h` |
+| Lock on reticle | `TargetingSystem.h` |
+| Lives (three ships), cells, beacon count, timer | `SceneGame_Render.cpp`, `HUDRenderer` |
+| The HUD forming out of the ship at the start | `HudAssemble.h` |
+| Look key (P) with the look name | `SceneGame::DrawLookWidget()` |
+| On-screen controls and the CAPS key | `KeysWidget.h` |
+| Boss bar, banners, warnings | `HUDRenderer` |
+| Pause menu, game over, upgrade shop | `HUDRenderer` (Jacky's file) |
 
-128-sample ring buffer per stat (0.5s poll interval = ~64 seconds of history). Anchored top-right via `SetNextWindowPos(DisplaySize.x - 10, 10, Always, pivot(1,0))`.
+The look key and the on-screen controls draw on ImGui's background draw list, so the pause menu always covers them. The keys and the mouse hide while paused.
 
-GPU monitoring uses PDH which is cross-vendor (works on NVIDIA, AMD, Intel). Shows "N/A" gracefully if the counter is unavailable.
+ImGui rules for this project:
+- Use `PushFont(font, size)`, never `SetWindowFontScale()` (it blurs).
+- Every `PushStyleColor(n)` needs `PopStyleColor(n)`.
+- `NoDecoration` blocks `AlwaysAutoResize`, do not mix them.
+- Widgets in one window need unique IDs (`"##name"`).
+- Open modal popups from the root, after the windows are closed.
+
+---
+
+## 16. Title, Jump, Credits
+
+- `TitleShot.h`: the title camera and the ship flying in. `TitleMenu.h`: NEW GAME, LOAD GAME, SETTINGS (AUDIO, VIDEO, GRAPHICS tabs), CREDITS, EXIT. `Theme::TitleLayout` places the name and the menu the same way at every resolution.
+- `QrCodes.h`: GITHUB, PORTFOLIO, LINKEDIN under the menu box, main page only.
+- `ShipIcons.h`: the hangar strip with Tron wireframe ships.
+- `TitleJump.h`: the slipstream. The camera swings behind the ship, through a tunnel of light, then lands on the game camera. This is the level's jump in.
+- `CreditsRoll.h`: the end credits. `Begin(true)` after the boss adds THE END card and goes back to the title. From the menu it plays over the title. Esc skips.
+
+---
+
+## 17. Death Rewind
+
+For the EX-S Star only. `RewindTape.h` records the last seconds while you play. On the last death `DeathRewind.h` slows time, `ShipShatter.h` breaks the ship into 14 pieces, then the tape plays backwards while the ship rebuilds, back through the slipstream. Then RETRY or EXIT.
+
+---
+
+## 18. Debug Tools
+
+- **F9** `DebugOverlay`: hidden, minimal (FPS, CPU, GPU, RAM), detailed (with graphs). GPU uses Windows PDH.
+- **F8** Look and speed window: look sliders and GPU milliseconds per pass.
+- **F10** Camera FOV window.
+- **F12** Wireframe.
+- Debug windows are hidden while the title is on.
+- `Version.h` holds the version shown in the corner (`AppVersion`).
