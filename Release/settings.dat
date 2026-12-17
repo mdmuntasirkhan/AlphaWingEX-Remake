@@ -1,0 +1,14 @@
+musicvolume 0.45
+sfxvolume 0.45
+fullscreen 1
+resindex 2
+vsyncmode 1
+targetfps 0
+gfxpreset 1
+renderscale 0.8
+glow 1
+skydetail 1
+particles 1
+showfps 1
+showcontrols 1
+ship 2

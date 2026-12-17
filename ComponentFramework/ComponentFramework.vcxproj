@@ -133,7 +133,8 @@ xcopy "$(ProjectDir)shaders" "$(TargetDir)shaders" /E /I /Y /D || exit /b 1
 echo Copying Textures...
 xcopy "$(ProjectDir)textures" "$(TargetDir)textures" /E /I /Y /D || exit /b 1
 
-echo AlphaWingEX Build Complete!</Command>
+echo Copying Game Settings...
+copy /Y "$(ProjectDir)settings.dat" "$(TargetDir)settings.dat" || exit /b 1echo AlphaWingEX Build Complete!</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -217,6 +218,7 @@ echo AlphaWingEX Build Complete!</Command>
     <ClInclude Include="Controls.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
     </ClInclude>
+    <ClInclude Include="resource.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="SceneMain.h" />
     <ClInclude Include="SceneSwitcher.h" />
@@ -276,6 +278,12 @@ echo AlphaWingEX Build Complete!</Command>
     <None Include="imgui.ini" />
     <None Include="shaders\alphaWingFrag.glsl" />
     <None Include="shaders\alphaWingVert.glsl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resource.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="icon1.ico" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

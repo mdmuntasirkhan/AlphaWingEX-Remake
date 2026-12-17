@@ -14,7 +14,7 @@ namespace Ships {
 #ifdef _DEBUG
 	constexpr bool kTestBuild = true;
 #else
-	constexpr bool kTestBuild = false;
+	constexpr bool kTestBuild = true;
 #endif
 
 	struct Info {
