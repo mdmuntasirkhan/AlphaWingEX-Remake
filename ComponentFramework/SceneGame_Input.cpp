@@ -52,6 +52,13 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             // dev key: the look tuner (glow, grain, shake, particles), to tune by eye
             showLookTuner = !showLookTuner;
             break;
+        case SDL_SCANCODE_CAPSLOCK:
+            // show or hide the on-screen keys and mouse (also in the pause menu settings); remembered in settings.dat
+            if (!sdlEvent.key.repeat) {
+                SaveData::current.showControls = !SaveData::current.showControls;
+                SaveData::current.SaveMachineSettings();
+            }
+            break;
         case SDL_SCANCODE_P:
             // the look of the world: smooth, then pixel art, then ASCII art, then back to smooth (the HUD stays sharp)
             look.style = (look.style + 1) % 4;
