@@ -9,7 +9,7 @@
 #include "Asteroid.h"
 #include "Bot01.h"
 #include "Bot02.h"
-#include "Bot03.h"
+#include "Bot03.h"          // Jacky's Bot03: the red bot that dashes (with after-images) or carries the electric shield
 #include "BossSpider.h"
 #include "BossBullets.h"
 #include "BossArena.h"
@@ -41,6 +41,9 @@
 #include "ShipShatter.h"     // the equipped ship cut into pieces, for the death rewind
 #include "DeathRewind.h"     // the death: the ship breaks, time rewinds, the ship rebuilds, RETRY before the jump
 #include <array>
+#include "CreditsRoll.h"     // the end credits after the Spider boss
+#include "MusicCarry.h"      // the title theme on a music player above the scenes (no break when the scene changes)
+#include "KeysWidget.h"      // the controls on screen, next to the P key
 #include <vector>
 #include <memory>
 #include "UpgradeTree.h"
@@ -123,6 +126,15 @@ private:
 	void UpdateDeathRewind(float frameDt);   // the clock, the pieces, the point the camera push zooms to; puts the level back when the flight starts
 	void ResetRunForRetry();            // the same as TRY AGAIN on the game over screen
 	void DrawRewindShip() const;        // the pieces and their outlines
+
+	// The end (CreditsRoll.h): the Spider boss is beaten, the HUD goes, the ship floats on the left, the sky keeps
+	// moving and the credits roll. Then back to the title.
+	CreditsRoll endCredits;
+	Vec3        endCreditsFrom;         // where the ship was when the credits started (it glides to the left quarter)
+	float       endCreditsTime = 0.0f;
+	bool        endCreditsLeaving = false;
+	void StartEndCredits();
+	void UpdateEndCredits(float frameDt);
 	float RewindFlightEndX() const;     // where the flight into the level leaves the ship (the left quarter)
 
 
@@ -145,6 +157,7 @@ private:
 	void DrawLookTuner();                           // F8: sliders for the glow, grain, shake and particles (to tune by eye)
 	void DamagePlayer(float amount);   // hurts the player and drops the music pitch for a moment (FMOD)
 	void FireLaser(float heat);        // one laser shot: heat, recoil, FMOD sound. Does nothing while overheated or on cooldown.
+	void FireMissile();                // one homing missile (right click or Right Shift): heat, recoil. Nothing while overheated or empty.
 
 
 	// The steps of Update(), in the order Update() calls them (SceneGame_Update.cpp)
@@ -217,6 +230,7 @@ private:
 	double lookBadgeTime = -100.0;  // when P was last pressed (ImGui time), the look badge shows for a moment after that
 	void DrawLookBadge();           // the small "SMOOTH  PIXEL  AMBER  ASCII" bar at the top that shows which look is on
 	void DrawLookWidget();          // the P key in the bottom left corner, always on screen: it goes down when P is held (click it too)
+	KeysWidget keysWidget;      // TAB Q W E / A S D R-SHIFT / SPACE next to the P key, each key goes down while held
 	float keyPress = 0.0f, keyVel = 0.0f, keyFlash = 0.0f;   // the P key spring (0 = up, 1 = down) and the flash after a look change
 	int   keyLastStyle = -1;
 	bool  showLookTuner = false;
@@ -278,7 +292,13 @@ private:
 	// Audio — streams are borrowed from soundManager, not owned here
 	SoundManager* soundManager;
 	SDL_AudioStream* bgmPlayer;
-	Sound*           titleTheme = nullptr;   // the Alpha Wing EX theme: plays on the title through bgmPlayer, gone when the game starts
+	Sound*           titleTheme = nullptr;   // (not used any more: the title theme plays on MusicCarry)
+	bool             titleMusicCarried = false;   // the theme was still playing from the end credits when this title started
+	bool             musicPhase2 = false;         // the game music's phase (FMOD "intensive"), with a gap between the switch points
+	float            musicPhaseHold = 0.0f;       // seconds before the music phase may switch again
+	float            bossShockTimer = 0.0f;       // the boss body shocks the ship at most every 0.6 s (SceneGame_Collisions)
+	static constexpr float kBossShockDamage = 15.0f;   // one shock from touching the boss body
+	int              levelMusicPhase = 1;         // the normal level's music, set by MUSIC_PHASE events: 1 build (riser), 2 beat
 	float            titleMusicGain = 0.0f;  // 0 to 1, how loud the title theme is (the title sets it)
 	float            gameMusicGain  = 1.0f;  // 0 to 1, how loud the FMOD game music is (1 when there is no title)
 	bool             gameMusicStarted = false;

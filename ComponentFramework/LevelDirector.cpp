@@ -115,7 +115,7 @@ void LevelDirector::SetBossCallback(std::function<void()> cb) {
     bossCallback = cb;
 }
 
-void LevelDirector::SetBot03Callback(std::function<void()> cb) {
+void LevelDirector::SetBot03Callback(std::function<void(int, int, float)> cb) {
     bot03Callback = cb;
 }
 
@@ -156,8 +156,14 @@ void LevelDirector::FireEvent(const LevelEvent& e) {
     else if (e.type == EventType::SPAWN_BOT02 && bot02Callback) {
         bot02Callback();
     }
+    else if (e.type == EventType::SPAWN_BOT01_PINCER && bot01PincerCallback) {
+        bot01PincerCallback();
+    }
     else if (e.type == EventType::SPAWN_BOT03 && bot03Callback) {
-        bot03Callback();
+        bot03Callback(e.phaseId, (int)e.scale, e.scrollSpeed);
+    }
+    else if (e.type == EventType::MUSIC_PHASE && musicCallback) {
+        musicCallback(e.phaseId);
     }
     else if (e.type == EventType::SET_ASTEROID_RATE && asteroidCallback) {
         asteroidCallback(e.scale, e.scrollSpeed);

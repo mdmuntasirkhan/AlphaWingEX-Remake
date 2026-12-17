@@ -92,15 +92,19 @@ bool TitleMenu::NameTaken(const std::string& name) const {
 }
 
 TitleMenu::Result TitleMenu::Draw(float alpha, bool canUse) {
-    DrawHangarStrip(alpha, canUse);   // its own box at the bottom, on every page (it never touches the menu)
+    // (after the credits, TitleShot multiplies the alpha it passes in by ReturnFade(), so everything fades back in together)
+    if (page != Page::CREDITS) DrawHangarStrip(alpha, canUse);   // its own box at the bottom, on every page but the credits (it never touches the menu)
+    Result result = Result::NONE;
     switch (page) {
-        case Page::MAIN:     return DrawMain(alpha, canUse);
-        case Page::NEW_GAME: return DrawNewGame(alpha, canUse);
-        case Page::LOAD:     return DrawLoad(alpha, canUse);
-        case Page::SETTINGS: return DrawSettings(alpha, canUse);
-        case Page::CREDITS:  DrawCredits(alpha, canUse); return Result::NONE;
+        case Page::MAIN:     result = DrawMain(alpha, canUse); break;
+        case Page::NEW_GAME: result = DrawNewGame(alpha, canUse); break;
+        case Page::LOAD:     result = DrawLoad(alpha, canUse); break;
+        case Page::SETTINGS: result = DrawSettings(alpha, canUse); break;
+        case Page::CREDITS:  DrawCredits(alpha, canUse); break;
     }
-    return Result::NONE;
+    // after the credits: the title and the menu fade back in (no black screen); ReturnFade() is used for the name too
+    if (returnFade < 1.0f) returnFade = std::min(1.0f, returnFade + ImGui::GetIO().DeltaTime / 1.2f);
+    return result;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -282,7 +286,7 @@ TitleMenu::Result TitleMenu::DrawMain(float alpha, bool canUse) {
                 pendingTargetFPS  = SaveData::current.targetFPS;
                 page = Page::SETTINGS;
                 break;
-            case 3: page = Page::CREDITS; break;
+            case 3: page = Page::CREDITS; creditsRoll.Begin(); break;
             case 4: result = Result::QUIT; break;
         }
     }
@@ -724,40 +728,8 @@ void TitleMenu::DrawHangarStrip(float alpha, bool canUse) {
 // CREDITS
 // ---------------------------------------------------------------------------------------------
 void TitleMenu::DrawCredits(float alpha, bool canUse) {
-    const float panW = Theme::MenuTextSize() * 27.0f;   // the longest credits line fits in every font
-
-    PushStyle(alpha);
-    if (!canUse) ImGui::BeginDisabled();
-    if (BeginPage("##tm_cred", "CREDITS", panW)) {
-        const float innerW = ImGui::GetContentRegionAvail().x;
-
-        const float S = Theme::MenuTextSize();   // every line follows the menu text size (sharp and readable at 4K too)
-        ImGui::PushFont(Pick(Fonts::title), S * 1.5f);
-        CenterText("Muntasir Khan", ImVec4(0.95f, 0.95f, 1.0f, 1.0f));
-        ImGui::PopFont();
-        ImGui::Spacing();
-
-        static const char* kRoles[] = { "Lead Programmer", "Game Designer", "3D Artist", "Composer & Audio Designer" };
-        ImGui::PushFont(Pick(Fonts::medium), S);
-        for (const char* role : kRoles) CenterText(role, ImVec4(0.70f, 0.72f, 0.85f, 1.0f));
-        ImGui::PopFont();
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        CenterText("Personal Project Showcase", ImVec4(0.50f, 0.55f, 0.65f, 1.0f));
-        CenterText("Game Development Program, Humber College 2026", ImVec4(0.50f, 0.55f, 0.65f, 1.0f));
-        ImGui::Spacing();
-
-        ImGui::PushFont(Pick(Fonts::medium));
-        bool back = Button("BACK", innerW, 44.0f);
-        ImGui::PopFont();
-        if (canUse && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) back = true;
-        if (back) GoMain();
-    }
-    EndPage();
-    if (!canUse) ImGui::EndDisabled();
-    PopStyle();
-
-    DrawHint("ESC: back", alpha);
+    // The film-style credits (CreditsRoll.h) over the title sky. SPACE runs them faster, ESC goes back to the menu.
+    if (!creditsRoll.Active()) creditsRoll.Begin();
+    creditsRoll.Draw(ImGui::GetIO().DeltaTime, alpha, canUse);
+    if (creditsRoll.Done()) { creditsRoll.Stop(); GoMain(); returnFade = 0.0f; }
 }

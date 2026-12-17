@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string>
+#include <cstdio>
+#include <cctype>
 
 namespace {
 
@@ -121,8 +124,30 @@ void SceneLogos::Update(const float deltaTime) {
     {
         int count = 0;
         const bool* keys = SDL_GetKeyboardState(&count);
-        bool down = SDL_GetMouseState(nullptr, nullptr) != 0;
-        for (int i = 0; i < count && !down; i++) down = keys[i];
+        const bool mouse = SDL_GetMouseState(nullptr, nullptr) != 0;
+        // which key: keep the one already shown while it is still held (no flicker with two keys), else the first one down
+        int sc = -1;
+        if (heldScancode >= 0 && heldScancode < count && keys[heldScancode]) sc = heldScancode;
+        for (int i = 0; i < count && sc < 0; i++) if (keys[i]) sc = i;
+        if (sc < 0 && mouse) sc = -2;
+        const bool down = sc != -1;
+        if (sc != heldScancode) {
+            heldScancode = sc;
+            heldName[0] = 0;
+            if (sc == -2) {
+                std::snprintf(heldName, sizeof(heldName), "MOUSE");
+            } else if (sc >= 0) {
+                // SDL's name for the key, made short and in capitals: "Left Shift" -> "L-SHIFT", "Return" -> "ENTER"
+                std::string n = SDL_GetScancodeName((SDL_Scancode)sc);
+                if (n.rfind("Left ", 0) == 0)  n = "L-" + n.substr(5);
+                if (n.rfind("Right ", 0) == 0) n = "R-" + n.substr(6);
+                if (n == "Return") n = "Enter";
+                if (n == "Escape") n = "Esc";
+                for (char& ch : n) ch = (char)std::toupper((unsigned char)ch);
+                if (n.empty()) n = "KEY";
+                std::snprintf(heldName, sizeof(heldName), "%s", n.c_str());
+            }
+        }
         holding = onNotice && down && !leaving;
         if (holding) holdBoost = std::min(kMaxHoldBoost, holdBoost + dt * kHoldRampPerSec * (0.3f + 0.15f * holdBoost));   // the longer, the faster
         else         holdBoost = 1.0f;
@@ -298,6 +323,15 @@ void SceneLogos::DrawGui() {
                     dl->AddLine(p, ImVec2(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f),
                                 holding ? Col(150 + (int)(100 * push), 230, 255, a) : Col(90, 210, 255, a), thick);
                     left -= len;
+                }
+                // the key that is held, in the middle of the square: big for one letter, smaller for longer names so it fits
+                if (holding && heldName[0]) {
+                    const float maxW = side - 2.0f * thick - 14.0f * S;
+                    float ks = (heldName[1] == 0 ? 30.0f : 22.0f) * S;
+                    const float w1 = fBody->CalcTextSizeA(ks, 100000.0f, 0.0f, heldName).x;
+                    if (w1 > maxW) ks *= maxW / w1;
+                    const float kh = fBody->CalcTextSizeA(ks, 100000.0f, 0.0f, heldName).y;
+                    CenterText(dl, fBody, ks, c.x, c.y - kh * 0.5f, heldName, Col(235, 245, 255, a));
                 }
                 const ImU32 hint = holding ? Col(150, 210, 255, a) : Col(110, 125, 150, a);
                 CenterText(dl, fBody, 17.0f * S, c.x, y1 + 16.0f * S, "HOLD ANY KEY", hint);

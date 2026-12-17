@@ -59,8 +59,8 @@ bool SaveData::Load(const std::string& name) {
         else if (key == "lostshardposy")  f >> lostShardPosY;
         else if (key == "lostshardcount") f >> lostShardCount;
         else if (key == "deathleveltime") f >> deathLevelTime;
-        else if (key == "musicvolume")    f >> musicVolume;
-        else if (key == "sfxvolume")      f >> sfxVolume;
+        // the volume is a setting of this computer (settings.dat), not of the pilot: old pilot files still have it, so it is read and ignored
+        else if (key == "musicvolume" || key == "sfxvolume") { float ignored; f >> ignored; }
         else if (key == "fullscreen")     { int v; f >> v; fullscreen = (v != 0); }
         else if (key == "resindex")       f >> resolutionIndex;
         else if (key == "vsyncmode")      f >> vsyncMode;
@@ -83,8 +83,7 @@ void SaveData::Reset() {
     lostShardPosY   = 0.0f;
     lostShardCount  = 0;
     deathLevelTime  = 0.0f;
-    musicVolume     = 0.10f;
-    sfxVolume       = 0.05f;
+    // (the volume is not reset here: it belongs to this computer, settings.dat, and stays what the player picked)
 }
 
 std::vector<std::pair<std::string, int>> SaveData::GetLeaderboard() {
@@ -153,6 +152,11 @@ void SaveData::LoadMachineSettings() {
         else if (key == "ship")        f >> equippedShip;
         else { std::string skip; f >> skip; }
     }
+    // The game always starts with the music and the sound effects at 0.45 or louder: an older settings.dat
+    // (0.10 and 0.05 from before) or a lower saved value is raised to 0.45 every time the game starts.
+    const float start = kStartVolume;
+    musicVolume = std::max(musicVolume, start);
+    sfxVolume   = std::max(sfxVolume, start);
 }
 
 std::vector<std::string> SaveData::GetProfileList() {

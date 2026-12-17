@@ -43,7 +43,9 @@ private:
     std::function<void(int)>                 phaseCallback;       // PHASE_CHANGE
     std::function<void(int, float, bool)>    bot01Callback;       // SPAWN_BOT01 (count, interval, shielded)
     std::function<void()>                    bot02Callback;       // SPAWN_BOT02
-    std::function<void()>                    bot03Callback;       // SPAWN_BOT03
+    std::function<void()>                    bot01PincerCallback; // SPAWN_BOT01_PINCER
+    std::function<void(int)>                 musicCallback;       // MUSIC_PHASE (1 build, 2 beat)
+    std::function<void(int, int, float)>     bot03Callback;       // SPAWN_BOT03 (kind, count, interval)
     std::function<void(float, float)>        asteroidCallback;    // SET_ASTEROID_RATE (large, small)
     std::function<void()>                    bossCallback;        // BOSS_ENCOUNTER
 
@@ -61,7 +63,9 @@ public:
     void SetPhaseCallback(std::function<void(int)> cb);
     void SetBot01Callback(std::function<void(int, float, bool)> cb);        // (count, interval, shielded)
     void SetBot02Callback(std::function<void()> cb);
-    void SetBot03Callback(std::function<void()> cb);
+    void SetBot01PincerCallback(std::function<void()> cb) { bot01PincerCallback = cb; }
+    void SetMusicCallback(std::function<void(int)> cb)    { musicCallback = cb; }
+    void SetBot03Callback(std::function<void(int, int, float)> cb);   // (kind, count, interval)
     void SetAsteroidCallback(std::function<void(float, float)> cb);         // (large interval, small interval)
     void SetBossCallback(std::function<void()> cb);
 

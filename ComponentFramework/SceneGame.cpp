@@ -5,6 +5,7 @@
 
 #include "SceneGameShared.h"
 #include "MeshPaths.h"
+#include <algorithm>
 
 SceneGame::SceneGame(bool bossTestMode_) :
     levelDirector{ nullptr },
@@ -85,18 +86,18 @@ bool SceneGame::OnCreate() {
         return false;
     }
 
+    // Bot03 (Jacky): the same mesh as Bot01, drawn red; it dashes or carries the electric shield
+    bot03 = new Bot03();
+    if (bot03->OnCreate(MeshPath::kBot01, MeshPath::kAsteroid) == false) {
+        std::cout << "Bot03 failed to load!\n";
+        return false;
+    }
+
     // Bot01
     bot01 = new Bot01();
     if (bot01->OnCreate(MeshPath::kBot01,
         MeshPath::kAsteroid) == false) {
         std::cout << "Bot01 failed to load!\n";
-        return false;
-    }
-
-    bot03 = new Bot03();
-    if (bot03->OnCreate(MeshPath::kBot01, // use same mesh as bot01
-        MeshPath::kAsteroid) == false) {
-        std::cout << "Bot03 failed to load!\n";
         return false;
     }
 
@@ -198,6 +199,10 @@ bool SceneGame::OnCreate() {
     static constexpr int kLaserHitPipe   = 1; // cleared before each play for instant response
     static constexpr int kHoverPipe      = 2; // UI hover clicks
 
+    // the volume the player has (settings.dat, never under 0.45 at the start, see SaveData::LoadMachineSettings)
+    musicVolume = SaveData::current.musicVolume;
+    sfxVolume   = SaveData::current.sfxVolume;
+
     // Music stream
     bgmPlayer = soundManager->GetBGMStream();
     if (!bgmPlayer) std::cout << "Failed to create music player\n";
@@ -293,12 +298,19 @@ bool SceneGame::OnCreate() {
         bot01->TriggerWave(shielded ? Bot01WaveType::SHIELDED : Bot01WaveType::STANDARD,
                            count, interval);
     });
+    // MUSIC_PHASE: the level decides the music (build in the calm parts, the beat drops when the action starts)
+    levelDirector->SetMusicCallback([this](int phase) { levelMusicPhase = phase; });
+    levelDirector->SetBot01PincerCallback([this]() {
+        bot01->TriggerWave(Bot01WaveType::PINCER, 2, 0.0f);
+    });
     levelDirector->SetBot02Callback([this]() {
         if (bot02->GetCount() == 0)
             bot02->Spawn(player->GetPosition().y);
     });
-    levelDirector->SetBot03Callback([this]() {
-        bot03->TriggerWave(Bot03WaveType::DASH, 1, 0.0f);
+    // SPAWN_BOT03: phaseId picks the kind (0 dash, 1 shielded, 2 pincer pair, 3 standard), scale = how many, scrollSpeed = seconds between them
+    levelDirector->SetBot03Callback([this](int kind, int count, float interval) {
+        static const Bot03WaveType kinds[4] = { Bot03WaveType::DASH, Bot03WaveType::SHIELDED, Bot03WaveType::PINCER, Bot03WaveType::STANDARD };
+        bot03->TriggerWave(kinds[std::max(0, std::min(3, kind))], std::max(1, count), interval);
     });
     levelDirector->SetAsteroidCallback([this](float largeInterval, float smallInterval) {
         asteroid->SetSpawnRates(largeInterval, smallInterval);
@@ -372,14 +384,12 @@ bool SceneGame::OnCreate() {
 
         // The title music: the Alpha Wing EX theme on the music stream. Two copies are queued so the loop is seamless
         // (Update queues another one before they run out). It starts silent and fades up with the title.
-        titleTheme = new Sound("audio/music/AlphaWing-MainTheme.wav");
-        titleTheme->OnCreate();
-        if (bgmPlayer && titleTheme->IsLoaded()) {
-            titleMusicGain = 0.0f;
-            ApplyMusicGains();
-            titleTheme->Play(bgmPlayer);
-            titleTheme->Play(bgmPlayer);
-        }
+        // It plays on MusicCarry (MusicCarry.h), a music player above the scenes: if the end credits are still playing
+        // the theme, it simply carries on at full volume, with no break while this scene was loading.
+        titleMusicCarried = MusicCarry::IsPlaying();
+        titleMusicGain = titleMusicCarried ? 1.0f : 0.0f;
+        ApplyMusicGains();
+        MusicCarry::Start();
     }
 
     return true;

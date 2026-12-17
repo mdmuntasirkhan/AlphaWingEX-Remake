@@ -100,6 +100,7 @@ void Bot03::OnDestroy() {
 	bot03ShieldOnCooldown.clear();
 	bot03ShieldTimer.clear();
 	bot03ShieldCooldownTimer.clear();
+	bot03Ages.clear();
 	debris.clear();
 	bot03CanDash.clear();
 	bot03DashState.clear();
@@ -119,6 +120,7 @@ void Bot03::SpawnBot03(float x, float y, bool hasShield, bool canDash) {
 	bot03ShieldOnCooldown.push_back(false);
 	bot03ShieldTimer.push_back(0.0f);
 	bot03ShieldCooldownTimer.push_back(0.0f);
+	bot03Ages.push_back(0.0f);
 	bot03CanDash.push_back(canDash);
 	bot03DashState.push_back({ canDash, canDash ? NextDashInterval() : 0.0f });
 	bot03ShieldFx.emplace_back();
@@ -135,6 +137,17 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 	bot03AfterImages.erase(std::remove_if(bot03AfterImages.begin(), bot03AfterImages.end(), 
 		[](const AfterImage& image) {return image.lifeTime <= 0.0f; }), bot03AfterImages.end());
 
+	// the next waiting wave starts when the screen has no Bot03 left
+	if (spawningEnabled && waveSpawned >= waveSize && bot03Positions.empty() && !pendingWaves.empty()) {
+		const Bot03WaveDesc w = pendingWaves.front();
+		pendingWaves.erase(pendingWaves.begin());
+		currentWaveType    = w.type;
+		waveSize           = w.count;
+		waveSpawned        = 0;
+		bot03SpawnTimer    = 0.0f;
+		bot03SpawnInterval = w.interval;
+	}
+
 	if (spawningEnabled && waveSpawned < waveSize) {
 		if (currentWaveType == Bot03WaveType::PINCER) {
 			// Spawn top and bottom simultaneously on first tick of the wave
@@ -145,14 +158,14 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 			}
 		} else if (currentWaveType == Bot03WaveType::SHIELDED) {
 			if (waveSpawned == 0) {
-				float spawnY = -3.5f + (rand() % 701) / 100.0f;
+				float spawnY = SpreadY();
 				SpawnBot03(GameConst::kSpawnX, spawnY, true, false);
 				waveSpawned = 1;
 			}
 		}
 		else if (currentWaveType == Bot03WaveType::DASH) {
 			if (waveSpawned == 0) {
-				float spawnY = -3.5f + (rand() % 701) / 100.0f;
+				float spawnY = SpreadY();
 				SpawnBot03(GameConst::kSpawnX, spawnY, false, true);
 				waveSpawned = 1;
 			}
@@ -162,7 +175,7 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 			bot03SpawnTimer += deltaTime;
 			if (bot03SpawnTimer >= bot03SpawnInterval) {
 				bot03SpawnTimer = 0.0f;
-				float spawnY = -3.5f + (rand() % 701) / 100.0f;
+				float spawnY = SpreadY();
 				SpawnBot03(GameConst::kSpawnX, spawnY, false, false);
 				waveSpawned++;
 			}
@@ -175,15 +188,32 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 		bot03XKnockbackVels[i] *= expf(-kKnockbackDecay * deltaTime);
 		if (fabsf(bot03XKnockbackVels[i]) < 0.01f) bot03XKnockbackVels[i] = 0.0f;
 
-		// Shielded bots hover at standoff range (4.5 units right of player) — they don't
-		// close in while the shield is up. Standard bots use arrival steering to close in.
+		// Every bot keeps its distance: it flies in, then hovers in front of the player (about 5 units to the
+		// right), following the player up and down, so there is time to see what it does and to fight it.
+		// After kStayTime seconds it gives up and flies off to the left, so the screen never fills up.
+		// Bots also push away from each other a little, so they never fly inside one another.
 		static constexpr float kSlowingRadius  = 14.0f;
-		static constexpr float kStandoffX      = 4.5f;
-		float targetX = bot03HasShield[i] ? playerX + kStandoffX : playerX;
-		float farSpd  = bot03HasShield[i] ? 5.0f : 7.0f;
-		float nearSpd = bot03HasShield[i] ? 0.3f : 0.6f;
+		static constexpr float kStandoffX      = 5.0f;    // how far in front of the player it hovers
+		static constexpr float kStayTime       = 10.0f;   // seconds before it leaves
+		static constexpr float kSeparation     = 2.6f;    // bots closer than this push apart (clearly one above the other)
+		bot03Ages[i] += deltaTime;
+		const bool leaving = bot03Ages[i] > kStayTime + (bot03HasShield[i] ? 2.0f : 0.0f);
+		float targetX = leaving ? GameConst::kCullX - 5.0f : playerX + kStandoffX + (bot03HasShield[i] ? 0.5f : 0.0f);
+		float farSpd  = leaving ? 6.0f : (bot03HasShield[i] ? 5.0f : 7.0f);
+		float nearSpd = leaving ? 6.0f : (bot03HasShield[i] ? 0.3f : 0.6f);
 		float dx   = targetX - bot03Positions[i].x;
 		float dy   = playerY - bot03Positions[i].y;
+		// the push away from the other bots
+		for (int j = 0; j < (int)bot03Positions.size(); j++) {
+			if (j == i) continue;
+			const float sx = bot03Positions[i].x - bot03Positions[j].x, sy = bot03Positions[i].y - bot03Positions[j].y;
+			const float d = sqrtf(sx * sx + sy * sy);
+			if (d < kSeparation && d > 0.0001f) {
+				const float k = (kSeparation - d) / kSeparation * 14.0f * deltaTime;
+				bot03XVelocities[i] += sx / d * k;
+				bot03YVelocities[i] += sy / d * k * 2.2f;   // mostly up and down, so they spread over the height
+			}
+		}
 		float dist = sqrtf(dx * dx + dy * dy);
 		float t    = dist / kSlowingRadius;
 		if (t > 1.0f) t = 1.0f;
@@ -242,6 +272,15 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 		bot03Positions[i].y += bot03YVelocities[i] * steeringTime;
 	}
 	for (int i = (int)bot03Positions.size() - 1; i >= 0; i--) {
+		// The dasher does not just leave: when it flies off the left side it comes back in from the right
+		// and hovers again, over and over, until the player kills it (not during the boss, then it leaves for good).
+		if (bot03Positions[i].x < GameConst::kCullX && bot03CanDash[i] && returnEnabled && pendingWaves.empty()) {
+			bot03Positions[i].x     = GameConst::kSpawnX;
+			bot03XVelocities[i]     = 0.0f;
+			bot03XKnockbackVels[i]  = 0.0f;
+			bot03Ages[i]            = 0.0f;   // a fresh stay in front of the player
+			continue;
+		}
 		if (bot03Positions[i].x < GameConst::kCullX) {
 			bot03Positions          .erase(bot03Positions.begin()          + i);
 			bot03XVelocities        .erase(bot03XVelocities.begin()        + i);
@@ -254,6 +293,7 @@ void Bot03::Update(float deltaTime, float playerX, float playerY) {
 			bot03ShieldOnCooldown   .erase(bot03ShieldOnCooldown.begin()   + i);
 			bot03ShieldTimer        .erase(bot03ShieldTimer.begin()        + i);
 			bot03ShieldCooldownTimer.erase(bot03ShieldCooldownTimer.begin() + i);
+			bot03Ages.erase(bot03Ages.begin() + i);
 			bot03CanDash			.erase(bot03CanDash.begin()				+ i);
 			bot03DashState			.erase(bot03DashState.begin()			+ i);
 			bot03ShieldFx			.erase(bot03ShieldFx.begin()			+ i);
@@ -307,8 +347,10 @@ void Bot03::UpdateShields(float deltaTime, const std::vector<Vec3>& missilePosit
 				}
 			}
 		}
+		// the electricity is always there on a shielded bot (a faint crackle, so you can tell it has a shield),
+		// and it flares up bright (amber to red) while the shield is really up
 		const float usage = bot03ShieldTimer[i] / kShieldDuration;
-		bot03ShieldFx[i].Update(deltaTime, usage, bot03ShieldActive[i], false);
+		bot03ShieldFx[i].Update(deltaTime, bot03ShieldActive[i] ? 0.85f + 0.15f * usage : 0.12f, true, false);
 	}
 }
 
@@ -439,6 +481,7 @@ bool Bot03::DamageBot03(int index, int amount) {
 		bot03ShieldOnCooldown   .erase(bot03ShieldOnCooldown.begin()   + index);
 		bot03ShieldTimer        .erase(bot03ShieldTimer.begin()        + index);
 		bot03ShieldCooldownTimer.erase(bot03ShieldCooldownTimer.begin() + index);
+		bot03Ages.erase(bot03Ages.begin() + index);
 		bot03CanDash			.erase(bot03CanDash.begin()				+ index);
 		bot03DashState			.erase(bot03DashState.begin()			+ index);
 		bot03ShieldFx			.erase(bot03ShieldFx.begin()			+ index);
@@ -462,6 +505,7 @@ void Bot03::RemoveBot03(int index) {
 	bot03ShieldOnCooldown   .erase(bot03ShieldOnCooldown.begin()   + index);
 	bot03ShieldTimer        .erase(bot03ShieldTimer.begin()        + index);
 	bot03ShieldCooldownTimer.erase(bot03ShieldCooldownTimer.begin() + index);
+	bot03Ages.erase(bot03Ages.begin() + index);
 	bot03CanDash			.erase(bot03CanDash.begin()				+ index);
 	bot03DashState			.erase(bot03DashState.begin()			+ index);
 	bot03ShieldFx			.erase(bot03ShieldFx.begin()			+ index);
@@ -477,6 +521,9 @@ void Bot03::ResetWave() {
 }
 
 void Bot03::Reset() {
+	pendingWaves.clear();
+	waveSize    = 0;
+	waveSpawned = 0;
 	bot03Positions.clear();
 	bot03XVelocities.clear();
 	bot03YVelocities.clear();
@@ -488,6 +535,7 @@ void Bot03::Reset() {
 	bot03ShieldOnCooldown.clear();
 	bot03ShieldTimer.clear();
 	bot03ShieldCooldownTimer.clear();
+	bot03Ages.clear();
 	debris.clear();
 	bot03CanDash.clear();
 	bot03DashState.clear();
@@ -502,6 +550,12 @@ void Bot03::Reset() {
 }
 
 void Bot03::TriggerWave(Bot03WaveType type, int count, float interval) {
+	// One Bot03 on screen at a time: while one is still there (or a wave is still spawning) the new wave waits
+	// its turn (Update starts it when the screen is clear). A waiting wave also stops the dasher from coming back.
+	if (!bot03Positions.empty() || waveSpawned < waveSize || !pendingWaves.empty()) {
+		pendingWaves.push_back({ type, count, interval });
+		return;
+	}
 	currentWaveType    = type;
 	waveSize           = count;
 	waveSpawned        = 0;
@@ -524,8 +578,8 @@ void Bot03::DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, 
 	float shieldRadiusX = 3.5f * kScale * 1.06f;
 	float shieldRadiusY = 2.5f * kScale * 1.06f;
 
-	for (size_t i = 0; i < GetCount(); ++i) {
-		if (IsBot03ShieldActive(i)) {
+	for (int i = 0; i < GetCount(); ++i) {
+		if (bot03HasShield[i]) {   // every shielded bot shows its electricity (bright while the shield is up)
 			Vec4 centerClip = vp * Vec4(bot03Positions[i], 1.0f);
 			if (centerClip.w <= 0.0f) continue;
 
@@ -541,4 +595,16 @@ void Bot03::DrawShieldFx(ImDrawList* drawList, const Matrix4& projectionMatrix, 
 
 float Bot03::NextDashInterval() {
 	return kMinDashCoolDown + (std::rand() % 1001) / 1000.0f;
+}
+// A height for a new bot, away from the bots already on screen: of 10 random heights it takes the one
+// that is furthest from all of them, so two bots never come in at about the same height.
+float Bot03::SpreadY() const {
+	float bestY = -3.5f + (rand() % 701) / 100.0f, bestGap = -1.0f;
+	for (int k = 0; k < 10; k++) {
+		const float y = -3.5f + (rand() % 701) / 100.0f;
+		float gap = 99.0f;
+		for (const Vec3& p : bot03Positions) gap = std::min(gap, std::fabs(p.y - y));
+		if (gap > bestGap) { bestGap = gap; bestY = y; }
+	}
+	return bestY;
 }

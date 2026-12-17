@@ -37,6 +37,7 @@ private:
     std::vector<bool>  bot03ShieldOnCooldown;
     std::vector<float> bot03ShieldTimer;
     std::vector<float> bot03ShieldCooldownTimer;
+    std::vector<float> bot03Ages;        // seconds since it came in (it leaves after a while)
 
     // shield FX
     std::vector<ShieldFx> bot03ShieldFx;
@@ -62,6 +63,8 @@ private:
     float bot03SpawnInterval;
     float totalTime;
     bool  spawningEnabled;
+    bool  returnEnabled = true;   // a dasher that flies off the left side comes back in from the right
+    std::vector<Bot03WaveDesc> pendingWaves;   // waves that wait for their turn: only one Bot03 is on screen at a time
     int waveSize;
     int waveSpawned;
     int currentWaveIndex;
@@ -69,6 +72,7 @@ private:
 
     // pushes one bot to all parallel vectors
     void SpawnBot03(float x, float y, bool hasShield, bool canDash);
+    float SpreadY() const;   // a spawn height away from the bots already on screen
 
     struct DashState {
         bool enabled;
@@ -121,6 +125,7 @@ public:
     bool IsWaveComplete() const { return waveSpawned >= waveSize && bot03Positions.empty(); }
     void ResetWave();   // advances to next wave in the cycle table
     void SetSpawningEnabled(bool enabled) { spawningEnabled = enabled; }
+    void SetReturnEnabled(bool enabled)   { returnEnabled = enabled; }   // false during the boss: a dasher that flies off stays gone
     void TriggerWave(Bot03WaveType type, int count, float interval);
 
     // Shield query

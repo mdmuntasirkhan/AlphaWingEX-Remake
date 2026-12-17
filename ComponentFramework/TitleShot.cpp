@@ -8,6 +8,7 @@
 #include "IntroPost.h"      // only for IntroGl::BuildProgram
 #include "Shader.h"
 #include "SceneSwitcher.h"
+#include "QrCodes.h"        // the GitHub, portfolio and LinkedIn QR codes under the title menu
 #include <MMath.h>
 #include "imgui.h"
 #include <SDL3/SDL_events.h>
@@ -570,10 +571,14 @@ TitleShot::Action TitleShot::DrawMenu() {
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-    if (menuAlpha > 0.01f) {
+    if (menuAlpha > 0.01f && menu.OnCredits()) {
+        // the credits are rolling (TitleMenu, CreditsRoll.h): no name and no version, only the credits over the sky
+        const bool canUse = (state == State::TITLE) && menuAlpha > 0.85f;
+        menu.Draw(menuAlpha, canUse);
+    } else if (menuAlpha > 0.01f) {
         ImFont* fTitle = Fonts::title ? Fonts::title : ImGui::GetFont();
         ImFont* fSmall = Fonts::medium ? Fonts::medium : ImGui::GetFont();
-        const float a = menuAlpha;
+        const float a = menuAlpha * menu.ReturnFade();   // after the credits the name fades back in with the menu
         const float cx = Theme::TitleLayout().cx;   // the middle of the name and the menu (on the right, the same edge in every look)
 
         // Header
@@ -582,9 +587,16 @@ TitleShot::Action TitleShot::DrawMenu() {
         (void)fTitle;
         // the name, REMAKE and the line are the top of one group with the menu box (Theme::TitleLayout)
         const Theme::TitleLayoutInfo L = Theme::TitleLayout();
-        const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
         const float subSize = L.subSize;
+        // over the name, like "Tony Hawk's Pro Skater": whose game it is
+        // "A MUNTASIR KHAN GAME": a bit bigger than REMAKE, in blue, with clear room above the name
+        // (measured from the approved mockup: 36 px letters with 8 px spacing at 4K, about 50 px of space above the big name)
+        float own = subSize * 0.78f;
+        if (Fonts::look != 0) own = std::max(16.0f, std::round(own / 8.0f) * 8.0f);   // pixel fonts: a multiple of 8, crisp
+        DrawTracked(dl, fSmall, own, cx, L.top - own - subSize * 0.22f, "A MUNTASIR KHAN GAME", Col(115, 225, 255, a), own * 0.22f);
+        const float titleH = Theme::Header(dl, cx, L.top, "ALPHA WING EX", a, L.room, L.titleSize);
         DrawTracked(dl, fSmall, subSize, cx, L.top + titleH, "REMAKE", Col(130, 190, 235, a), subSize * 0.55f);
+        if (menu.OnMain()) QrCodes::Draw(a);   // under the menu box: GITHUB, PORTFOLIO, LINKEDIN (only on the main menu page)
         const float lineY = L.top + titleH + subSize * 1.9f;
         dl->AddLine(ImVec2(cx - W * 0.045f, lineY), ImVec2(cx + W * 0.045f, lineY), Col(90, 210, 255, a * 0.8f), 1.5f);
 

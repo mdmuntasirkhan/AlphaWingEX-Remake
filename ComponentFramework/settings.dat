@@ -1,5 +1,5 @@
-musicvolume 0.246
-sfxvolume 0.222
+musicvolume 0.45
+sfxvolume 0.45
 fullscreen 1
 resindex 2
 vsyncmode 1
@@ -10,4 +10,4 @@ glow 1
 skydetail 1
 particles 1
 showfps 1
-ship 2
+ship 0

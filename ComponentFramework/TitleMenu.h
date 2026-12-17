@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "CreditsRoll.h"   // the film-style credits (the CREDITS page plays them over the title)
 
 // The one menu of the game, drawn on the right side of the title shot.
 //
@@ -43,6 +44,11 @@ public:
     // The ship the title should show: the card picked in the Hangar strip, or -1 (then the equipped ship)
     int PreviewShip() const { return hangarView; }
 
+    // The credits are rolling: the title hides its name, so only the credits and the sky are on screen
+    bool OnCredits() const { return page == Page::CREDITS; }
+    bool OnMain() const    { return page == Page::MAIN; }
+    float ReturnFade() const { const float k = returnFade; return k * k * (3.0f - 2.0f * k); }   // smooth 0..1 after the credits      // the five rows (the QR codes show under them only here)
+
 private:
     enum class Page { MAIN, NEW_GAME, LOAD, SETTINGS, CREDITS };
     int  hangarView  = -1;   // the Hangar strip: the card picked (-1 = none, the title shows the equipped ship)
@@ -74,6 +80,8 @@ private:
     void HoverSound();
 
     Page page;
+    CreditsRoll creditsRoll;
+    float returnFade = 1.0f;      // 0 right after the credits end, goes up to 1 as the title and the menu fade back in
     int  selected;
     int  lastSelected;
 

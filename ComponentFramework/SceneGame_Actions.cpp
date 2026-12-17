@@ -65,7 +65,7 @@ void SceneGame::ApplySaveToWorld() {
 
 // The music volume of the two tracks: the saved music volume times how far each one is faded in (title theme, then the game music)
 void SceneGame::ApplyMusicGains() {
-    if (bgmPlayer) SDL_SetAudioStreamGain(bgmPlayer, musicVolume * titleMusicGain);
+    MusicCarry::SetGain(musicVolume * titleMusicGain);   // the title theme plays on MusicCarry (above the scenes)
     if (FMOD_manager) FMOD_manager->SetBGMVolume(musicVolume * gameMusicGain);
 }
 
@@ -82,6 +82,9 @@ void SceneGame::ApplyAudioPrefs() {
 void SceneGame::SaveGame() {
     SaveData::current.shardCount      = shardCount;
     SaveData::current.score           = score;
+    // the best score is kept on every save, not only at game over: beating the Spider boss (the end credits)
+    // saves here too, and before this a win never counted as a high score
+    if (score > SaveData::current.highScore) SaveData::current.highScore = score;
     SaveData::current.health          = player->GetHealth();
     SaveData::current.lives           = player->GetLives();
     SaveData::current.posX            = player->GetPosition().x;
@@ -252,6 +255,14 @@ void SceneGame::ResetRunForRetry() {
     shakeAmount  = 0.0f;
     shieldTimeScale = 1.0f;
     prevLives = player->GetLives();
+    // The beacon with the lost cells comes back at the moment of the death, the same as loading the save
+    shardBeacon->Clear();
+    beaconTriggerTime = 0.0f;
+    if (SaveData::current.hasLostShards) {
+        if (SaveData::current.deathLevelTime > 0.0f) beaconTriggerTime = SaveData::current.deathLevelTime;
+        else shardBeacon->Place(Vec3(SaveData::current.lostShardPosX, SaveData::current.lostShardPosY, -10.0f),
+                                SaveData::current.lostShardCount);
+    }
     SaveData::current.lives      = 3;
     SaveData::current.health     = 100.0f;
     SaveData::current.score      = 0;
