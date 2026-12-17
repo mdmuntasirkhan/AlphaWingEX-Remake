@@ -39,7 +39,7 @@ std::vector<LevelEvent> Level01Script::GetEvents() const {
         {   0.0f, E::WARP_ENTER,           {}, nullptr, {}, 0.0f, 0.0f, 0 },
         {   0.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 2.4f, 1.5f, 0 },
         {   0.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 1 },   // music: the build
-        {   8.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 2 },   // the riser, the beat drops as the first bots come (0:15)
+        {  12.0f, E::MUSIC_PHASE,          {}, nullptr, {}, 0.0f, 0.0f, 2 },   // the riser, the beat drops as the first bots come (0:15)
         {  15.0f, E::SET_ASTEROID_RATE,    {}, nullptr, {}, 3.2f, 2.0f, 0 },   // back to the normal amount once the bots come
 
         // ---- 0:15  the first bots: two Bot01s, 3 seconds apart
