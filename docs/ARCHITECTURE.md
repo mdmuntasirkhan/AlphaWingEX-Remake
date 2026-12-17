@@ -1,9 +1,9 @@
-# ARCHITECTURE.md — Engine Structure
+# ARCHITECTURE.md, Engine Structure
 
 > How the engine is built and how data flows through it.
 > Read this first before touching any code.
-> For system-level detail, see [SYSTEMS.md](SYSTEMS.md).
-> For step-by-step recipes, see [HOW_TO_ADD.md](HOW_TO_ADD.md).
+> For system detail, see [SYSTEMS.md](SYSTEMS.md). For step by step recipes, see [HOW_TO_ADD.md](HOW_TO_ADD.md).
+> Last checked against the code: Dec 16, 2026 (branch Muntasir, commit 83dd6d1).
 
 ---
 
@@ -13,24 +13,29 @@
 2. [Entry Point and Startup](#2-entry-point-and-startup)
 3. [The Game Loop](#3-the-game-loop)
 4. [Scene Lifecycle](#4-scene-lifecycle)
-5. [Scene Switching](#5-scene-switching)
-6. [The Rendering Pipeline](#6-the-rendering-pipeline)
-7. [World Coordinate System](#7-world-coordinate-system)
-8. [Camera](#8-camera)
+5. [The Scenes](#5-the-scenes)
+6. [Scene Switching](#6-scene-switching)
+7. [SceneGame, the main scene](#7-scenegame-the-main-scene)
+8. [The Rendering Pipeline](#8-the-rendering-pipeline)
+9. [Two Clocks](#9-two-clocks)
+10. [World Coordinate System](#10-world-coordinate-system)
+11. [Camera](#11-camera)
+12. [Folders](#12-folders)
 
 ---
 
 ## 1. Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Language | C++ (MSVC, x86) |
-| Graphics API | OpenGL (via GLEW) |
-| Window / Input / Audio | SDL3 |
-| UI | Dear ImGui (SDL3 + OpenGL3 backends, vendored in-tree) |
-| Math library | Custom GameDev (`C:\GameDev`) — `MATH::Vec3`, `Matrix4`, `MMath`, `Quaternion` |
-| 3D model loading | `tiny_obj_loader.h` (single-header, vendored) |
-| Build system | Visual Studio solution (`ComponentFramework.sln`) |
+|---|---|
+| Language | C++17 (MSVC, x86) |
+| Graphics | OpenGL through GLEW, GLSL shaders |
+| Window, input, sound streams | SDL3, SDL3_image |
+| Music and sound effects | FMOD Studio (banks in `audio/bank`) |
+| UI, HUD and menus | Dear ImGui (SDL3 and OpenGL3 backends, in the project folder) |
+| Math | Scott Fielder's GameDev library (`C:\GameDev`): `MATH::Vec3`, `Matrix4`, `MMath`, `Quaternion` |
+| 3D models | `tiny_obj_loader.h` (OBJ files exported from Blender) |
+| Build | Visual Studio solution, `ComponentFramework.vcxproj` |
 
 ---
 
@@ -38,184 +43,208 @@
 
 ```
 Main.cpp
-  └── creates SceneManager
-        ├── SceneManager::Initialize()   — creates window, OpenGL context, ImGui
-        └── SceneManager::Run()          — starts the game loop
-              └── (on exit) _CrtDumpMemoryLeaks() — checks for memory leaks
+  ├── Debug::DebugInit("GameEngineLog.txt")
+  ├── new SceneManager
+  ├── SceneManager::Initialize("Alpha wing EX - Remake", 1920, 1080)
+  │     ├── window, OpenGL context, ImGui, fonts
+  │     ├── loads settings.dat (video, graphics, volume)
+  │     └── builds the first scene: SceneIntro
+  │           (or SceneGame if IntroSettings::kPlayAtStart is false, in SceneIntro.h)
+  ├── SceneManager::Run()        the game loop
+  └── on exit: delete, _CrtDumpMemoryLeaks()
 ```
-
-`SceneManager::Initialize()` builds the first scene (`SceneTitle`) and calls `currentScene->OnCreate()`.
 
 ---
 
 ## 3. The Game Loop
 
-`SceneManager::Run()` drives everything. One iteration = one frame.
+`SceneManager::Run()`. One loop is one frame.
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                  SceneManager::Run()                │
-│                                                     │
-│  1. Poll SDL events                                 │
-│       └── currentScene->HandleEvents(event)        │
-│                                                     │
-│  2. currentScene->Update(deltaTime)                 │
-│       └── game logic, AI, physics, collisions      │
-│                                                     │
-│  3. currentScene->RenderBackground()                │
-│       └── GL clear, nebula gradient, scissor rect  │
-│                                                     │
-│  4. currentScene->Render()                          │
-│       └── 3D draw calls (player, enemies, bullets) │
-│                                                     │
-│  5. ImGui new frame                                 │
-│       └── currentScene->DrawGui()                  │
-│             └── HUD, pause menu, debug windows     │
-│                                                     │
-│  6. Drain SceneSwitcher                             │
-│       └── if pending: BuildNewScene() → OnDestroy  │
-│                        old, OnCreate() new          │
-│                                                     │
-│  7. ImGui::Render() + SDL_GL_SwapWindow             │
-│                                                     │
-│  8. Frame cap delay (if vsync off)                  │
-└─────────────────────────────────────────────────────┘
+1. HandleEvents()
+     SDL events go to ImGui, then to the F1 to F6 dev keys, then to currentScene->HandleEvents()
+2. timer->UpdateFrameTicks()
+3. ImGui new frame
+4. currentScene->Update(dt)          dt is capped at 0.1 s, so a loading frame never jumps the scene forward
+5. currentScene->RenderBackground()
+6. currentScene->Render()            3D world, lens, HUD meshes
+7. currentScene->DrawGui()           ImGui: HUD, menus, title, credits, debug windows
+8. Scene switch request?             SceneSwitcher::hasPending → BuildNewScene()
+9. Video change request?             fullscreen, size, vsync, then SaveMachineSettings()
+10. ImGui::Render()
+11. CaptureHandoff()                  only on a scene change: keeps the last picture so the new scene can fade it out
+12. SDL_GL_SwapWindow
+13. Frame cap                         only when vsync is off (targetFPS, 0 = uncapped)
 ```
 
-**Key rule:** Scene switches are always deferred to step 6. Never destroy a scene mid-frame.
+**Rule:** a scene never deletes itself. It asks with `SceneSwitcher::Request()` and the switch happens at step 8, after the frame is drawn.
 
 ---
 
 ## 4. Scene Lifecycle
 
-Every scene inherits from the `Scene` abstract base class and implements six methods:
+Every scene inherits from `Scene` (Scene.h):
 
 ```
-OnCreate()          — allocate resources, load meshes, set up audio
-    │
-    ▼
-HandleEvents()      — called once per SDL event, every frame
-    │
-    ▼
-Update(dt)          — game logic, called once per frame
-    │
-    ▼
-RenderBackground()  — GL clear + background pass (nebula, color)
-    │
-    ▼
-Render()            — 3D draw calls (const — no state changes)
-    │
-    ▼
-DrawGui()           — ImGui windows (HUD, menus, debug)
-    │
-    ▼
-OnDestroy()         — free all resources allocated in OnCreate()
+OnCreate()            load meshes, shaders, sounds
+HandleEvents(event)   once per SDL event
+Update(dt)            game logic
+RenderBackground()    clear and background
+Render() const        drawing only, no state changes
+DrawGui()             ImGui windows
+OnVideoChanged(w, h)  the window size changed (also called right after OnCreate)
+OnDestroy()           free everything from OnCreate()
 ```
 
-**`Render()` is `const`** — it cannot modify scene state. All state changes happen in `Update()` or `DrawGui()`.
-
-### Active scenes
-
-| Scene class | When active | Purpose |
-|-------------|-------------|---------|
-| `SceneTitle` | On launch | Profile select, new game, leaderboard, credits |
-| `SceneMuntasir` | Main gameplay | The actual game |
-| `SceneJA` | F2 shortcut | Teammate test scene |
-| `SceneSTG` | F1 shortcut | Placeholder / experiment |
+`Render()` is `const`: it cannot change the scene. State changes go in `Update()` or `DrawGui()`.
 
 ---
 
-## 5. Scene Switching
+## 5. The Scenes
 
-Scene switches use a zero-dependency static relay called `SceneSwitcher` to avoid circular includes between scene headers and `SceneManager`.
+The game plays three scenes in order:
 
 ```
-Any scene calls:
-    SceneSwitcher::Request(GameScene::MUN)
-          │
-          ▼
-    SceneSwitcher::hasPending = true
-    SceneSwitcher::pending    = GameScene::MUN
-          │
-          ▼ (after DrawGui() this frame)
-    SceneManager checks SceneSwitcher::hasPending
-          │
-          ▼
-    SceneManager::BuildNewScene()
-          ├── currentScene->OnDestroy()
-          ├── delete currentScene
-          ├── currentScene = new SceneMuntasir()
-          └── currentScene->OnCreate()
+SceneIntro  ──►  SceneLogos  ──►  SceneGame
+(opening shot)   (FMOD logo,      (title, jump, level, boss,
+                  software logos,   credits, THE END, back to title)
+                  the notice)
 ```
 
-**Why this pattern?** Without it, a scene header would need to `#include "SceneManager.h"` and `SceneManager.h` would need to `#include` every scene — circular dependency. `SceneSwitcher` holds no scene or manager references; it is just a shared flag.
+| Scene class | How you get there | Purpose |
+|---|---|---|
+| `SceneIntro` | Start of the game | The opening shot |
+| `SceneLogos` | After the intro | Logo pages and the notice |
+| `SceneGame` | After the logos, BACK TO TITLE, the end of the credits, F3 | The whole game: title, level, boss, credits. Split into 6 files (section 7) |
+| `SceneGame(true)` | F5 | Boss test mode |
+| `SceneJA` (SceneTestJacky) | F2 | Jacky's test scene |
+| `SceneTestOliver` | F4 | Oliver's test scene |
+| `SceneMain` | F6 | An older copy of the game scene |
+
+`SceneTitle.cpp` is still in the project but no scene switch builds it any more (the title lives inside SceneGame). F1 asks for `SceneSTG`, which has no case in `BuildNewScene()`, so the scene is deleted and the game closes.
 
 ---
 
-## 6. The Rendering Pipeline
+## 6. Scene Switching
 
-Two separate passes per frame, always in this order:
+`SceneSwitcher` is a small static relay (SceneSwitcher.h) so scenes don't need to include `SceneManager.h`.
 
-### Pass 1 — `RenderBackground()`
-- Calls `glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)`
-- Draws the nebula gradient using GL scissor rect
-- Runs **before** any 3D draw calls
+```
+any scene:      SceneSwitcher::Request(GameScene::GAME)
+                    hasPending = true, pending = GAME
+end of frame:   SceneManager sees hasPending
+                    BuildNewScene(SceneID::GAME)
+                        currentScene->OnDestroy(), delete
+                        currentScene = new SceneGame()
+                        OnCreate(), OnVideoChanged(w, h)
+```
 
-### Pass 2 — `Render()`
-- Binds the single shader pair (`alphaWingVert.glsl` + `alphaWingFrag.glsl`)
-- Uploads `lightPos`, `viewPos`, `projectionMatrix`, `viewMatrix` uniforms once
-- Draws each object by setting its `modelMatrix` + `color` uniforms and calling `mesh->Render()`
-- Environment (starfield) draws **last** via `ImGui::GetBackgroundDrawList()` inside `Render()` — this puts star dots on top of 3D geometry as foreground
+`GameScene` values: `GAME, STG, JA, OLI, BOSS, MAIN, INTRO, LOGOS`.
 
-### Shader modes (controlled by `emissive` uniform)
+Video changes use the same relay: `SceneSwitcher::RequestVideo(fullscreen, w, h, vsync)`.
 
-| `emissive` value | Effect |
-|-----------------|--------|
-| `0.0` | Standard Phong shading (ambient + diffuse + specular) |
-| `> 0.5` | Fresnel rim effect — used for the player shield bubble |
-
-### Light position rule
-`lightPos.Y` **must stay ≥ 50** in `SceneMuntasir::Render()`. Moving the light closer causes a visible gradient color shift on all ship meshes. Do not change without testing.
+Things that must survive a scene change live outside the scenes:
+- `SaveData::current` (the pilot and the settings)
+- `SpaceJourney::Shared()` (the one sky for the whole game)
+- `MusicCarry` (the title theme stream)
+- the handoff picture (the last frame of the old scene)
 
 ---
 
-## 7. World Coordinate System
+## 7. SceneGame, the main scene
+
+| File | What is in it |
+|---|---|
+| `SceneGame.h` | Members, tuning constants |
+| `SceneGameShared.h` | Shared constants: heat values, FMOD event names, music phases |
+| `SceneGame.cpp` | Constructor, OnCreate (meshes, FMOD banks, LevelDirector callbacks), OnDestroy |
+| `SceneGame_Update.cpp` | The frame: clocks, title, warp and shop, level, enemies, boss, music |
+| `SceneGame_Collisions.cpp` | Every hit: lasers, missiles, shield, bullets, the boss body |
+| `SceneGame_Input.cpp` | Keys and mouse |
+| `SceneGame_Actions.cpp` | Firing, saving, reset, upgrades, death |
+| `SceneGame_Render.cpp` | Render(), DrawGui(), the look widget, the starting upgrade menu |
+
+What SceneGame owns (the main parts):
+
+```
+SceneGame
+ ├── Player, Bullet (lasers and missiles), TargetingSystem, MissileDock
+ ├── Asteroid, Bot01, Bot02, Bot03, BossSpider, BossBullets, EnemyShots   (enemies, Enemy base class)
+ ├── LevelDirector  ◄── Level01Script, Level02Script                     (the timeline)
+ ├── BossEncounter, BossArena, BossGate                                  (the boss section)
+ ├── Environment (warp streaks), SpaceJourney (the sky)
+ ├── TitleShot, TitleMenu, TitleJump, CreditsRoll, DeathRewind, RewindTape
+ ├── HUDRenderer (pause, game over, shop), HeatGauge, ShieldBars, HudAssemble, KeysWidget
+ ├── PowerCells, ShardBeacon, Particles, LaserBolts
+ ├── UpgradeTree
+ ├── IntroPost (the lens and the four looks), Theme, Fonts
+ └── FMOD_AudioManager, MusicCarry, ShieldAudio
+```
+
+---
+
+## 8. The Rendering Pipeline
+
+One frame of `SceneGame`:
+
+```
+RenderBackground()
+  SpaceJourney sky, two passes of the same shader:
+    pass 0: slow parts (nebula, sun glow, black hole) at a small size
+    pass 1: stretched over the screen, plus sharp stars, dust and the textured planets
+
+Render()
+  into the lens target (IntroPost):
+    title shot (when on)
+    missile dock, player and shield
+    lasers, level chunks, asteroids, Bot01, Bot03, Bot02, spider boss, boss bullets
+    power cells, the beacon, particles
+    enemy shots and lightning arcs (last, so they are always seen)
+  the lens: glow, grain, dark edges, shake, and the look (Smooth, Pixel, Amber, ASCII)
+  after the lens (no shake, no blur):
+    the HUD meshes (life ships, cell, beacon), arena floor and corridor, warp streaks
+
+DrawGui()
+  ImGui: HUD, title menu, QR codes, credits, pause, game over, shop, look key, on-screen controls, debug windows
+```
+
+Shaders live in `shaders/`. The main one is `alphaWingVert.glsl` and `alphaWingFrag.glsl` (Phong lighting; `emissive` picks special looks such as the shield). The sky is `spaceJourneyFrag.glsl`.
+
+The HUD widgets that must sit under the pause menu (the look key, the on-screen controls) draw on ImGui's background draw list.
+
+---
+
+## 9. Two Clocks
+
+All in `SceneGame_Update.cpp`:
+
+- `frameDt`: the real frame time.
+- `deltaTime = frameDt * timeScale`. `timeScale` slides to 0.05 while paused and back to 1 after.
+- `playerDt = deltaTime`, and 0 during a kill hit stop. The ship, its shots, heat and the shield use it.
+- `worldDt = playerDt * shieldTimeScale`. Enemies, enemy bullets, asteroids, the sky and the level timer use it. The shield slows the world down to 0.25, and to 0.18 near the end of the shield, but never the player, so the shield never lasts longer.
+- Effects that should not slow (the title, the shop warp, the lens) use `frameDt`.
+
+---
+
+## 10. World Coordinate System
 
 ```
         +Y (up)
-         │
-         │        Camera at Z = +5.7
-         │        looking toward -Z
-         │
-─────────┼─────────────────────── +X (right)
-         │
-         │        All game objects at Z = -10
-         │        (kWorldZ = -10.0f)
+         │        Camera at Z = +5.7, looking toward -Z
+─────────┼──────── +X (right)
+         │        All game objects at Z = -10 (GameConst::kWorldZ)
         -Y
 ```
 
-- **Camera:** fixed at `Z = +5.7`, looking toward `-Z`. Never moves.
-- **Player and enemies:** always at `Z = -10` (`GameConst::kWorldZ`).
-- **Enemies spawn** at `X = kSpawnX` (right edge, ~+15 units) and travel left.
-- **Enemies are culled** when `X < kCullX` (left edge, ~-15 units).
-- **Player is clamped** to `±kWorldBoundX` horizontally, `±kWorldBoundY` vertically.
-
-All four boundary values (`kWorldBoundX/Y`, `kSpawnX`, `kCullX`) are computed at runtime by `GameConst::ComputeWorldBounds(aspect)` based on the current FOV and aspect ratio. This keeps them correct across all supported resolutions.
-
-### Score and shard values (reference)
-
-| Kill | Score | Shards dropped |
-|------|-------|----------------|
-| Large asteroid | 50 | 3 |
-| Small asteroid | 25 | 2 |
-| Bot01 | 100 | 5 (7 via missile) |
-| Bot02 | 300 | 8–10 |
+- Enemies spawn at the right edge (`kSpawnX`) and are removed past the left edge (`kCullX`).
+- The player is kept inside `±kWorldBoundX` and `±kWorldBoundY`.
+- All four are worked out at run time by `GameConst::ComputeWorldBounds(aspect)` from the field of view and the window shape, so every resolution works.
 
 ---
 
-## 8. Camera
+## 11. Camera
 
-Fixed perspective camera, set once in `SceneMuntasir::OnCreate()` and rebuilt only on resolution change.
+Fixed perspective camera, built in `OnCreate()` and again on a resolution change.
 
 ```cpp
 viewMatrix       = MMath::lookAt(Vec3(0, 0, kCameraZ), Vec3(0, 0, -1), Vec3(0, 1, 0));
@@ -223,12 +252,23 @@ projectionMatrix = MMath::perspective(48.0f, aspect, 0.1f, 100.0f);
 ```
 
 | Property | Value | Why |
-|----------|-------|-----|
-| FOV | 48° vertical | Telephoto — same visible area as old 70° but far less corner distortion |
-| Camera Z | 5.7 | Pulled back to compensate for narrower FOV, maintains same world bounds |
-| Near clip | 0.1 | |
-| Far clip | 100.0 | |
+|---|---|---|
+| FOV | 48° vertical | Telephoto: same visible area as the old 70°, less corner stretch |
+| Camera Z | 5.7 | Pulled back to keep the same world bounds |
+| Near / far | 0.1 / 100 | |
 
-**Debug:** Press **F10** in-game to open the camera FOV debug window — live slider from 25°–75° with auto-calculated camera Z. Use this to audition different focal lengths. When a final value is chosen, it gets baked into `GameConst::kCameraZ` in `GameConstants.h`.
+The title shot and the jump move their own camera and land exactly on this one. F10 opens the FOV window for testing. `viewPos` in the shader must match `kCameraZ` for the specular highlights.
 
-**`viewPos` uniform** in `Render()` must always match the camera's actual Z position (`kCameraZ`) for correct specular highlights.
+---
+
+## 12. Folders
+
+| Folder | What is in it |
+|---|---|
+| `meshes/` | OBJ models, all paths in `MeshPaths.h` |
+| `shaders/` | GLSL |
+| `textures/` | Planet maps (`textures/space`), UI images (`textures/ui`) |
+| `audio/bank/` | FMOD banks (Master, strings, Bus, AlphaWingEX) |
+| `audio/sfx/`, `audio/music/` | WAV files (title theme for MusicCarry, UI click) |
+| `fonts/` | Exo 2, Fixedsys Excelsior |
+| `docs/` | These documents |

@@ -1,36 +1,36 @@
 # Alpha Wing EX Remake: Game Design Document
 
 Living document. We update it every time something in the game changes.
-Last updated: Dec 3, 2026 (from the code on branch Muntasir, commit 3f0d67f, plus the changes in the change log)
-
-Anything marked TO DECIDE is something Muntasir has not answered yet. Nothing here is a promise until it is crossed off.
+Last updated: Dec 16, 2026 (from the code on branch Muntasir, commit 83dd6d1, after the merge with main).
 
 ---
 
 ## 1. What this game is
 
-Alpha Wing EX Remake is a 2.5D side scrolling space shooter. It is a remake of Alpha Wing EX by Microspace, a J2ME phone game I played as a kid. The game world is flat (the ship and enemies live on one plane), but everything is real 3D models seen through a perspective camera, so it has depth and lighting.
+Alpha Wing EX Remake is a 2.5D side scrolling space shooter. It is a remake of Alpha Wing EX by Macrospace (2004, later Glu Mobile), a J2ME phone game I played as a kid. The game world is flat (the ship and enemies live on one plane), but everything is real 3D models seen through a perspective camera, so it has depth and lighting.
 
-It is built from scratch in C++ with SDL3, OpenGL, ImGui for the menus and FMOD for the music. It runs on Windows, built with Visual Studio.
+It is built from scratch in C++ with SDL3, OpenGL, ImGui for the menus and HUD, and FMOD for the music and sound effects. It runs on Windows, built with Visual Studio (x86).
 
-It is my midstone project at Humber College and it will be shown in class in the middle of December 2026.
+It is my Midstone project (GAME 211) at Humber Polytechnic, made by Team MJO: Muntasir Khan, Jacky (Yaoqiang Yu) and Oliver McCormack. Instructor: Juriel Garcia Sanchez.
 
 Where I want it to go after school: a space shooter that slowly turns into a first person ship management game at the end. That is the dream. The class version is the shooter part only.
 
 ## 2. The player's fantasy
 
-You are the pilot of the Alpha Wing, a small fast ship, going through a hostile field of asteroids, bots and a boss. You shoot, you dodge, you manage your heat and your shield, and you spend the shards you collect to make the ship better.
+You are the pilot of the Alpha Wing, a small fast ship, going through a hostile field of asteroids, bots and a boss. You shoot, you dodge, you manage your heat and your shield, and you spend the power cells you collect to make the ship better.
 
 The feeling I want: fast, a bit risky, and always one more thing to manage (heat, shield, missiles). Not a bullet hell where you only dodge. You have tools and you have to use them at the right time.
 
 ## 3. How the game flows
 
-1. Logos scene (FMOD logo, software logos, notice).
-2. Intro scene.
-3. Title. There is one title only. The notice fades into it (the last logo page stays on screen while the game loads, then fades out over the title). The ship flies in from the far back. When a pilot is ready, the title flies into the game and starts ONE long hyper jump (about 14 seconds in all) that goes on into the level without a pause: the 2D stars take over at full jump speed and slow down to normal while the HUD forms around the ship. It is one continuous camera shot inside the game scene, with the menu on the right: NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT. NEW GAME asks for a pilot name, LOAD GAME lists the saved pilots (and the high scores), SETTINGS has sound and video, CREDITS shows who made the game. When a pilot is ready the camera flows into gameplay, no scene cut. The old title scene was removed.
-4. Level 1, then Level 2 (starts at 180 seconds on the level timeline).
-5. Boss section: warning, gate, spider boss fight, ending.
-6. Game over screen: TRY AGAIN (rewinds the level), TITLE, EXIT.
+1. **Intro** (SceneIntro): the opening shot in the shared space sky.
+2. **Logos** (SceneLogos): the FMOD logo, the software logos, then the notice. Any key goes to the next logo page. On the notice, holding a key speeds it up and the square on the right shows the key you hold.
+3. **Title** (inside SceneGame): the ship flies in, the menu is on the right: NEW GAME, LOAD GAME, SETTINGS, CREDITS, EXIT. Under the menu, on the main page only, are three QR codes: GITHUB (the game's repo), PORTFOLIO and LINKEDIN. A hangar strip at the bottom shows the three ships (only Alpha Wing EX can be flown in Release builds).
+4. **The jump**: when a pilot is ready, the title flies into the game in one shot with no cut (the slipstream tunnel), and the HUD forms around the ship.
+5. **The level** (Level01Script): about 2 minutes 10 seconds of asteroids and bots, with the music building and dropping on the timeline.
+6. **The boss section**: lead in, the corridor through the arena hull, WARNING, then the spider boss fight.
+7. **The ending**: after the boss, the end credits roll over the space sky with the music, then THE END card ("returning to title"), then the title fades back in.
+8. **Game over**: TRY AGAIN (from the start of the level), BACK TO TITLE, EXIT. With the EX-S Star the last death is a rewind instead (see 5).
 
 ## 4. Controls
 
@@ -38,90 +38,161 @@ The feeling I want: fast, a bit risky, and always one more thing to manage (heat
 |---|---|
 | W A S D | Move the ship |
 | Space or left click | Fire laser |
-| Right click | Fire homing missile (limited, reloads on its own) |
-| E | Turn the shield on or off |
-| Q (hold 3 seconds) | Hyperspace warp |
+| Right click or Shift | Fire homing missile (3 in the dock, reloads on its own) |
+| E | Shield on or off |
 | Tab (Shift+Tab) | Switch the lock to the next (previous) enemy |
-| 1 / 2 / 3 | Buy upgrades: thrust, max health, health regen |
+| Q (hold 3 seconds) | Hyperspace warp, opens the upgrade shop at full speed |
+| 1 / 2 / 3 | Old quick upgrades: thrust, max health, health regen |
+| P | Change the look: Smooth, Pixel, Amber, ASCII |
+| Caps Lock | Show or hide the on-screen controls |
 | Esc | Pause menu |
-| P | Change the look: smooth, pixel art, amber screen, ASCII art |
 
-Dev keys (not for the final demo): F3 jump to game, F5 boss test, F6 start boss section, F7 kill boss, I gives 9999 shards, F9 debug overlay, F10 camera window, F12 wireframe.
+The full list, with menus and developer keys, is in CONTROLS.md.
 
 ## 5. Core systems
 
 ### Ship and movement
-The ship has thrust and friction, not instant movement. It has a speed cap and it stops at the edge of the screen. It rolls a little when you go up or down. The screen edge is worked out from the window aspect ratio so it works on wide and normal screens.
+The ship has thrust and friction, not instant movement. It has a speed cap and it stops at the edge of the screen. It rolls a little when you go up or down. The screen edge is worked out from the window aspect ratio, so it works on wide and normal screens.
 
-### Health and lives
+### Health, lives and death
 100 health to start, 3 lives. When health hits zero you lose a life and health refills. When lives hit zero it is game over. Health can regen slowly after you buy the regen upgrade.
 
-With the EX-S Star the last death is a rewind instead of a game over screen (DeathRewind.h): time slows down and the ship breaks into pieces while the camera moves in a little, then the last seconds play backwards (RewindTape.h records them while you play) and the ship puts itself back together on the way, piece by piece, each outline flashing as it locks in. The rewind runs on back out through the slipstream and stops just before the jump, with everything still moving. RETRY plays the jump into the level again (it starts from the beginning, like TRY AGAIN; lost power cells stay in the beacon). EXIT goes back to the title. The other ships still show GAME OVER until they get their own pieces.
+When you die you drop your power cells in a beacon (the satellite). Fly near it and an electric arc reels it in and gives the cells back. Die again before you get it and those cells are gone.
+
+With the EX-S Star the last death is a rewind instead of a game over screen: time slows, the ship breaks into pieces, the last seconds play backwards while the ship rebuilds, and you get RETRY or EXIT.
 
 ### Weapons
-- Laser: fires fast, small random spread. If you fire while locked on an enemy, the laser curves toward it a little.
-- Missiles: 3 in the dock, one comes back every 3 seconds. They launch straight, slow down and then steer to the target, and speed up for the hit. Right click fires one.
-- Lock on (targeting system): Tab picks a target. Priority for auto picks is Bot02, then Bot01, then asteroids.
+- **Laser**: small blue crescent bolts that fire from under the nose. If you are locked on an enemy, the laser curves toward it a little.
+- **Missiles**: 3 in the dock, one comes back every 3 seconds. They launch straight, slow down, then steer to the target and speed up for the hit. Right click or Shift fires one.
+- **Lock on** (TargetingSystem): the reticle searches in front of the ship and locks after 0.7 s. Tab picks the next target. It is the only cursor while flying.
 
 ### Heat
-Every shot adds heat. Laser with Space is 4.5, click is 3.5, missile is 15. The shield adds heat too (18 per second while it is on). Heat cools by 12 per second. If heat reaches 100 the ship overheats and locks down: no shield, no weapons, the ship flashes red until it cools to zero. This is the main thing that stops you from just holding fire.
+Every shot adds heat. Laser with Space is 4.5, click is 3.5, missile is 15. The shield adds 18 per second while it is on. Heat cools by 12 per second. If heat reaches the maximum the ship overheats and locks down: no shield, no weapons, until it cools down. This is the main thing that stops you from just holding fire. Built by Oliver.
 
 ### Shield
-10 seconds of shield from a full charge. How fast it recharges depends on how much you used: under 80 percent used is fast, 80 percent and up is slower, 90 percent or running dry is the slowest. Sounds play at the warning points. While the shield is on you take no damage and it can reflect bullets.
+10 seconds of shield from a full charge. How fast it recharges depends on how much you used: under 80 percent used is fast, 80 percent and up is half speed, 90 percent or running dry is the slowest (0.15). While the shield is on you take no damage and it can reflect bullets.
 
-### Shards (currency) and upgrades
-Enemies drop shards. Upgrades cost 5 times how many you already bought of that upgrade. Thrust gives 5 percent more power, health gives 50 more max health, regen adds a little more per second.
+While the shield is on, the world slows down (to a quarter of its speed, and lower near the end of the shield). Only the world slows: the ship, its shots, heat and the shield itself keep normal time, so the shield never lasts longer.
+
+### Power cells (currency)
+Enemies drop power cells (the save file still calls them shards). They are cyan hex chips that turn like coins. Fly close and an electric arc locks them to the ship and reels them in. Pull away too hard and the arc snaps. Kills worth 5 or more drop big cells worth 5.
+
+### Upgrades
+Oliver built the upgrade system (UpgradeTree). There are 7 upgrades:
+
+| Upgrade | What one level does |
+|---|---|
+| Max Health | +50 max health (and +50 health) |
+| Movement Speed | thrust x 1.05 |
+| Health Regeneration | +0.005 regen |
+| Max Heat Capacity | +20 max heat |
+| Heat Recovery Rate | +0.05 heat recovery |
+| Max Shield Duration | max shield x 1.1 |
+| Shield Recovery Rate | shield recharge x 1.1 |
+
+Each one starts at 5 cells, costs 1.2 times more per level, and goes up to level 10.
+
+Jacky built the shop: hold Q for 3 seconds, the warp starts, and at full speed the UPGRADES menu opens. You buy with your cells and Esc closes it.
+
+There is also a "pick one starting upgrade" screen (3 random upgrades, the one you pick gets 5 free levels and is saved). It is switched off for now (`enableStartingUpgradeMenu = false` in SceneGame.h).
+
+To decide: the old 1, 2, 3 keys still buy upgrades with their own prices, and shop levels are not saved yet.
 
 ### Warp
-Hold Q for 3 seconds to trigger a hyperspace warp. It runs for 10 seconds. The level timeline can also trigger warp by itself with events.
+The level timeline uses warp events (the jump in at the start, the jump out after the boss). Hold Q for 3 seconds for a cinematic warp that opens the shop. During the Q warp the world does not move on.
+
+### Pause
+Escape does not freeze the world. The world slides into very slow motion (5 percent speed) behind the menu, and comes back when you resume. The ship does not steer and nothing fires behind the menu.
+
+### Kill feel
+Every kill explodes (flash, shock ring, fireball, embers), shakes the screen a little and pauses the world for a few hundredths of a second (longer for the boss). Laser effects are cold (blue, white), explosions and missiles are warm.
 
 ## 6. Enemies
 
-- Asteroids: big and small, they spin, break and get knocked back. Spawn rate is set by the level script.
-- Bot01: chases the player with a spring style steer. Comes in waves: standard (one at a time), pincer (top and bottom at once), shielded (hovers at distance, shield goes on and off).
-- Bot02: the mini boss. Shoots gold orbs at you.
-- Spider boss (BossSpider): animated mesh (creep, walk, skitter), has its own arena, bullets and guided missiles, and a second phase under half health.
+| Enemy | Health | Score | What it does |
+|---|---|---|---|
+| Large asteroid | 6 | 50 | Spins, chips when hit, breaks into 5 burning pieces |
+| Small asteroid | 3 | 25 | Same, smaller |
+| Bot01 | 10 | 100 | Comes in waves: standard, pincer (top and bottom at once), shielded. Hovers about 5 units in front of you, keeps its distance from other bots, leaves after 10 s (12 s if shielded) |
+| Bot03 (Jacky) | 10 | 100 | The red bot. Kinds: dash (with after-images, comes back from the right until killed), shielded (electric shield), pincer pair, standard. Only one Bot03 on screen at a time, the rest wait in a queue |
+| Bot02 | 20 | 300 | The mini boss. Hovers and shoots gold orbs at you |
+| Spider boss | 400 | 2000 | Walks in, moves between set points while its head follows you, fires one attack at each stop. Three phases: 100 to 60 percent, 60 to 30, under 30. Its body is solid: touching it shocks you (15 damage, every 0.6 s) and pushes you out |
+
+A kill with the shield (ramming) scores 10 (bots) or 5 (asteroids).
 
 ## 7. Levels and the level director
 
-A level is a list of timed events (a script). The LevelDirector walks that list while the level time runs. Events spawn environment chunks, change phase, spawn bot groups, set the asteroid rate, start warp, or start the boss encounter. When the boss encounter starts the timeline waits (holds) until the boss is done.
+A level is a list of timed events (a script). The LevelDirector walks that list while the level time runs. Events can spawn environment chunks, change phase, spawn bot waves, set the asteroid rate, change the music phase, start a warp, or start the boss encounter. When the boss encounter starts the timeline waits (holds) until the boss is done.
 
-Level 1 and Level 2 each have their own script file. Adding a new level means adding a new script and registering it in the game scene.
+The Level 1 timeline (Level01Script.cpp):
+
+| Time | What happens |
+|---|---|
+| 0:00 | Warp in. Only asteroids (a few more than usual) to learn the HUD and shooting. Music: the build |
+| 0:08 | Music: the riser, the beat drops as the first bots come |
+| 0:15 | Two Bot01s, 3 seconds apart. Asteroids back to normal |
+| 0:30 | Bot03 dasher |
+| 0:47 | Bot01 pincer (top and bottom) |
+| 1:02 | Bot03 with the electric shield |
+| 1:10 | Music back to the build, then the riser at 1:14 |
+| 1:18 | Bot02's moment: nothing else comes for 20 seconds |
+| 1:40 | A dasher, then a shielded Bot01 at 1:46 |
+| 1:58 | A breather: fewer rocks, music back to the build |
+| 2:06 | The boss section starts (the spider walks in at about 2:10) |
+| after the boss | Warp out, 10 seconds after the boss section ends (the timeline holds during the fight) |
+
+Level02Script is registered at 180 seconds but has no events yet.
 
 ## 8. Audio
 
-FMOD runs the dynamic music (BGM-Dynamic). The pitch drops when the player gets hit, and it changes for phase 2 of the boss. Sound effects (laser, explosions, missile hits, shield) are played through SDL audio pipes. Jackie owns the audio side.
+FMOD runs the music and the sound effects (Jacky's FMOD_AudioManager). The main theme event has one parameter, "intensive": 0 is the build (the riser), 3 is the beat. In the normal level the timeline sets it (MUSIC_PHASE events). In the boss fight the boss health sets it: the beat comes at 50 percent health or lower, goes back above 65 percent, and holds at least 8 seconds before it can change.
 
-I am also making my own remixes of the original chords in Ableton. The deadmau5 track that is in the repo is an experiment and has to go before any public release.
+The global "PitchLevel" parameter drops the pitch when the player is hit.
+
+The title theme (the Alpha Wing EX theme, remixed) plays on MusicCarry, an SDL stream that lives above the scenes, so it does not stop when a scene is rebuilt. The end credits use "Hidden T" by Enrico Sangiuliano (released on Drumcode), remixed for this game in Ableton Live.
+
+Music and sound effects start at 0.45 volume and never load quieter than that.
+
+The game also sets a "paused" parameter for a beat loop during the pause (see FMOD_PAUSE_LOOP.md). The FMOD Studio side of it is not built yet.
 
 ## 9. Save system
 
-Profiles are saved as profile_<name>.dat, machine settings (video, volume) are in settings.dat. The game autosaves every 10 seconds and when you lose a life, quit, or go back to the title. Default profile name is "Player".
+Profiles are saved as profile_<name>.dat (cells, high score, health, lives, score, position, level time, the lost-cell beacon, the starting upgrade). Machine settings are in settings.dat (video, graphics, Show FPS, Show controls, volume). The game autosaves every 10 seconds and when you lose a life, quit, or go back to the title. The high score is updated when a run is saved, including a win.
 
 ## 10. Look and feel
 
 - World plane at z = -10, camera at z = 5.7, field of view 48 degrees.
-- Phong lit models, with additive glow for thrust and shield.
-- Red flash on hit, ship flashes red when overheated.
-- HUD in ImGui: health, lives, heat gauge, shield, missile dock, targeting, shard count.
-- The HUD forms around the ship. At the start of a level nothing of the HUD is on screen. During the opening hyper jump every piece starts hidden inside the ship and grows outward from it into its own place, one after the other, with no spinning: the health bar, the shield bar, the heat trace, the three missiles, the four brackets of the autofocus, and last the shard numbers with the three life ships, and the timer. They are all in place before the jump ends. After the cinematic warp (hold Q) the same forming plays again, faster.
-- One cursor. The autofocus reticle is the only cursor while flying. The Windows arrow is hidden in the game and only shows where there is a menu (title, pause, game over). The reticle draws nothing until it has a place in front of the ship, so no stray crosshair shows at the start.
-- Lock on starts when the jump ends. During the jump the reticle floats in front of the ship but cannot lock.
-- Title shot: 3D star streaks, camera flows into the game view, ship eases to the left side of the screen.
+- **Four looks** (P): Smooth, Pixel, Amber, ASCII. Every menu and the HUD follow the look (Theme.h). The text is Exo 2 in Smooth and the Fixedsys pixel font in the others. No rounded corners anywhere.
+- **The lens** (IntroPost): glow, film grain, soft dark edges, shake. The HUD is drawn after it, so it does not shake or blur.
+- **The space journey** (SpaceJourney): one sky for the whole game, made in a shader: nebula, stars, textured planets, a black hole, comets. A sky director picks what crosses the screen.
+- **The HUD forms around the ship** during the opening jump: health and shield bars, heat trace, missile dock, the lock-on reticle, lives, cells and the timer.
+- **On-screen controls** (KeysWidget.h): the keys (WASD, arrows, Q, E, Tab, Space, Shift) and the mouse in the bottom left light up as you press them. Caps Lock or the settings turn them on and off. They hide while paused.
+- **Graphics settings**: quality preset, render scale, glow, sky detail, particles, Show FPS, Show controls.
+- At least 60 FPS in every look.
 
 ## 10b. Credits and who did what
 
-- Muntasir: core game scene, player, heat, shield, targeting, title shot, level system, refactor.
-- Jackie: audio (FMOD) and HUD/UI, door and laser boss.
-- Oliver: gameplay feel, the spider boss and Level 2.
+- **Muntasir Khan**: created and directed. Game design, programming, UI and HUD, 3D art, visual effects, sound and music.
+- **Jacky (Yaoqiang Yu)**: FMOD audio, linker setup, merging, the first HUD concept, Bot03, the upgrade shop.
+- **Oliver McCormack**: heat system and upgrade system.
+- **Playtesters** (GAME 211 classmates): Eren Ayaz, Miguel Domingues, Colin Wuthmann.
+- **Scott Fielder**: the framework and math library.
+- **Instructor**: Juriel Garcia Sanchez, GAME 211, Humber Polytechnic.
+- **Development assistant**: Claude by Anthropic (research, prototyping and debugging support). All design, direction and final decisions made in-house.
+
+The full list (music, sounds, textures, fonts, technology) is in the end credits (CreditsRoll.h).
 
 ## 11. What is done and what is not
 
-Done and running: ship, laser, missiles, lock on, heat, shield, shards and upgrades, asteroids, Bot01, Bot02, level director with two levels, spider boss, pause menu, settings, save and load, title shot.
+Done and running: intro, logos, title with menu and QR codes, the jump, ship, laser, missiles, lock on, heat, shield, power cells, the beacon, upgrades and the shop, asteroids, Bot01, Bot02, Bot03, level director with the music timeline, spider boss, credits and THE END, pause menu, settings, save and load, four looks, on-screen controls.
 
-Still to do before the class demo: see claude/AUDIT_AND_REFACTOR_PLAN.md and the review notes. The big ones are cleaning the old scenes out, removing cheat and dev keys from the demo build, and deciding where NEW GAME goes.
+Before the release (itch.io):
+- Release build (x86, C++17), with the DLLs and folders, tested on another PC.
+- Remove or lock the developer keys (F1 closes the game, I gives 9999 cells).
+- Decide the 1, 2, 3 keys and saving the shop levels.
+- Permissions: Enrico Sangiuliano (Hidden T) and the Humber logo.
 
-Later (after class): glow and lens look on the title, shard bag and death with the Echo (lost shard beacon) and rewind, autofocus hints, on-screen key hints (a keyboard layout that appears in the HUD style, with W A S D, the shoot key, the shield key and so on lit up live while the player presses them, used to teach the controls), credits scene, music remixes, logo cleanup, and the first person ship management part.
+Later (after class): Level 2, the FMOD pause loop, death rewind for the other ships, and the first person ship management part.
 
 ## 12. Change log
 
@@ -198,3 +269,18 @@ Later (after class): glow and lens look on the title, shard bag and death with t
 | Dec 12, 2026 | The black hole is now a huge swirl of fog and light (made only from noise in the sky shader, no image): a wide disk seen almost from the side, hot orange and white on the left, cold blue and violet on the right, layered bands and thin fibers, the inside turns faster; the far half of the disk bends over the top and under the bottom of the hole, the near half crosses in front. In the level it is big (the hole alone is about 3 ship lengths across, the swirl fills the screen) and the stars and nebula bend around it. Same look on the title. |
 | Dec 12, 2026 | The lost-cell beacon (the satellite you drop when you die) is twice as big in the game and glows cyan like the power cells it holds. It has a magnetic field: fly within about 3 units and an electric arc locks it to the ship and reels it in (heavy at first, then it comes); pull away too hard and the arc snaps and it drifts back to where it was dropped. When it reaches the ship it opens with a ring of light and its cells stream one by one into the counter, which rolls up. |
 | Dec 12, 2026 | Death rewind for the EX-S Star (RewindTape.h, ShipShatter.h, DeathRewind.h, TitleShot rewind mode). The last life lost: slow motion, the ship breaks into 14 pieces, the last 2.8 seconds play backwards while the ship rebuilds, the slipstream plays backwards and stops before the jump, then RETRY or EXIT. The other ships keep GAME OVER for now. |
+| Dec 2026 | On-screen controls (KeysWidget.h): WASD as one block with the arrows, Q and E on top, Tab, Space and Shift, plus a small square mouse with LASER and MISSILE on its buttons. They light up and spring when pressed. |
+| Dec 2026 | Title: "A MUNTASIR KHAN GAME" over the name, the same size in the credits opening card. |
+| Dec 2026 | End credits (CreditsRoll.h): the full team, playtesters, instructor in their own section, music, sounds, textures, fonts, technology, the development assistant credit and the Humber Polytechnic logo at the end. No blackout at the end: the title fades back in. Esc skips. |
+| Dec 2026 | Three QR codes (QrCodes.h) under the title menu, main page only: GITHUB (the game's repo), PORTFOLIO, LINKEDIN. |
+| Dec 2026 | Volume: music and sound effects start at 0.45 and never load quieter than that. Pilot files no longer carry the volume. |
+| Dec 2026 | Logos: the notice square shows the name of the key that is held. |
+| Dec 2026 | Bot03 (Jacky's red bot) added to the game: dash, shielded, pincer and standard kinds, new events SPAWN_BOT01_PINCER and SPAWN_BOT03. Bots hover about 5 units in front of the player, keep their distance from each other, and leave after 10 s (12 s with a shield). New level timeline, about 2:10 to the boss, with 15 seconds of only asteroids at the start. |
+| Dec 2026 | The dasher comes back from the right until killed. Only one Bot03 on screen at a time (the rest wait in a queue). Bots spawn at spread heights. |
+| Dec 2026 | High score is saved on a win too. MusicCarry: the title theme lives above the scenes, so the music no longer stops after the credits. |
+| Dec 2026 | Music timeline: new MUSIC_PHASE event, the level drives the build and the beat. The boss keeps its health rule (beat at 50 percent, back above 65, 8 s hold). |
+| Dec 2026 | Hit sounds fixed: laser on Bot02, Bot02 kill, reflected bullets, missiles blocked by a shield. |
+| Dec 2026 | The spider boss body is solid: touching it shocks the ship (15 damage every 0.6 s) and pushes it out. After the credits a THE END card, then back to the title. |
+| Dec 16, 2026 | Merge with main: Oliver's UpgradeTree and Jacky's upgrade shop (hold Q, the shop opens at full warp) are in the game. |
+| Dec 16, 2026 | Caps Lock shows or hides the on-screen controls (also in the graphics settings, saved in settings.dat). The CAPS key sits above P. The controls hide while the game is paused, so they never sit under the pause menu. |
+| Dec 16, 2026 | README with screenshots and every system, and all docs brought up to date with the code. |
