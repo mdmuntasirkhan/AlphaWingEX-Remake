@@ -345,7 +345,8 @@ void SceneGame::DrawLookBadge() {
 void SceneGame::DrawLookWidget() {
     // The P key in the bottom left corner: a real keyboard key with the name of the look next to it.
     // Holding P (or the mouse button on it) pushes the key down, letting go makes it spring back up, in real time.
-    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    // (the background layer: the pause menu and every other window are drawn over it)
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const Theme::Palette& pal = Theme::Pal();
     const ImGuiIO& io = ImGui::GetIO();
     ImFont* small = Fonts::body ? Fonts::body : ImGui::GetFont();
@@ -478,7 +479,7 @@ void SceneGame::DrawGui() {
     }
 
     // The controls next to the P key: only in the game (not on the title, in the death rewind or on game over)
-    if (!TitleOn() && !deathRewind.Active() && !gameOver) keysWidget.Draw(look.style);
+    if (!TitleOn() && !deathRewind.Active() && !gameOver) keysWidget.Draw(look.style, gamePaused);   // the keys hide while the pause menu is open
 
     // The death rewind: no HUD, only the rewind look; RETRY and EXIT once it has stopped before the jump
     if (deathRewind.Active()) {

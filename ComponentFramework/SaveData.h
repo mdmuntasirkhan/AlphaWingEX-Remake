@@ -47,6 +47,7 @@ struct SaveData {
     int   skyDetail   = 2;       // 0 low, 1 medium, 2 high, 3 ultra
     int   particles   = 2;       // 0 low, 1 medium, 2 high
     bool  showFps     = false;
+    bool  showControls = true;   // the on-screen keys and mouse (Caps Lock, or the pause menu settings)
 
     // Hangar (ShipCatalog.h): the ship the game flies. Machine level, like the graphics. Only Debug builds use a value other than 0.
     int   equippedShip      = 0;       // 0 = Alpha Wing EX

@@ -16,6 +16,7 @@
 #include "imgui.h"
 #include "Theme.h"
 #include "Fonts.h"
+#include "SaveData.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -23,8 +24,10 @@
 class KeysWidget {
 public:
     // style: the look that is on (0 Smooth, 1 Pixel, 2 Amber, 3 ASCII)
-    void Draw(int style) {
-        ImDrawList* dl = ImGui::GetForegroundDrawList();
+    // paused: the pause menu is open, so only the CAPS key shows (the keys and the mouse would sit under the menu)
+    void Draw(int style, bool paused = false) {
+        // the background layer: the pause menu and every other window are drawn over the keys
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
         const Theme::Palette& pal = Theme::Pal();
         const ImGuiIO& io = ImGui::GetIO();
         ImFont* small = Fonts::body ? Fonts::body : ImGui::GetFont();
@@ -55,6 +58,21 @@ public:
         const bool* k = SDL_GetKeyboardState(nullptr);
         auto held = [&](SDL_Scancode s) { return k && k[s]; };
 
+        // The Caps Lock key, right above the P key: it shows or hides the controls (the label says ON or OFF).
+        // It is always there, so the player can always bring the controls back.
+        {
+            const float capsW = cap * 1.6f;
+            const float cy = bottom - (cap + depth) - 12.0f;
+            const bool on = SaveData::current.showControls;
+            Key(dl, pal, style, big, bigSize, small, smallSize, dt, 11, margin, cy, capsW, "CAPS", held(SDL_SCANCODE_CAPSLOCK), !on);
+            const ImU32 nameCol = style == 0 ? pal.accent : (style == 2 ? pal.border : (style == 1 ? pal.selBg : pal.selText));
+            const float tx = margin + capsW + 14.0f;
+            const float ty = cy + depth + cap * 0.5f - (smallSize + bigSize + 2.0f) * 0.5f;
+            dl->AddText(small, smallSize, ImVec2(tx, ty), pal.hint, style == 3 ? "SYS> CONTROLS" : "CONTROLS");
+            dl->AddText(big, bigSize, ImVec2(tx, ty + smallSize + 2.0f), Theme::Fade(nameCol, on ? 0.9f : 0.45f), on ? "ON" : "OFF");
+        }
+        if (!SaveData::current.showControls || paused) return;
+
         Key(dl, pal, style, big, bigSize, small, smallSize, dt, 0, x0, y1, tabW, "TAB", held(SDL_SCANCODE_TAB));
         Key(dl, pal, style, big, bigSize, small, smallSize, dt, 1, xq, y1, cap, "Q", held(SDL_SCANCODE_Q), true);
         Key(dl, pal, style, big, bigSize, small, smallSize, dt, 2, xq + U, y1, cap, "W", held(SDL_SCANCODE_W), false, UP);
@@ -80,7 +98,7 @@ public:
 
 private:
     enum Arrow { NONE, UP, DOWN, LEFT, RIGHT };
-    float press[11] = {}, vel[11] = {};   // the spring of each key and the two mouse buttons (0 = up, 1 = down)
+    float press[12] = {}, vel[12] = {};   // the spring of each key and the two mouse buttons (0 = up, 1 = down)
 
     void Spring(int i, bool isHeld, float dt) {
         vel[i] += ((isHeld ? 1.0f : 0.0f) - press[i]) * 900.0f * dt;

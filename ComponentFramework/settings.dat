@@ -10,4 +10,5 @@ glow 1
 skydetail 1
 particles 1
 showfps 1
-ship 0
+showcontrols 1
+ship 2

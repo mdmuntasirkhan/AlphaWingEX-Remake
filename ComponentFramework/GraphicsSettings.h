@@ -119,6 +119,8 @@ inline bool Draw(float x, float width, ImU32 headerColor, bool showHeader = true
 
     row();
     if (ImGui::Checkbox("Show FPS", &s.showFps)) changed = true;
+    row();
+    if (ImGui::Checkbox("Show controls (Caps Lock)", &s.showControls)) changed = true;   // the on-screen keys and mouse
 
     if (one) { s.gfxPreset = MatchPreset(s); changed = true; }
     return changed;
