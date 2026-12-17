@@ -56,7 +56,7 @@ It started as our team project for **GAME 211 Midstone** at **Humber Polytechnic
 
 ## Download and play
 
-1. Download the Windows build from **itch.io**: *link coming soon*
+1. Download the Windows build from **itch.io**: [mdmuntasirkhan.itch.io/alpha-wing-ex-remake](https://mdmuntasirkhan.itch.io/alpha-wing-ex-remake)
 2. Unzip it anywhere and run the game's `.exe`. Keep the folders that come with it next to the `.exe`.
 3. If the game does not start, install the latest [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
 
