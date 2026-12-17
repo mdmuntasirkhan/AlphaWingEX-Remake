@@ -12,8 +12,8 @@ SceneGame::SceneGame(bool bossTestMode_) :
     player{ nullptr },
     asteroid{ nullptr },
     bot01{ nullptr },
-    bot03{ nullptr },
     bot02{ nullptr },
+    bot03{ nullptr },
     bossSpider{ nullptr },
     bossBullets{ nullptr },
     bossArena{ nullptr },
@@ -44,8 +44,8 @@ SceneGame::SceneGame(bool bossTestMode_) :
     sfxExplosion{ nullptr },
     sfxMissileHit{ nullptr },
     sfxShieldHit{ nullptr },
-    musicVolume{ 0.45f },
-    sfxVolume{ 0.45f },
+    musicVolume{ 0.2f },
+    sfxVolume{ 0.15f },
     gamePaused{ false },
     debugOverlay{ nullptr },
     showDebugOverlay{ true },
@@ -86,7 +86,6 @@ bool SceneGame::OnCreate() {
         return false;
     }
 
-    // Bot01
     // Bot03 (Jacky): the same mesh as Bot01, drawn red; it dashes or carries the electric shield
     bot03 = new Bot03();
     if (bot03->OnCreate(MeshPath::kBot01, MeshPath::kAsteroid) == false) {
@@ -94,6 +93,7 @@ bool SceneGame::OnCreate() {
         return false;
     }
 
+    // Bot01
     bot01 = new Bot01();
     if (bot01->OnCreate(MeshPath::kBot01,
         MeshPath::kAsteroid) == false) {
@@ -341,8 +341,8 @@ bool SceneGame::OnCreate() {
     hudCtx.levelDirector     = levelDirector;
     hudCtx.asteroid          = asteroid;
     hudCtx.bot01             = bot01;
-    hudCtx.bot03             = bot03;
     hudCtx.bot02             = bot02;
+    hudCtx.bot03             = bot03;
     hudCtx.bgmPlayer         = bgmPlayer;
     hudCtx.sfxPlayer         = sfxPlayer;
     hudCtx.sfxLaserHitStream = sfxLaserHitStream;
@@ -352,6 +352,10 @@ bool SceneGame::OnCreate() {
     hudCtx.gameOver          = &gameOver;
     hudCtx.score             = &score;
     hudCtx.shardCount        = &shardCount;
+    hudCtx.upgradeTree       = &upgradeTree;
+    hudCtx.tryPurchaseUpgrade = [this](UpgradeTree::Upgrade id) {
+            return upgradeMenuOpen && upgradeTree.purchaseUpgrade(id, shardCount, *player);
+        };
     hudCtx.currentPhase      = &currentPhase;
     hudCtx.prevLives         = &prevLives;
     hudCtx.autoSaveTimer     = &autoSaveTimer;
@@ -362,6 +366,7 @@ bool SceneGame::OnCreate() {
     hudCtx.sfxVolume         = &sfxVolume;
     hudCtx.clearShards       = [this]() { powerCells.Clear(); cellFlyers.clear(); };
     hudCtx.resetBoss         = [this]() { ResetBossFight(); };
+    if (!bossTestMode) hudCtx.retryRun = [this]() { ResetRunForRetry(); };
     hudCtx.fmod_manager      = FMOD_manager.get();   // the pause menu sliders and UI clicks use FMOD
     hudCtx.viewMatrix        = viewMatrix;           // the ring around the ship needs the camera
     hudCtx.projectionMatrix  = projectionMatrix;
@@ -423,6 +428,7 @@ void SceneGame::OnDestroy() {
         SaveData::current.posX        = 0.0f;
         SaveData::current.posY        = 0.0f;
         SaveData::current.waveTime    = 0.0f;
+        SaveData::current.startingUpgrade = -1;
         SaveData::current.Save();
     } else {
         SaveGame();
@@ -456,16 +462,17 @@ void SceneGame::OnDestroy() {
     bot01->OnDestroy();
     delete bot01;
     bot01 = nullptr;
-    if (bot03) {
-        bot03->OnDestroy();
-        delete bot03;
-        bot03 = nullptr;
-    }
 
     bot02->OnDestroy();
     delete bot02;
     bot02 = nullptr;
 
+    if (bot03) {
+        bot03->OnDestroy();
+        delete bot03;
+        bot03 = nullptr;
+    }
+    
     if (bossSpider) {
         bossSpider->OnDestroy();
         delete bossSpider;

@@ -195,6 +195,7 @@ void SceneGame::CollideShotsWithEnemies() {
                         explosionCooldownTimer = explosionCooldown;
                     }
                 } else {
+                    SpawnShards(deathPos, 2);
                     Boom(deathPos, 2);
                     FMOD_manager->PlaySFXEvent(FxSFXMissileHit);
                 }

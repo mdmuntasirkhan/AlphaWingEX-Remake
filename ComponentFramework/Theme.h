@@ -243,34 +243,46 @@ inline void PopMenuSpacing() { ImGui::PopStyleVar(3); }
     inline void EndMenu() { CurrentMenu() = nullptr; }
 
     // How one menu item looks, in a rectangle. hot = picked (mouse or keys).
-    inline void DrawItem(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* label, bool hot, float alpha = 1.0f, bool disabled = false) {
+    inline void DrawItem(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* label, bool hot,
+                         float alpha = 1.0f, bool disabled = false, float centeredTextSize = 0.0f) {
         const Palette& p = Pal();
         ImFont* f = ItemFont();
-        const float s = std::min(MenuTextSize(), (b.y - a.y) * 0.85f);   // the same size as the text in the pages
+        const bool centered = centeredTextSize > 0.0f;
+        const float s = std::min(centered ? centeredTextSize : MenuTextSize(), (b.y - a.y) * 0.85f);
         if (s < 4.0f) return;   // a row with no height (clipped, or the first frame of a list): nothing to draw (a 0 size text stops ImGui)
         const float ty = (a.y + b.y - s) * 0.5f;
+        const auto textX = [=](const char* shown, float inset, float tracking = 0.0f) {
+            if (!centered) return a.x + inset;
+            return (a.x + b.x - SpacedWidth(f, s, shown, tracking)) * 0.5f;
+        };
         ImU32 text = disabled ? Fade(p.text, 0.4f) : p.text;
         switch (Current()) {
         case SMOOTH:
             if (hot) { dl->AddRectFilled(a, b, Fade(p.selBg, alpha)); text = p.selText; }
-            Spaced(dl, f, s, ImVec2(a.x + 22.0f, ty), Fade(text, alpha), label, 4.0f);
+            Spaced(dl, f, s, ImVec2(textX(label, 22.0f, 4.0f), ty), Fade(text, alpha), label, 4.0f);
             break;
         case PIXEL:
             if (hot) {
                 dl->AddRectFilled(a, b, Fade(p.selBg, alpha)); text = p.selText;
-                const float P = 4.0f, ax = a.x + 12.0f, ay = (a.y + b.y) * 0.5f - 5.0f * P * 0.5f - 2.0f;
+                const float P = centered ? std::min(4.0f, s / 8.0f) : 4.0f;
+                const float ax = centered ? textX(label, 44.0f) - 7.0f * P : a.x + 12.0f;
+                const float ay = (a.y + b.y) * 0.5f - 5.0f * P * 0.5f - 2.0f;
                 for (int r = 0; r < 5; r++) dl->AddRectFilled(ImVec2(ax + r * P, ay + r * P * 0.5f), ImVec2(ax + r * P + P, ay + (10 - r) * P * 0.5f), Fade(p.selText, alpha));
             }
-            dl->AddText(f, s, ImVec2(a.x + 44.0f, ty), Fade(text, alpha), label);
+            dl->AddText(f, s, ImVec2(textX(label, 44.0f), ty), Fade(text, alpha), label);
             break;
         case AMBER: {
             if (hot) { dl->AddRectFilled(a, b, Fade(p.selBg, alpha)); text = p.selText; }
             const std::string t = (hot ? "> " : "  ") + std::string(label);
-            dl->AddText(f, s, ImVec2(a.x + 14.0f, ty), Fade(text, alpha), t.c_str());
+            const float x = centered ? textX(label, 14.0f) - f->CalcTextSizeA(s, FLT_MAX, 0.0f, hot ? "> " : "  ").x
+                : a.x + 14.0f;
+            dl->AddText(f, s, ImVec2(x, ty), Fade(text, alpha), t.c_str());
             break; }
         case ASCII: {
             const std::string t = hot ? "> [ " + std::string(label) + " ]" + (CursorOn() ? " _" : "  ") : "  [ " + std::string(label) + " ]";
-            dl->AddText(f, s, ImVec2(a.x + 10.0f, ty), Fade(hot ? p.selText : text, alpha), t.c_str());
+            const float x = centered ? textX(label, 10.0f) -
+                f->CalcTextSizeA(s, FLT_MAX, 0.0f, hot ? "> [ " : "  [ ").x : a.x + 10.0f;
+            dl->AddText(f, s, ImVec2(x, ty), Fade(hot ? p.selText : text, alpha), t.c_str());
             break; }
         }
     }

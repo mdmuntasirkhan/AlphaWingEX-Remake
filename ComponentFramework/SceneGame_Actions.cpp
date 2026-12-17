@@ -5,6 +5,31 @@
 #include "SceneGameShared.h"
 #include "ShipCatalog.h"
 #include "MeshPaths.h"
+#include <algorithm>
+#include <random>
+
+void SceneGame::RollStartingUpgrades() {
+    if (!enableStartingUpgradeMenu) return; // disable starting upgrade if enable startinging upgrade menu = false
+
+    std::array<UpgradeTree::Upgrade, static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT)> pool{};
+    static_assert(pool.size() >= std::tuple_size_v<decltype(startingUpgradeChoices)>);
+    for (std::size_t i = 0; i < pool.size(); ++i) {
+        pool[i] = static_cast<UpgradeTree::Upgrade>(i);
+    }
+    static std::mt19937 rng(std::random_device{}());
+    std::shuffle(pool.begin(), pool.end(), rng);
+    std::copy_n(pool.begin(), startingUpgradeChoices.size(), startingUpgradeChoices.begin());
+    choosingStartingUpgrade = true;
+}
+
+void SceneGame::PrepareStartingUpgrade() {
+    const int savedUpgrade = SaveData::current.startingUpgrade;
+    if (savedUpgrade >= 0 && savedUpgrade < static_cast<int>(UpgradeTree::Upgrade::COUNT)) {
+        upgradeTree.grantFreeLevels(static_cast<UpgradeTree::Upgrade>(savedUpgrade), kStartingUpgradeLevels, *player);
+    } else if (SaveData::current.waveTime <= 0.0f) {
+        RollStartingUpgrades();
+    }
+}
 
 // Put the pilot in SaveData::current onto the world. Runs when the scene is built, and again when a pilot is
 // picked on the title (New Game or Load Game).
@@ -166,6 +191,11 @@ void SceneGame::DamagePlayer(float amount) {
     hitPitchTimeRemain = FxHitDuration + FxHitRecovery;
 }
 
+void SceneGame::CloseUpgradeMenu() {
+    upgradeMenuOpen = false;
+    environment->ReleaseWarpHold();
+}
+
 // ---------------------------------------------------------------------------------------------
 // The death rewind (DeathRewind.h, RewindTape.h, ShipShatter.h)
 // ---------------------------------------------------------------------------------------------
@@ -194,7 +224,7 @@ void SceneGame::StartDeathRewind() {
     Boom(p, 8);   // the explosion, a shake and a tiny pause
 }
 
-// The same as TRY AGAIN on the game over screen (HUDRenderer::DrawGameOver), plus the new systems
+// Start a fresh run from either the game-over menu or the death rewind.
 void SceneGame::ResetRunForRetry() {
     gameOver      = false;
     score         = 0;
@@ -203,11 +233,21 @@ void SceneGame::ResetRunForRetry() {
     cellFlyers.clear();
     autoSaveTimer = 0.0f;
     currentPhase  = 1;
+    const Player baseShip;
+    player->SetMaxHealth(baseShip.GetMaxHealth());
+    player->SetThrustPower(baseShip.GetThrustPower());
+    player->SetHealthRegen(baseShip.GetHealthRegen());
+    player->SetMaxHeat(baseShip.GetMaxHeat());
+    player->SetHeatRecovery(baseShip.GetHeatRecovery());
+    player->SetMaxShield(baseShip.GetMaxShield());
+    player->SetShieldRechargeMult(baseShip.GetShieldRechargeMult());
+    upgradeTree = UpgradeTree{};
+    upgradeThrustPowerCount = upgradeMaxHealthCount = upgradeHealthRegenCount = 1;
     player->Reset();
     asteroid->Reset();
     bot01->Reset();
-    bot03->Reset();
     bot02->Reset();
+    bot03->Reset();
     levelDirector->Reset();
     ResetBossFight();          // also clears the enemy bullets
     particles.Clear();
@@ -230,5 +270,7 @@ void SceneGame::ResetRunForRetry() {
     SaveData::current.posY       = 0.0f;
     SaveData::current.waveTime   = 0.0f;
     SaveData::current.shardCount = 0;
+    SaveData::current.startingUpgrade = -1;
     SaveData::current.Save();
+    RollStartingUpgrades();
 }

@@ -9,5 +9,5 @@ renderscale 0.8
 glow 1
 skydetail 1
 particles 1
-showfps 0
-ship 2
+showfps 1
+ship 0

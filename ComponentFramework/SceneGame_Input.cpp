@@ -15,11 +15,25 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         if (!debugKey) return;
     }
 
+    if (choosingStartingUpgrade) return;
+
+    if (shopWarp) {
+        if (upgradeMenuOpen && sdlEvent.type == SDL_EVENT_KEY_DOWN && !sdlEvent.key.repeat &&
+            sdlEvent.key.scancode == SDL_SCANCODE_ESCAPE) {
+            CloseUpgradeMenu();
+        }
+            return;
+    }
+
     switch (sdlEvent.type) {
     case SDL_EVENT_KEY_DOWN:
         switch (sdlEvent.key.scancode) {
         case SDL_SCANCODE_ESCAPE:
-            if (!gameOver) gamePaused = !gamePaused;
+            if (!gameOver && !sdlEvent.key.repeat) {
+                gamePaused = !gamePaused;
+                Q_Held = false;
+                Q_HoldTimer = 0.0f;
+            }
             break;
         case SDL_SCANCODE_F9:
             if (!showDebugOverlay) {
@@ -78,7 +92,8 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
             }
             break;
         case SDL_SCANCODE_Q:
-            if (!gamePaused) Q_Held = true;   // no warp charge behind the pause menu
+            if (!sdlEvent.key.repeat && !gamePaused && !gameOver && !environment->IsWarpActive())
+                Q_Held = true;
             break;
         case SDL_SCANCODE_F12:
             drawInWireMode = !drawInWireMode;
@@ -86,8 +101,9 @@ void SceneGame::HandleEvents(const SDL_Event& sdlEvent) {
         case SDL_SCANCODE_SPACE:
             if (!gamePaused) FireLaser(kHeatLaserSpace);
             break;
+        case SDL_SCANCODE_LSHIFT:
         case SDL_SCANCODE_RSHIFT:
-            // Right Shift: a homing missile, the same as the right mouse button (one per press, holding does not repeat)
+            // Either Shift: a homing missile, the same as the right mouse button (one per press, holding does not repeat)
             if (!gamePaused && !sdlEvent.key.repeat) FireMissile();
             break;
         case SDL_SCANCODE_TAB:

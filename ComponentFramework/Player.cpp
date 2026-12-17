@@ -49,7 +49,9 @@ Player::Player() :  mesh { nullptr },
 					prevShieldRecharging { false },
 					shieldPhase01Cooldown   { 0.0f },
 					shieldPhase02Cooldown   { 0.0f },
-					shieldRechargedCooldown { 0.0f }
+					shieldRechargedCooldown { 0.0f },
+					heatRecovery{ kBaseHeatRecovery },
+					maxHeat{ 100.0f }
 {
 	// leave Empty
 }
@@ -259,7 +261,7 @@ void Player::Update(float deltaTime) {
 		if (shieldTimer >= shieldDuration) {
 			shieldTimer        = shieldDuration;
 			shieldActive       = false;
-			shieldRechargeRate = rechargeRate90; // expired = worst penalty
+			shieldRechargeRate = rechargeRate90 * shieldRechargeMultiplier; // expired = worst penalty
 		}
 
 		else if (GetHeatLockdown())
@@ -267,10 +269,10 @@ void Player::Update(float deltaTime) {
 			shieldActive = false;
 		}
 	} else if (shieldTimer > 0.0f) {
-		shieldTimer -= deltaTime * shieldRechargeRate;
+		shieldTimer -= deltaTime * shieldRechargeRate * shieldRechargeMultiplier;
 		if (shieldTimer <= 0.0f) {
 			shieldTimer        = 0.0f;
-			shieldRechargeRate = rechargeRateBase; // fully recharged, reset rate
+			shieldRechargeRate = rechargeRateBase * shieldRechargeMultiplier; // fully recharged, reset rate
 		}
 	}
 
@@ -309,16 +311,16 @@ void Player::Update(float deltaTime) {
 	}
 
 	// heatLevel over 100 = lockdown
-	if (heatLevel >= 100.0f)
+	if (heatLevel >= maxHeat)
 	{
-		heatLevel = 100.0f;
+		heatLevel = maxHeat;
 		heatLockdown = true;
 	}
 
 	// heatLevel cooldown
 	if (heatLevel > 0.0f)
 	{
-		heatLevel -= heatCoolPerSecond * deltaTime;           // per second now, not per frame
+		heatLevel -= heatCoolPerSecond * (heatRecovery / kBaseHeatRecovery) * deltaTime;           // per second now, not per frame
 
 		if (heatLevel <= 0.0f) {
 			heatLevel = 0.0f;
@@ -376,7 +378,7 @@ void Player::Render(Shader* shader,
 		shipBodyG = shipBodyG + (overheatedG - shipBodyG) * t;
 		shipBodyB = shipBodyB + (overheatedB - shipBodyB) * t;
 	}
-	else if (IsHited() && !GetHeatLockdown()) {
+	else if (IsHit() && !GetHeatLockdown()) {
 		float t = flashTimeRemain / flashDuration;
 		shipBodyR = shipBodyR + (overheatedR - shipBodyR) * t;
 		shipBodyG = shipBodyG + (overheatedG - shipBodyG) * t;
@@ -538,9 +540,9 @@ void Player::ActivateShield() {
 	if (shieldActive) {
 		// Deactivate — lock in recharge rate based on usage at this moment
 		float usagePct = shieldTimer / shieldDuration;
-		if      (usagePct >= 0.9f) shieldRechargeRate = rechargeRate90;
-		else if (usagePct >= 0.8f) shieldRechargeRate = rechargeRate80;
-		else                       shieldRechargeRate = rechargeRateBase;
+		if      (usagePct >= 0.9f) shieldRechargeRate = rechargeRate90 * shieldRechargeMultiplier;
+		else if (usagePct >= 0.8f) shieldRechargeRate = rechargeRate80 * shieldRechargeMultiplier;
+		else                       shieldRechargeRate = rechargeRateBase * shieldRechargeMultiplier;
 		shieldActive = false;
 	} else if (shieldTimer < shieldDuration) {
 		// Activate — any charge remaining is enough
@@ -558,7 +560,7 @@ void Player::Reset() {
 	rollVelocity = 0.0f;
 	shieldActive       = false;
 	shieldTimer        = 0.0f;
-	shieldRechargeRate = rechargeRateBase;
+	shieldRechargeRate = rechargeRateBase * shieldRechargeMultiplier;
 	thrustTimer = 0.0f;
 }
 

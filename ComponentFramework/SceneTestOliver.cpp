@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <random>
 #include <glew.h>
 #include "MeshPaths.h"
 #include <iostream>
@@ -26,14 +28,14 @@ SceneTestOliver::SceneTestOliver() :
     bot02{ nullptr },
     bullet{ nullptr },
     environment{ nullptr },
+    upgradeTree{ nullptr },
     shader{ nullptr },
     drawInWireMode{ false },
     gameOver{ false },
+    choosingStartingUpgrade{ true },
     score{ 0 },
     shardCount{ 0 },
     shardMesh{ nullptr },
-    upgradeThrustPowerCount{ 0 },
-    upgradeMaxHealthCount{ 0 },
     shardBeacon{ nullptr },
     beaconTriggerTime{ 0.0f },
     prevLives{ 3 },
@@ -150,6 +152,11 @@ bool SceneTestOliver::OnCreate() {
         std::cout << "Shader failed!\n";
         return false;
     }
+
+    // Upgrade Tree
+    upgradeTree = new UpgradeTree();
+
+    RollStartingUpgrades();
 
     // Camera
     viewMatrix = MMath::lookAt(
@@ -359,6 +366,11 @@ void SceneTestOliver::OnDestroy() {
     delete environment;
     environment = nullptr;
 
+    if (upgradeTree) {
+        delete upgradeTree;
+        upgradeTree = nullptr;
+    }
+
     // Shader
     shader->OnDestroy();
     delete shader;
@@ -406,7 +418,7 @@ void SceneTestOliver::HandleEvents(const SDL_Event& sdlEvent) {
     case SDL_EVENT_KEY_DOWN:
         switch (sdlEvent.key.scancode) {
         case SDL_SCANCODE_ESCAPE:
-            if (!gameOver) gamePaused = !gamePaused;
+            if (!gameOver && !choosingStartingUpgrade) gamePaused = !gamePaused;
             break;
         case SDL_SCANCODE_F9:
             if (!showDebugOverlay) {
@@ -441,28 +453,56 @@ void SceneTestOliver::HandleEvents(const SDL_Event& sdlEvent) {
             shardCount = 9999; // 9999 currency cheat
             break;
         case SDL_SCANCODE_1: // upgrade Thrust Power
-            if (shardCount >= 5 * upgradeThrustPowerCount)
+
+            upgradingStat = UpgradeTree::Upgrade::SPEED;
+
+            if (upgradeTree->canUnlock(upgradingStat))
             {
-                shardCount -= 5 * upgradeThrustPowerCount;
-                upgradeThrustPowerCount++;
-                player->SetThrustPower(player->GetThrustPower() * 1.05);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+                
+                //shardCount -= 5 * upgradeThrustPowerCount;
+                //upgradeThrustPowerCount++;
+                //player->SetThrustPower(player->GetThrustPower() * 1.05);
             }
             break;
         case SDL_SCANCODE_2:
-            if (shardCount >= 5 * upgradeMaxHealthCount) // upgrade Max Health
+
+            upgradingStat = UpgradeTree::Upgrade::MAX_HP;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Max Health
             {
-                shardCount -= 5 * upgradeMaxHealthCount;
-                upgradeMaxHealthCount++;
-                player->SetMaxHealth(player->GetMaxHealth() + 50);
-                player->SetHealth(player->GetHealth() + 50);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+
+                //shardCount -= 5 * upgradeMaxHealthCount;
+                //upgradeMaxHealthCount++;
+                //player->SetMaxHealth(player->GetMaxHealth() + 50);
+                //player->SetHealth(player->GetHealth() + 50);
             }
             break;
         case SDL_SCANCODE_3:
-            if (shardCount >= 5 * upgradeHealthRegenCount) // upgrade Health Regen
+
+            upgradingStat = UpgradeTree::Upgrade::HP_REGEN;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Health Regen
             {
-                shardCount -= 5 * upgradeHealthRegenCount;
-                upgradeHealthRegenCount++;
-                player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+                
+                //shardCount -= 5 * upgradeHealthRegenCount;
+                //upgradeHealthRegenCount++;
+                //player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
+            }
+            break;
+        case SDL_SCANCODE_4:
+
+            upgradingStat = UpgradeTree::Upgrade::HEAT_RECOVERY;
+
+            if (upgradeTree->canUnlock(upgradingStat)) // upgrade Health Regen
+            {
+                upgradeTree->purchaseUpgrade(upgradingStat, shardCount, *player);
+
+                //shardCount -= 5 * upgradeHealthRegenCount;
+                //upgradeHealthRegenCount++;
+                //player->SetHealthRegen(player->GetHealthRegen() + 0.005f);
             }
             break;
         default:
@@ -586,7 +626,7 @@ void SceneTestOliver::Update(const float deltaTime) {
     float currentPlayerHPRegen = player->GetHealthRegen();
     player->SetHealth(currentPlayerHP + currentPlayerHPRegen);
 
-    if (gamePaused) return;
+    if (gamePaused || choosingStartingUpgrade) return;
 
     // Cooldown timers
     if (explosionCooldownTimer > 0.0f)
@@ -1454,6 +1494,7 @@ void SceneTestOliver::DrawGui() {
 
     if (environment->IsFullWarp()) return;       // hide all HUD during cinematic warp
     DrawHUD();
+    DrawStartingUpgradeMenu();
     DrawPauseMenu();
     DrawGameOver();
 }
@@ -1463,12 +1504,12 @@ void SceneTestOliver::DrawHUD() {
 
     // ── Game HUD (always visible) ─────────────────────────────────────────
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(318, 350), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(480, 0), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.75f);
     ImGui::Begin("##hud", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
-        ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_AlwaysAutoResize);
 
     ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f),
         "PILOT: %s", SaveData::current.profileName.c_str());
@@ -1525,7 +1566,7 @@ void SceneTestOliver::DrawHUD() {
 
     // Heat level bar — cyan
     ImGui::Text("HEAT LEVEL:");
-    float heat = player->GetHeatLevel() / 100.0f;
+    float heat = player->GetHeatLevel() / player->GetMaxHeat();
     ImVec4 heatCol = player->GetHeatLockdown() ? ImVec4(1.0f, 0.3f, 0.3f, 1.0f)
         : ImVec4(0.3, 1.0f, 1.0f, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, heatCol);
@@ -1651,6 +1692,57 @@ void SceneTestOliver::DrawHUD() {
             );
         }
     }
+    
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    // Scale up the header and upgrade rows (adjust 1.25f to taste)
+    ImGui::SetWindowFontScale(1.25f);
+
+    if (ImGui::CollapsingHeader("Upgrades", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        float buttonWidth = 175.0f;
+        float buttonHeight = 32.0f;
+
+        for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i)
+        {
+            auto id = static_cast<UpgradeTree::Upgrade>(i);
+            const auto& node = upgradeTree->getNode(id);
+            int cost = upgradeTree->getCurrentCost(id);
+
+            bool isMaxed = (node.currentLevel >= node.maxLevel);
+            bool canAfford = (shardCount >= cost);
+            bool canBuy = upgradeTree->canUnlock(id) && canAfford;
+
+            // Vertically center the text with the taller button
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%s (Lvl %d/%d)", node.name.c_str(), node.currentLevel, node.maxLevel);
+
+            // Pin the button to the right edge of the HUD window
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x - buttonWidth + ImGui::GetStyle().WindowPadding.x);
+
+            ImGui::BeginDisabled(!canBuy);
+
+            char buttonLabel[64];
+            if (isMaxed) {
+                snprintf(buttonLabel, sizeof(buttonLabel), "MAXED##%zu", i);
+            }
+            else {
+                snprintf(buttonLabel, sizeof(buttonLabel), "Buy (%d)##%zu", cost, i);
+            }
+
+            // Explicit width and height for a larger, easier-to-click button
+            if (ImGui::Button(buttonLabel, ImVec2(buttonWidth, buttonHeight))) {
+                upgradeTree->purchaseUpgrade(id, shardCount, *player);
+            }
+
+            ImGui::EndDisabled();
+            ImGui::Spacing();
+        }
+    }
+
+    // Reset font scale back to normal for "ESC Pause" below
+    ImGui::SetWindowFontScale(1.0f);
 
     ImGui::TextDisabled("ESC  Pause");
     ImGui::End();
@@ -1926,6 +2018,10 @@ void SceneTestOliver::DrawGameOver() {
         SaveData::current.waveTime = 0.0f;
         SaveData::current.shardCount = 0;
         SaveData::current.Save();
+        delete upgradeTree;
+        upgradeTree = new UpgradeTree();
+        choosingStartingUpgrade = true;
+        RollStartingUpgrades();
     }
     PlayHoverSound();
     ImGui::SameLine();
@@ -1938,5 +2034,66 @@ void SceneTestOliver::DrawGameOver() {
         SDL_PushEvent(&e);
     }
     PlayHoverSound();
+    ImGui::End();
+}
+
+void SceneTestOliver::RollStartingUpgrades() {
+    std::vector<UpgradeTree::Upgrade> pool;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(UpgradeTree::Upgrade::COUNT); ++i) {
+        pool.push_back(static_cast<UpgradeTree::Upgrade>(i));
+    }
+
+    static std::mt19937 rng(std::random_device{}());
+    std::shuffle(pool.begin(), pool.end(), rng);
+
+    startingUpgradeChoices.assign(pool.begin(), pool.begin() + 3);
+}
+
+void SceneTestOliver::DrawStartingUpgradeMenu() {
+    if (!choosingStartingUpgrade) return;
+
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(
+        ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(420.0f, 230.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.95f);
+
+    ImGui::Begin("##startingupgrade", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
+
+    float innerW = ImGui::GetContentRegionAvail().x;
+    float btnW = innerW - 16.0f;
+    float btnX = 8.0f;
+
+    ImGui::SetWindowFontScale(1.5f);
+    ImVec2 titleSz = ImGui::CalcTextSize("CHOOSE STARTING UPGRADE");
+    ImGui::SetCursorPosX((innerW - titleSz.x) * 0.5f);
+    ImGui::TextColored(ImVec4(0.0f, 0.85f, 1.0f, 1.0f), "CHOOSE STARTING UPGRADE");
+    ImGui::SetWindowFontScale(1.0f);
+
+    ImGui::SetCursorPosX(btnX);
+    ImGui::TextDisabled("Select one system to start at Level 5:");
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    for (std::size_t i = 0; i < startingUpgradeChoices.size(); ++i) {
+        UpgradeTree::Upgrade id = startingUpgradeChoices[i];
+        const auto& node = upgradeTree->getNode(id);
+
+        ImGui::SetCursorPosX(btnX);
+        char btnLabel[64];
+        snprintf(btnLabel, sizeof(btnLabel), "%s  (+5 Levels)##start_%zu", node.name.c_str(), i);
+
+        if (ImGui::Button(btnLabel, ImVec2(btnW, 34.0f))) {
+            upgradeTree->grantFreeLevels(id, 5, *player);
+            choosingStartingUpgrade = false;
+        }
+        PlayHoverSound();
+        ImGui::Spacing();
+    }
+
     ImGui::End();
 }

@@ -40,11 +40,13 @@
 #include "RewindTape.h"      // the last seconds of the game, kept for the death rewind
 #include "ShipShatter.h"     // the equipped ship cut into pieces, for the death rewind
 #include "DeathRewind.h"     // the death: the ship breaks, time rewinds, the ship rebuilds, RETRY before the jump
+#include <array>
 #include "CreditsRoll.h"     // the end credits after the Spider boss
 #include "MusicCarry.h"      // the title theme on a music player above the scenes (no break when the scene changes)
 #include "KeysWidget.h"      // the controls on screen, next to the P key
 #include <vector>
 #include <memory>
+#include "UpgradeTree.h"
 
 #include "Controls.h"
 
@@ -64,8 +66,8 @@ private:
 	Player* player;
 	Asteroid* asteroid;
 	Bot01* bot01;
-	Bot03* bot03;
 	Bot02* bot02;
+	Bot03* bot03;
 	BossSpider* bossSpider;
 	BossBullets* bossBullets;
 	BossArena* bossArena;
@@ -346,6 +348,19 @@ private:
 	SDL_AudioStream* hoverStream;
 	Sound*           uiClickSound;
 
+	UpgradeTree upgradeTree;
+	static constexpr int kStartingUpgradeLevels = 5;
+	std::array<UpgradeTree::Upgrade, 3> startingUpgradeChoices{};
+	bool choosingStartingUpgrade = false;
+	void RollStartingUpgrades();
+	void PrepareStartingUpgrade();
+	void DrawStartingUpgradeMenu();
+	bool upgradeMenuOpen = false;
+	float upgradeMenuTime = 0.0f;
+	void CloseUpgradeMenu();
+
+	// for starting upgrade menu
+	static constexpr bool enableStartingUpgradeMenu = false;
 
 public:
 	// bossTestMode defaults to false, so the normal game is built the same way as before
